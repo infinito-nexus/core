@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from utils.modes import STACK_MODES
+from utils.modes import KUBERNETES, MODES, STACK_MODES
 from utils.roles.meta_lookup import get_role_declared_modes, get_role_mode_enabled
 
 from . import PROJECT_ROOT
@@ -59,3 +59,21 @@ def role_is_swarm_only(
     """
     modes = role_deploy_modes(roles_dir / role_name, role_name)
     return modes.get("swarm", False) and not modes.get("compose", True)
+
+
+def role_is_kubernetes_only(
+    role_name: str, roles_dir: Path = PROJECT_ROOT / "roles"
+) -> bool:
+    """Args:
+        role_name: the directory name of a role.
+        roles_dir: absolute path of the directory that holds the role.
+
+    Returns:
+        Whether the role deploys into a Kubernetes cluster and in no other mode.
+    """
+    role_dir = roles_dir / role_name
+    return [
+        mode
+        for mode in MODES
+        if get_role_mode_enabled(role_dir, mode=mode, role_name=role_name)
+    ] == [KUBERNETES]

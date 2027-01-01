@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""The writer of a stand-in for the cluster. It keeps logins and databases as the
+objects that ``kubectl`` of the svc-db-postgres fixtures knows.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+PART = "infinito.nexus/part"
+KINDS = ("DatabaseRole", "Database", "Secret")
+
+
+def main() -> int:
+    if sys.argv[1:] != [
+        *("exec", "-i", "mariadb-rw.svc-db-mariadb.svc"),
+        *("mariadb", "--defaults-group-suffix=-writer", "-uroot"),
+    ]:
+        print(f"no such call: {sys.argv[1:]}", file=sys.stderr)
+        return 2
+    sql = sys.stdin.read()
+    given = dict(re.findall(r"^SET @(\w+) +:= '([^']*)';$", sql, re.MULTILINE))
+    path = Path(os.environ["CLUSTER"])
+    state = json.loads(path.read_text())
+    name = given["db_name"]
+    own = [
+        item
+        for item in state["objects"]
+        if item["kind"] in KINDS and item["metadata"]["labels"].get(PART) == name
+    ]
+    if "DROP USER" in sql:
+        if {item["kind"] for item in own} & {*state["held"]}:
+            print("ERROR 1205 (HY000): Lock wait timeout exceeded", file=sys.stderr)
+            return 1
+        state["objects"] = [item for item in state["objects"] if item not in own]
+    else:
+        password = base64.b64encode(given["db_pwd"].encode()).decode()
+        login = {"name": given["db_user"], "passwordSecret": {"name": name}}
+        fields = (
+            {"spec": login},
+            {"spec": {"name": name, "owner": given["db_user"]}},
+            {"data": {"password": password}},
+        )
+        state["objects"] += [
+            {
+                "kind": kind,
+                "metadata": {
+                    "name": name,
+                    "namespace": "svc-db-mariadb",
+                    "labels": {PART: name},
+                },
+                **field,
+            }
+            for kind, field in zip(KINDS, fields, strict=True)
+        ]
+    path.write_text(json.dumps(state))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -150,6 +150,39 @@ class TestLostServer(unittest.TestCase):
                 late, _pods, _error = stack.look(["cluster/main"], [item], [])
                 self.assertEqual(waiting, [one["metadata"]["name"] for one in late])
 
+    def test_the_deploy_goes_on_without_the_replica_on_it(self) -> None:
+        marks = {"app": "main"}
+        item = {
+            "kind": "StatefulSet",
+            "metadata": {"name": "main", "generation": 1},
+            "spec": {"replicas": 3, "template": {"metadata": {"labels": marks}}},
+            "status": {
+                "observedGeneration": 1,
+                "updateRevision": "new",
+                "replicas": 3,
+                "updatedReplicas": 3,
+                "availableReplicas": 2,
+            },
+        }
+        labels = {**marks, "controller-revision-hash": "new"}
+        pods = [
+            {
+                "metadata": {"name": server, "labels": labels},
+                "spec": {"nodeName": server},
+                "status": {"conditions": [{"type": "Ready", "status": ready}]},
+            }
+            for server, ready in (("s1", "True"), ("s2", "True"), ("s3", "Unknown"))
+        ]
+
+        def run(arguments: list[str], _data: str | None = None) -> str:
+            return json.dumps({"items": pods} if arguments[1] == "pod" else item)
+
+        for lost, waiting in (([], ["main"]), (["s3"], [])):
+            with self.subTest(lost=lost):
+                stack = Stack(run, "x", LABELS, KINDS, part="", lost=lost)
+                late, _pods, _error = stack.look(["statefulset/main"], [item], [])
+                self.assertEqual(waiting, [one["metadata"]["name"] for one in late])
+
 
 class TestPods(unittest.TestCase):
     def _call(self, part: str | None) -> list[str]:

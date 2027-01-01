@@ -1,9 +1,10 @@
-# covers: utils/roles/db/cloudnativepg/**
+# covers: utils/roles/db/cloudnativepg/** utils/roles/db/cluster/**
 from __future__ import annotations
 
 import base64
 import json
 import unittest
+from functools import partial
 from typing import Any
 
 from utils.kubernetes.cluster import NAMESPACE_LABEL
@@ -18,16 +19,15 @@ from utils.kubernetes.status import (
 )
 from utils.roles.db.cloudnativepg.apps import consumer_manifests
 from utils.roles.db.cloudnativepg.checks import (
-    cluster_gaps,
     image_steps,
-    lost_places,
     memory_gaps,
-    release_gaps,
     version_gaps,
-    volume_gaps,
 )
 from utils.roles.db.cloudnativepg.engine import engine_manifests, held_back
+from utils.roles.db.cluster import checks
+from utils.roles.db.cluster.checks import cluster_gaps, lost_places, volume_gaps
 
+release_gaps = partial(checks.release_gaps, product="PostgreSQL")
 ROLE = "svc-db-x"
 OPERATOR = "svc-db-operator"
 SIZES = {"cpus": "1.5", "mem_limit": "1g", "mem_reservation": "512m"}

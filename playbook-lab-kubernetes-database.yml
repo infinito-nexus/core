@@ -1,0 +1,30 @@
+---
+# Param: KUBERNETES_KEPT_APP the app beside the backup whose database in the central MariaDB is saved and restored
+# Param: KUBERNETES_DATABASE_STEP lose | refill, with a deploy in between that makes the logins again
+- name: "💾 Save the database of an app, lose its engine and bring both back"
+  hosts: svc-k3s-server[0]
+  become: true
+  any_errors_fatal: true
+  vars_files:
+    - roles/svc-bkp-kubernetes-2-local/vars/main.yml
+  pre_tasks:
+    - name: "🔀 Merge variables"
+      ansible.builtin.include_tasks: "tasks/utils/constructor/variables.yml"
+
+    - name: "🧊 Render the applications SPOT once and carry it into every task's worker"
+      applications_carrier: {}
+  tasks:
+    - name: "🧪 Try the backup and the restore of a database"
+      ansible.builtin.include_tasks: "playbooks/lab/tasks/kubernetes/database/{{ KUBERNETES_DATABASE_STEP }}.yml"
+      vars:
+        proof:
+          role: "{{ KUBERNETES_KEPT_APP }}"
+          engine: "{{ lookup('database', KUBERNETES_KEPT_APP, 'id') }}"
+          ask: "{{ (lookup('database', KUBERNETES_KEPT_APP, 'client') | split) + [lookup('database', KUBERNETES_KEPT_APP, 'name')] }}"
+          sql: "{{ lookup('path_absolute', 'playbooks/lab/files/sql') }}"
+          unit: "{{ lookup('unit_name', system_service_id) }}"
+          backups: "{{ DIR_BACKUPS }}"
+          recover:
+            - python3
+            - "{{ [BKP_KUBERNETES_2_LOCAL_DIR, BKP_KUBERNETES_2_LOCAL_SHARED_FILES | select('search', '/recover[.]py$') | first] | path_join }}"
+            - "{{ BKP_KUBERNETES_2_LOCAL_SETTINGS }}"

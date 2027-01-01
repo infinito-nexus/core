@@ -1,0 +1,32 @@
+# Param: application_id - the engine role
+# Param: engine_customer_reason - why it cannot run on the cluster of a customer
+# Return: engine_servers - the servers and the storage classes of the cluster
+---
+- name: "🛑 Refuse the cluster of a customer, before the first change"
+  ansible.builtin.assert:
+    that: KUBERNETES_ACCESS | length == 0
+    fail_msg: >-
+      {{ application_id }} runs on the cluster of svc-k3s-member only, so nothing was changed.
+      {{ engine_customer_reason }}
+    quiet: true
+  run_once: true
+
+- name: "📊 Learn the addresses of every server"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/addresses.yml') }}"
+
+- name: "🔎 Read the servers and the storage classes"
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - nodes,storageclasses
+      - --output=json
+  register: _engine_servers_read
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  changed_when: false
+
+- name: "📇 Keep what the cluster has"
+  ansible.builtin.set_fact:
+    engine_servers: "{{ (_engine_servers_read.stdout | from_json)['items'] }}"
+  run_once: true

@@ -42,6 +42,31 @@ class TestWriterEndpoint(unittest.TestCase):
         self.assertEqual(caught.exception.code, 404)
 
 
+class TestReadyEndpoint(unittest.TestCase):
+    def _statuses(self, **options) -> list[int]:
+        server = serve(lambda: False, "127.0.0.1", 0, **options)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        found = []
+        for path in ("/writer", "/ready"):
+            url = f"http://127.0.0.1:{server.server_address[1]}{path}"
+            try:
+                with urllib.request.urlopen(url, timeout=2) as response:
+                    found.append(response.status)
+            except urllib.error.HTTPError as error:
+                found.append(error.code)
+        return found
+
+    def test_a_follower_is_ready_and_no_writer(self) -> None:
+        self.assertEqual(self._statuses(is_ready=lambda: True), [503, 200])
+
+    def test_an_instance_that_keeps_nothing_is_not_ready(self) -> None:
+        self.assertEqual(self._statuses(is_ready=lambda: False), [503, 503])
+
+    def test_without_a_check_there_is_no_such_path(self) -> None:
+        self.assertEqual(self._statuses(), [503, 404])
+
+
 class TestSeedEndpoint(unittest.TestCase):
     def test_post_seed_answers_the_donor_status(self) -> None:
         bodies: list[bytes] = []

@@ -167,7 +167,9 @@ class Cluster:
             )
         (self.files / "password").write_text(self.password, encoding="utf-8")
         shutil.copy(ROLE / "files/sql/ensure_health_identity.sql", self.files)
-        shutil.copy(ROLE / "templates/ha/ha-server.cnf.j2", self.files / "server.cnf")
+        (self.files / "server.cnf").write_text(
+            render("ha/ha-server.cnf.j2", IS_KUBERNETES_MODE=False), encoding="utf-8"
+        )
         self.files.chmod(0o755)
         for path in self.files.iterdir():
             path.chmod(0o444)

@@ -6,6 +6,8 @@ import abc
 import subprocess
 from typing import TYPE_CHECKING, Any
 
+from .pulse import beat
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
@@ -26,8 +28,15 @@ RESTART_EXIT_CODE = 3
 RESEED_EXIT_CODE = 4
 
 
-def run_command(argv: Sequence[str], stdin: str | None = None) -> str:
+def run_command(
+    argv: Sequence[str], stdin: str | None = None, *, errors: str = "strict"
+) -> str:
     """Run *argv* and return its stdout.
+
+    Args:
+        argv: the command.
+        stdin: what it reads.
+        errors: what to do with bytes that are no UTF-8, see ``bytes.decode``.
 
     Raises:
         RoleError: the command failed or timed out.
@@ -38,11 +47,14 @@ def run_command(argv: Sequence[str], stdin: str | None = None) -> str:
             input=stdin,
             capture_output=True,
             text=True,
+            errors=errors,
             timeout=5,
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise RoleError(f"{argv[0]}: {error}") from error
+    finally:
+        beat()
     if done.returncode != 0:
         raise RoleError(f"{argv[0]} exited {done.returncode}: {done.stderr.strip()}")
     return done.stdout

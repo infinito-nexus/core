@@ -1,0 +1,16 @@
+#!/bin/bash
+# Param: STUB_WRITES - when it is set, this instance takes writes until the program ends
+set -euo pipefail
+
+close() {
+  ldapmodify -Q -Y EXTERNAL -H ldapi:/// <<<"${change/@/TRUE}"
+  exit 0
+}
+
+change=$'dn: olcDatabase={1}mdb,cn=config\nchangetype: modify\nreplace: olcReadOnly\nolcReadOnly: @'
+trap close TERM
+if [[ -n "${STUB_WRITES}" ]]; then
+  ldapmodify -Q -Y EXTERNAL -H ldapi:/// <<<"${change/@/FALSE}"
+fi
+sleep infinity 9>&- &
+wait

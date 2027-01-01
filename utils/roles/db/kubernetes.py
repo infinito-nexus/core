@@ -10,7 +10,10 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 WRITER_SUFFIX = "-rw"
-CLIENTS = {"postgres": "psql"}
+CLIENTS = {
+    "mariadb": "mariadb --defaults-group-suffix=-writer -uroot",
+    "postgres": "psql",
+}
 
 
 def service_host(service: str, role: str) -> str:
@@ -68,8 +71,9 @@ def admin_call(applications: Mapping[str, Any], role: str, engine: str) -> str:
     Returns:
         The command that runs the SQL client of the engine in the pod of the
         writer. It connects as the administrator over the local socket, so no
-        password is needed; ``-U`` picks another login. SQL on its input that
-        ends at once loses nothing on the way.
+        password is needed; ``-U`` of psql picks another login. SQL on its
+        input that ends at once loses nothing on the way. An instance of MariaDB
+        that is not the writer refuses the call before its first statement.
 
     Raises:
         ValueError: the role has no such client in this mode, or it names no

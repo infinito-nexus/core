@@ -4,15 +4,13 @@ import base64
 import json
 import subprocess
 import time
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.kubernetes.model import SERVICE_LABEL
 from utils.kubernetes.stack import PART_LABEL
-from utils.kubernetes.status import HEALTHY
-from utils.roles.db.cloudnativepg.engine import PROXY
+from utils.roles.db.cluster.proxy import PROXY
 from utils.roles.db.kubernetes import WRITER_SUFFIX
 
 if TYPE_CHECKING:
@@ -20,8 +18,7 @@ if TYPE_CHECKING:
 
     from utils.failover.checker import CheckerRun
 
-DEFINITION = "clusters.postgresql.cnpg.io"
-PROGRAMS = PROJECT_ROOT / "roles/svc-db-postgres/tests/e2e/cli/kubernetes"
+SHARED = "svc-db-postgres"
 LEASES = ("kube-controller-manager", "kube-scheduler")
 CALL_SECONDS = 15
 POLL_SECONDS = 1
@@ -31,19 +28,40 @@ class RoundError(Exception):
     pass
 
 
-def text_of(name: str) -> str:
-    return read_text(str(PROGRAMS / name))
+def text_of(role: str, name: str) -> str:
+    """
+    Args:
+        role: the role of an engine, ``SHARED`` for what all engines use.
+        name: a program or a statement of its tests on Kubernetes.
+
+    Returns:
+        The text of that file.
+    """
+    folder = PROJECT_ROOT / "roles" / role / "tests/e2e/cli/kubernetes"
+    return read_text(str(folder / name))
 
 
 class Cluster:
-    """
+    """What every engine has in common. A class per engine adds how it is asked.
+
     Args:
         kubectl: the program.
         access: the access file of each server that runs the API, by its name.
         namespace: the namespace of the engine.
         name: the name of the cluster.
         engine: the name of the container of an instance.
+
+    Attributes:
+        PLACE: what the clients call the place of an app in the engine.
+        LABEL: the label of an instance that names its cluster.
+        ROLE: the role that holds its statements.
+        UNIT: what :meth:`behind` counts.
     """
+
+    PLACE = "DATABASE"
+    LABEL = ""
+    ROLE = ""
+    UNIT = ""
 
     def __init__(
         self,
@@ -102,28 +120,133 @@ class Cluster:
     def own(self, *arguments: str) -> dict[str, Any]:
         return self.read(*arguments, f"--namespace={self.namespace}")
 
-    def state(self) -> dict[str, Any]:
-        return self.own(DEFINITION, self.name)
+    def image(self, service: Mapping[str, Any]) -> str:
+        """
+        Args:
+            service: the settings of the engine from its meta.
+
+        Returns:
+            The image of its instances, which also holds the programs of the
+            clients.
+        """
+        raise NotImplementedError
 
     def writer(self) -> tuple[str, str]:
         """
         Returns:
             The pod of the writer and its server.
         """
-        pod = self.state()["status"]["currentPrimary"]
-        return pod, self.own("pod", pod)["spec"]["nodeName"]
+        raise NotImplementedError
 
     def replicas(self) -> dict[str, str]:
         """
         Returns:
             The server of each replica, by the pod.
         """
-        state = self.state()["status"]
-        return {
-            pod: self.own("pod", pod)["spec"]["nodeName"]
-            for pod in sorted(state["instanceNames"])
-            if pod != state["currentPrimary"]
-        }
+        raise NotImplementedError
+
+    def database(self, application: str) -> str:
+        """
+        Args:
+            application: the role id of an app.
+
+        Returns:
+            The place of the app in the engine.
+        """
+        raise NotImplementedError
+
+    def direct(self, port: int) -> tuple[str, int]:
+        """
+        Args:
+            port: the one of the proxy.
+
+        Returns:
+            The Service that leads to the writer without the proxy, and its port.
+        """
+        raise NotImplementedError
+
+    def engine_gaps(self) -> list[str]:
+        """
+        Returns:
+            What the instances lack.
+        """
+        raise NotImplementedError
+
+    def ask_instance(
+        self, instance: str, database: str, statement: str, **values: object
+    ) -> str:
+        """
+        Args:
+            instance: the pod of an instance, or the Service that leads to one.
+            database: the database to connect to.
+            statement: the SQL, as :meth:`administrator` takes it.
+            values: the values by their names.
+
+        Returns:
+            What this instance answers.
+        """
+        raise NotImplementedError
+
+    def move_writer(self, pod: str) -> None:
+        """
+        Args:
+            pod: the pod of the writer, which hands the writes over.
+        """
+        raise NotImplementedError
+
+    def hold_back(self, pod: str, script: str, seconds: int, database: str) -> None:
+        """
+        Args:
+            pod: the pod of a replica.
+            script: the text of ``fall_behind.sh`` of the engine.
+            seconds: how long the replica falls behind.
+            database: the database the clients write to.
+        """
+        raise NotImplementedError
+
+    def behind(self, pod: str) -> int:
+        """
+        Args:
+            pod: the pod of a replica.
+
+        Returns:
+            How much of what the writer wrote it lacks, in ``UNIT``.
+        """
+        raise NotImplementedError
+
+    def falls_behind(self, replicas: Sequence[str]) -> list[str]:
+        """
+        Args:
+            replicas: the pods of the replicas that stay.
+
+        Returns:
+            Those that fall behind before the fault.
+        """
+        return [max(replicas)]
+
+    def differing(self, database: str) -> list[str] | None:
+        """
+        Args:
+            database: the database the clients wrote to.
+
+        Returns:
+            The replicas that hold other rows of the clients than the writer,
+            None for an engine this test does not compare.
+        """
+        return None
+
+    def text(self, name: str) -> str:
+        return text_of(self.ROLE, name)
+
+    def is_instance(self, labels: Mapping[str, str]) -> bool:
+        """
+        Args:
+            labels: those of a pod.
+
+        Returns:
+            Whether the pod is an instance of the cluster.
+        """
+        return labels.get(self.LABEL) == self.name
 
     def servers(self) -> list[str]:
         return [item["metadata"]["name"] for item in self.read("node")["items"]]
@@ -143,11 +266,6 @@ class Cluster:
             key: base64.b64decode(value).decode()
             for key, value in listed[0]["data"].items()
         }
-
-    def database(self, application: str) -> str:
-        chosen = f"--selector={PART_LABEL}={application}"
-        listed = self.own("databases.postgresql.cnpg.io", chosen)["items"]
-        return listed[0]["spec"]["name"]
 
     def address(self, service: str) -> str:
         return self.own("service", service)["spec"]["clusterIP"]
@@ -183,13 +301,7 @@ class Cluster:
             )
             if ready["status"] != "True":
                 found.append(f"server {node['metadata']['name']} is not ready")
-        state = self.state()
-        status, wanted = state["status"], state["spec"]["instances"]
-        if status.get("phase") != HEALTHY or status.get("readyInstances") != wanted:
-            found.append(
-                f"{status.get('readyInstances', 0)} of {wanted} instances, "
-                f"{status.get('phase')}"
-            )
+        found += self.engine_gaps()
         for item in self.own("daemonset")["items"]:
             seen = item["status"]
             if seen["numberReady"] != seen["desiredNumberScheduled"]:
@@ -220,7 +332,8 @@ class Cluster:
         """
         Args:
             database: the database to connect to.
-            statement: the SQL, which names a value as psql does: ``:'name'``.
+            statement: the SQL, which names a value as the client of the engine
+                does: ``:'name'`` for PostgreSQL and ``@name`` for MariaDB.
             values: the values by their names.
 
         Returns:
@@ -228,30 +341,6 @@ class Cluster:
         """
         return self.ask_instance(
             f"service/{self.name}{WRITER_SUFFIX}", database, statement, **values
-        )
-
-    def ask_instance(
-        self, instance: str, database: str, statement: str, **values: object
-    ) -> str:
-        """
-        Args:
-            instance: the pod of an instance, or the Service that leads to one.
-            database: the database to connect to.
-            statement: the SQL, as :meth:`administrator` takes it.
-            values: the values by their names.
-
-        Returns:
-            What this instance answers.
-        """
-        return self.ask(
-            [instance, f"--container={self.engine}"],
-            statement,
-            "psql",
-            f"--dbname={database}",
-            "--quiet",
-            "--tuples-only",
-            "--no-align",
-            *(f"--set={name}={value}" for name, value in values.items()),
         )
 
     def ask(self, place: Sequence[str], given: str, *command: str) -> str:
@@ -265,7 +354,8 @@ class Cluster:
         Returns:
             What the command answers.
         """
-        return self.run_in(place, "sh", "-c", text_of("ask.sh"), "sh", given, *command)
+        program = text_of(SHARED, "ask.sh")
+        return self.run_in(place, "sh", "-c", program, "sh", given, *command)
 
     def run_in(self, place: Sequence[str], *command: str) -> str:
         """
@@ -290,36 +380,19 @@ class Cluster:
         """
         confirmed = sorted(run.acks)
         chosen = confirmed[len(confirmed) // 2]
-        self.administrator(
-            database,
-            text_of("drop_write.sql"),
-            run=run.run_id,
-            seq=chosen,
-        )
+        self.delete_write(database, run.run_id, chosen)
         return chosen
 
-    def hold_back(self, pod: str, script: str, seconds: int) -> None:
+    def delete_write(self, database: str, run_id: str, number: int) -> None:
         """
         Args:
-            pod: the pod of a replica.
-            script: the text of ``fall_behind.sh``.
-            seconds: how long the replica receives nothing.
+            database: the database of the client.
+            run_id: the name of its run.
+            number: the write to delete.
         """
-        place = [pod, f"--container={self.engine}"]
-        given = (str(seconds), text_of("receiver.sql"))
-        self.run_in(place, "sh", "-c", script, "sh", *given)
-
-    def bytes_behind(self, pod: str) -> int:
-        """
-        Args:
-            pod: the pod of a replica.
-
-        Returns:
-            How much of the log of the writer the replica did not receive yet.
-        """
-        received = self.ask_instance(pod, "postgres", text_of("received.sql"))
-        behind = text_of("bytes_behind.sql")
-        return int(self.administrator("postgres", behind, received=received.strip()))
+        self.administrator(
+            database, self.text("drop_write.sql"), run=run_id, seq=number
+        )
 
     def remove(self, pod: str) -> None:
         self.call(
@@ -331,6 +404,29 @@ class Cluster:
             "--grace-period=0",
             "--wait=false",
         )
+
+    def remove_all(self) -> None:
+        self.remove(f"--selector={self.LABEL}={self.name}")
+
+    def take_volume(self, pod: str) -> None:
+        """
+        Args:
+            pod: the pod of an instance that loses its volume and ends. The
+                name of its own claim is the one of the pod or ends with it.
+        """
+        mounted = [
+            volume["persistentVolumeClaim"]["claimName"]
+            for volume in self.own("pod", pod)["spec"]["volumes"]
+            if "persistentVolumeClaim" in volume
+        ]
+        self.call(
+            "delete",
+            "persistentvolumeclaim",
+            *(name for name in mounted if f"-{name}".endswith(f"-{pod}")),
+            f"--namespace={self.namespace}",
+            "--wait=false",
+        )
+        self.remove(pod)
 
     def delete_proxy(self, node: str) -> None:
         """
@@ -345,32 +441,3 @@ class Cluster:
             and "deletionTimestamp" not in pod["metadata"]
         )
         self.remove(chosen)
-
-    def move_writer(self, pod: str) -> str:
-        """
-        Args:
-            pod: the pod of the writer.
-
-        Returns:
-            The replica that is asked to take over, as an administrator asks
-            for it with the plugin of the operator.
-        """
-        status = self.state()["status"]
-        healthy = status["instancesStatus"]["healthy"]
-        chosen = next(name for name in sorted(healthy) if name != pod)
-        asked = {
-            "targetPrimary": chosen,
-            "targetPrimaryTimestamp": datetime.now(tz=UTC).isoformat(),
-            "phase": "Switchover in progress",
-            "phaseReason": f"Switching over to {chosen}",
-        }
-        self.call(
-            "patch",
-            DEFINITION,
-            self.name,
-            f"--namespace={self.namespace}",
-            "--subresource=status",
-            "--type=merge",
-            f"--patch={json.dumps({'status': asked})}",
-        )
-        return chosen

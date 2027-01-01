@@ -2,7 +2,7 @@ import functools
 import os
 from pathlib import Path
 
-from utils.roles.deploy import role_is_swarm_only
+from utils.roles.deploy import role_is_kubernetes_only, role_is_swarm_only
 
 _APPLICATION_MARKER_FILES = (
     "services.yml",
@@ -23,7 +23,9 @@ def _discover_sorted_application_ids(roles_dir_abs: str) -> tuple[str, ...]:
 
     An "application role" is identified by the presence of at least one
     project-owned ``meta/<topic>.yml`` marker file. Roles that never run on a
-    single server come last, so they move no number of such a server.
+    single server come last, so they move no number of such a server. Roles that
+    only a Kubernetes cluster runs come after those of a swarm, for the same
+    reason.
     """
     discovered: list[str] = []
     with os.scandir(roles_dir_abs) as entries:
@@ -37,7 +39,14 @@ def _discover_sorted_application_ids(roles_dir_abs: str) -> tuple[str, ...]:
                     break
     roles_dir = Path(roles_dir_abs)
     return tuple(
-        sorted(discovered, key=lambda name: (role_is_swarm_only(name, roles_dir), name))
+        sorted(
+            discovered,
+            key=lambda name: (
+                role_is_kubernetes_only(name, roles_dir),
+                role_is_swarm_only(name, roles_dir),
+                name,
+            ),
+        )
     )
 
 
@@ -45,7 +54,8 @@ def compute_application_gid(application_id, roles_dir="roles", base_gid=10000):
     """Pure-Python GID resolver — no ansible dependency.
 
     Sorts every `<roles_dir>/<role>/meta/services.yml`-bearing role
-    alphabetically by `<role>`, the swarm-only ones last, and returns
+    alphabetically by `<role>`, the swarm-only ones after them and the
+    Kubernetes-only ones last, and returns
     ``base_gid + index`` for the requested ``application_id``. Extracted so
     callers that only need the GID computation (e.g.
     ``utils.cache.applications._build_variants`` on the GitHub Actions runner

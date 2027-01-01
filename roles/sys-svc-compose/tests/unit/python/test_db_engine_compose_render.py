@@ -18,10 +18,10 @@ from plugins.filter.swarm.placement import swarm_placement_rules
 from utils import PROJECT_ROOT
 from utils.cache.applications import get_application_defaults
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_str
+from utils.cache.yaml import load_yaml, load_yaml_str
 from utils.roles.applications.config import get
 from utils.roles.db.volumes import founder
-from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
+from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
 
 BOOTSTRAP_FLAGS = {
     "svc-db-postgres": ("DB_BOOTSTRAP_ALLOWED", "true"),
@@ -110,6 +110,7 @@ def render(application_id, model, loader=None, **variables):
         pattern, repl, value
     )
     env.globals["lookup"] = _lookup_factory(application_id, model)
+    mariadb = load_yaml(PROJECT_ROOT / "roles/svc-db-mariadb" / ROLE_FILE_VARS_MAIN)
     hosts = sorted({i["host"] for i in model["instances"] if i.get("host")})
     base = {
         "application_id": application_id,
@@ -129,6 +130,10 @@ def render(application_id, model, loader=None, **variables):
         "SWARM_SERVICE_LABEL_DB_ENDPOINT": "infinito.db_endpoint",
         "OPENLDAP_SERVICE": "openldap",
         "REDIS_MAXMEMORY_MB": MEMORY_MB,
+        "MARIADB_SERVER_ARGUMENTS": [
+            env.from_string(argument).render()
+            for argument in mariadb["MARIADB_SERVER_ARGUMENTS"]
+        ],
         "groups": {"svc-swarm-manager": hosts or ["mgr-01"]},
         "hostvars": {h: {"ansible_facts": {"hostname": f"node-{h}"}} for h in hosts},
     }

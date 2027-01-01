@@ -134,7 +134,7 @@ class TestRestoreThatIsGivenUp(PodCase):
         for name, arguments in (
             ("replay/postgres.sh", ("sum", "fresh", "old", "prepare", "drop")),
             (
-                "replay/central_postgres.sh",
+                "replay/central/postgres.sh",
                 ("sum", "demo", "fresh", "old", "own", "prepare", "extend", "drop"),
             ),
         ):

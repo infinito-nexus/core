@@ -1,0 +1,44 @@
+---
+- name: "🔎 Learn whether an instance holds a directory already"
+  include_tasks:
+    file: _kubernetes_held.yml
+    apply:
+      run_once: true
+  vars:
+    openldap_asks_again: 10
+
+- name: "📇 Take over the one that is there"
+  ansible.builtin.set_fact:
+    openldap_found: "{{ OPENLDAP_CLUSTER.instances | openldap_first_directory(openldap_answers) }}"
+  run_once: true
+
+- name: "📇 Name a new one, because there is none"
+  ansible.builtin.set_fact:
+    openldap_directory: "{{ openldap_found or openldap_answers | openldap_new_directory }}"
+  run_once: true
+
+- name: "🌱 Put it on the last instance, which starts anew first"
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - exec
+      - --stdin
+      - "{{ OPENLDAP_LAST_INSTANCE }}"
+      - --namespace={{ application_id }}
+      - --container={{ entity_name }}
+      - --
+      - /bin/bash
+      - /scripts/load.sh
+      - "{{ openldap_directory }}"
+      - "{{ openldap_root | hash('sha256') }}"
+    stdin: "{{ openldap_root }}"
+    stdin_add_newline: false
+  vars:
+    openldap_root: "{{ lookup('template', 'ldif/ha/root.ldif.j2') }}"
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  changed_when: true
+  when: openldap_found | length == 0
+
+- name: "📒 Let the instances open it one after the other"
+  include_tasks: _kubernetes_apply.yml

@@ -1,0 +1,171 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "🛑 Refuse public LDAPS, before the first change"
+  ansible.builtin.assert:
+    that: not (OPENLDAP_NETWORK_SWITCH_PUBLIC | bool)
+    fail_msg: >-
+      services.openldap.network.public is true. Nothing in the cluster takes LDAPS from outside,
+      so nothing was changed. Set it to false.
+    quiet: true
+
+- name: "🔎 Learn which servers the cluster has"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/servers.yml') }}"
+  vars:
+    engine_customer_reason: "Its failover was tried on that cluster only, and the deploy account of a customer's cluster may not read the servers."
+
+- name: "🔎 Learn what runs already"
+  include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/held.yml') }}"
+    apply:
+      run_once: true
+
+- name: "📇 Keep what it runs"
+  ansible.builtin.set_fact:
+    openldap_held: "{{ engine_held }}"
+    openldap_lost: "{{ engine_servers | openldap_lost_places(OPENLDAP_CLUSTER.instances) }}"
+  run_once: true
+
+- name: "📇 Keep which directory it holds"
+  ansible.builtin.set_fact:
+    openldap_directory: "{{ openldap_held | openldap_directory_of(OPENLDAP_CLUSTER.name) }}"
+    openldap_had_none: "{{ openldap_held | openldap_directory_of(OPENLDAP_CLUSTER.name) | length == 0 }}"
+  run_once: true
+
+- name: "🛑 Refuse a cluster that cannot run the engine, before the first change"
+  ansible.builtin.assert:
+    that: openldap_cluster_lacks | length == 0
+    fail_msg: "{{ ['The cluster cannot run this OpenLDAP, so nothing was changed.'] + openldap_cluster_lacks }}"
+    quiet: true
+  run_once: true
+  vars:
+    openldap_clusters: "{{ openldap_held | openldap_held_volumes }}"
+    openldap_cluster_lacks: >-
+      {{
+        (OPENLDAP_VERSION | openldap_release_gaps(OPENLDAP_VERSION, openldap_held | openldap_held_images))
+        + (OPENLDAP_CLUSTER.name | openldap_name_gaps(openldap_clusters | map(attribute='metadata.name')))
+        + (engine_servers | openldap_cluster_gaps(OPENLDAP_CLUSTER.instances, OPENLDAP_CLUSTER.storage_class, openldap_clusters))
+        + ([] | openldap_volume_gaps(OPENLDAP_CLUSTER.storage, OPENLDAP_CLUSTER.storage_class, openldap_clusters))
+      }}
+
+- name: "🔎 Learn whether an instance still holds the directory, while none is ready"
+  include_tasks:
+    file: _kubernetes_held.yml
+    apply:
+      run_once: true
+  vars:
+    openldap_asks_again: 1
+  when:
+    - openldap_directory | length > 0
+    - openldap_held | openldap_ready_instances(OPENLDAP_CLUSTER.name) == 0
+
+- name: "🔎 Look at what the instances said"
+  when: openldap_answers is defined
+  run_once: true
+  block:
+    - name: "🛑 Refuse to go on without a directory, because nobody may lose one unnoticed"
+      ansible.builtin.assert:
+        that: not (openldap_directory | openldap_lost_directory(OPENLDAP_CLUSTER.instances, openldap_answers))
+        fail_msg: >-
+          All instances answer, and none of them holds the directory {{ openldap_directory }} any more.
+          Restore it from a backup, as the guide of {{ application_id }} says. Nothing was changed.
+        quiet: true
+
+    - name: "⚠️ Name the instances that may hold the directory and do not answer"
+      ansible.builtin.debug:
+        msg: >-
+          No instance that answers holds the directory {{ openldap_directory }}, and {{ openldap_silent | join(', ') }}
+          does not answer. This deploy waits for it. If it never comes back, restore the directory from
+          a backup, as the guide of {{ application_id }} says.
+      when:
+        - openldap_silent | length > 0
+        - openldap_directory not in (openldap_answers | flatten)
+
+- name: "🕸️ Try the network before the first instance exists"
+  include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/network.yml') }}"
+    apply:
+      run_once: true
+  vars:
+    engine_product: OpenLDAP
+  when: openldap_held | length == 0
+
+- name: "📁 Create the folder the image is built from"
+  ansible.builtin.file:
+    path: "{{ lookup('container', application_id, 'directories.instance') }}"
+    state: directory
+    mode: "0755"
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+
+- name: "📋 Prepare what the image holds"
+  include_tasks: _image_files.yml
+
+- name: "🔨 Build the image and hand it to the cluster"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/image.yml') }}"
+  vars:
+    engine_image: "{{ OPENLDAP_BUILT_IMAGE }}"
+    engine_image_recipe: Dockerfile.j2
+    engine_image_folder: "{{ lookup('container', application_id, 'directories.instance') }}"
+    engine_image_arguments:
+      - "OPENLDAP_IMAGE={{ OPENLDAP_IMAGE }}"
+      - "OPENLDAP_VERSION={{ OPENLDAP_VERSION }}"
+
+- name: "📇 Keep which settings wait for a lost server"
+  ansible.builtin.set_fact:
+    openldap_waiting: "{{ application_id | openldap_held_back(OPENLDAP_CLUSTER_SETTINGS | combine(openldap_asked)) }}"
+    openldap_anew: "{{ application_id | openldap_starts_anew(OPENLDAP_CLUSTER_SETTINGS | combine(openldap_asked)) }}"
+  run_once: true
+  vars:
+    openldap_asked:
+      held: "{{ openldap_held }}"
+      lost: "{{ openldap_lost }}"
+      image: "{{ engine_image_held }}"
+      directory: "{{ openldap_directory }}"
+
+- name: "⚠️ Name the settings that wait for a lost server"
+  ansible.builtin.debug:
+    msg: "{{ openldap_waiting }}"
+  run_once: true
+  when: openldap_waiting | length > 0
+
+- name: "🔁 Start the instances anew, because their own password changed"
+  when: openldap_anew | bool
+  block:
+    - name: "🛑 Refuse to go on when a restore named another directory meanwhile"
+      include_tasks:
+        file: _kubernetes_unchanged.yml
+        apply:
+          run_once: true
+
+    - name: "🔁 End all instances together"
+      include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/end.yml') }}"
+      vars:
+        engine_customer_reason: ""
+        engine_cluster: "{{ OPENLDAP_CLUSTER.name }}"
+        engine_may_end: >-
+          {{
+            application_id | openldap_starts_anew(
+              OPENLDAP_CLUSTER_SETTINGS | combine({
+                'held': openldap_held,
+                'lost': engine_servers | openldap_lost_places(OPENLDAP_CLUSTER.instances),
+                'image': engine_image_held,
+                'directory': openldap_directory,
+              })
+            )
+          }}
+
+- name: "📒 Run the instances"
+  include_tasks: _kubernetes_apply.yml
+
+- name: "🌱 Give the instances their first directory"
+  include_tasks: _kubernetes_found.yml
+  when: openldap_had_none | bool
+
+- name: "📦 Hold the image on every server"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/hold.yml') }}"
+  vars:
+    engine_images: "{{ ([engine_image_held] + (openldap_held | openldap_held_images if openldap_waiting else [])) | unique }}"
+
+- name: "📂 Bring in the users and the groups"
+  include_tasks: _kubernetes_provision.yml

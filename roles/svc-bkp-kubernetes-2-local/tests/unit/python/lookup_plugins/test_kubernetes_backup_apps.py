@@ -78,6 +78,20 @@ class TestBackupApp(unittest.TestCase):
         found = _MOD.backup_app({"svc-db-postgres": engine}, "svc-db-postgres")
         self.assertEqual(([], []), (found["databases"], found["central"]))
 
+    def test_the_one_directory_belongs_to_its_engine_and_to_no_app(self) -> None:
+        service = {"enabled": True, "shared": True, "cluster": {"name": "main"}}
+        engine = {"services": {"openldap": service}}
+        app = {"services": {"openldap": {"enabled": True, "shared": True}}}
+        known = {ROLE: app, "svc-db-openldap": engine}
+        self.assertEqual([], _MOD.backup_app(known, ROLE)["central"])
+        self.assertEqual(
+            [Central("svc-db-openldap", "main", "openldap", "directory")],
+            [
+                Central(**entry)
+                for entry in _MOD.backup_app(known, "svc-db-openldap")["central"]
+            ],
+        )
+
     def test_a_central_database_nobody_can_dump_is_refused(self) -> None:
         with self.assertRaisesRegex(ValueError, "svc-db-mariadb"):
             self.app({"mariadb": {"enabled": True, "shared": True}})

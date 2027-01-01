@@ -13,22 +13,21 @@ from utils.kubernetes.status import (
     RESTARTED,
     instances_on,
 )
-from utils.roles.db.cloudnativepg.objects import (
-    API,
-    labels_of,
+from utils.roles.db.cloudnativepg.objects import API
+from utils.roles.db.cluster.objects import (
+    HOSTNAME,
+    SETTINGS_MARK,
     named,
     resources,
     tcp,
 )
+from utils.roles.db.cluster.proxy import PROXY, entry, proxy, write_endpoint
 from utils.sizes import to_bytes
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-HOSTNAME = "kubernetes.io/hostname"
-PROXY = "proxy"
-PROXY_CONFIG = "haproxy.cfg"
-PROXY_USER = 99
+PORT_NAME = "postgres"
 GUARD = "receiver-guard"
 GUARD_FOLDER = "/guard"
 GUARD_SCRIPT = "receiver_guard.sh"
@@ -36,7 +35,6 @@ GUARD_STATEMENT = "end_stuck_receiver.sql"
 GUARD_PROGRAM = "end_receiver.sh"
 SHARED_VOLUME = "scratch-data"
 SHARED_FOLDER = "/controller"
-SETTINGS_MARK = "infinito.nexus/settings"
 
 
 def instances_service(name: str) -> str:
@@ -63,7 +61,7 @@ def cluster(role: str, settings: Mapping[str, Any]) -> dict[str, Any]:
             ``operator_version`` brings the instances a new program, which they
             start with. ``held`` are the clusters that exist already,
             ``pods`` the pods beside them, and ``lost`` the servers that do not answer, as
-            :func:`utils.roles.db.cloudnativepg.checks.lost_places` names them.
+            :func:`utils.roles.db.cluster.checks.lost_places` names them.
 
     Returns:
         The ``Cluster``. Each instance runs on a server of its own. A write is
@@ -263,26 +261,6 @@ def guard(role: str, settings: Mapping[str, Any]) -> tuple[dict[str, Any], str]:
     )
 
 
-def entry(role: str, name: str, consumers: Sequence[str], port: int) -> dict[str, Any]:
-    """
-    Args:
-        role: the role id, which is also the namespace.
-        name: the name of the policy.
-        consumers: the namespaces that may use the engine.
-        port: its port.
-
-    Returns:
-        The NetworkPolicy that lets them in to the proxy.
-    """
-    return role_policy(
-        role,
-        name,
-        {"matchLabels": {SERVICE_LABEL: PROXY}},
-        policyTypes=["Ingress"],
-        ingress=[{"from": [namespaces(consumers)], "ports": tcp(port)}],
-    )
-
-
 def policies(role: str, settings: Mapping[str, Any]) -> list[dict[str, Any]]:
     """
     Args:
@@ -299,7 +277,7 @@ def policies(role: str, settings: Mapping[str, Any]) -> list[dict[str, Any]]:
     """
     name, port, status = settings["name"], settings["port"], settings["status_port"]
     instances = {"matchLabels": {ENGINE_LABEL: name}}
-    proxy = {"matchLabels": {SERVICE_LABEL: PROXY}}
+    door = {"matchLabels": {SERVICE_LABEL: PROXY}}
     engine = [{"podSelector": instances}]
     found = [
         role_policy(
@@ -316,7 +294,7 @@ def policies(role: str, settings: Mapping[str, Any]) -> list[dict[str, Any]]:
             policyTypes=["Ingress", "Egress"],
             ingress=[
                 {
-                    "from": [*engine, {"podSelector": proxy}],
+                    "from": [*engine, {"podSelector": door}],
                     "ports": tcp(port, status),
                 },
                 {"from": [namespaces([settings["operator"]])], "ports": tcp(status)},
@@ -332,7 +310,7 @@ def policies(role: str, settings: Mapping[str, Any]) -> list[dict[str, Any]]:
         role_policy(
             role,
             PROXY,
-            proxy,
+            door,
             policyTypes=["Egress"],
             egress=[{"to": engine, "ports": tcp(port, status)}],
         ),
@@ -357,17 +335,7 @@ def services(role: str, settings: Mapping[str, Any]) -> list[dict[str, Any]]:
     """
     port = settings["port"]
     return [
-        named(
-            role,
-            "v1",
-            "Service",
-            settings["write_service"],
-            spec={
-                "selector": {SERVICE_LABEL: PROXY},
-                "trafficDistribution": "PreferSameNode",
-                "ports": [{"name": "postgres", "port": port, "targetPort": port}],
-            },
-        ),
+        write_endpoint(role, {**settings, "port_name": PORT_NAME}),
         named(
             role,
             "v1",
@@ -380,79 +348,7 @@ def services(role: str, settings: Mapping[str, Any]) -> list[dict[str, Any]]:
                 },
                 "clusterIP": "None",
                 "publishNotReadyAddresses": True,
-                "ports": [{"name": "postgres", "port": port, "targetPort": port}],
-            },
-        ),
-    ]
-
-
-def proxy(role: str, settings: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """
-    Args:
-        role: the role id, which is also the namespace.
-        settings: the ``port`` of the engine and ``proxy`` with the ``image``,
-            ``config``, ``ready_port``, ``drain_seconds``, ``cpus``,
-            ``mem_limit`` and ``mem_reservation`` of the proxy.
-
-    Returns:
-        Its settings and the DaemonSet. A new one starts before the old one on
-        its server ends, so an update leaves no server without a proxy. One that
-        ends goes on for ``drain_seconds``, until no server leads a new
-        connection to it: a first packet to a proxy that is gone is repeated to
-        the same address for more than a minute, and nobody tells the app.
-    """
-    own = settings["proxy"]
-    marks = {SERVICE_LABEL: PROXY}
-    config = content_name(PROXY, {PROXY_CONFIG: own["config"].encode()})
-    ready = {"httpGet": {"path": "/", "port": own["ready_port"]}}
-    container = {
-        "name": PROXY,
-        "image": own["image"],
-        "imagePullPolicy": "IfNotPresent",
-        "args": ["haproxy", "-W", "-db", "-f", f"/etc/haproxy/{PROXY_CONFIG}"],
-        "ports": [{"name": "postgres", "containerPort": settings["port"]}],
-        "resources": resources(own),
-        "readinessProbe": {**ready, "periodSeconds": 2, "failureThreshold": 2},
-        "livenessProbe": {**ready, "periodSeconds": 10, "failureThreshold": 3},
-        "lifecycle": {"preStop": {"sleep": {"seconds": own["drain_seconds"]}}},
-        "terminationMessagePolicy": "FallbackToLogsOnError",
-        "securityContext": {
-            "allowPrivilegeEscalation": False,
-            "capabilities": {"drop": ["ALL"]},
-            "readOnlyRootFilesystem": True,
-        },
-        "volumeMounts": [
-            {"name": "config", "mountPath": "/etc/haproxy", "readOnly": True}
-        ],
-    }
-    return [
-        named(role, "v1", "ConfigMap", config, data={PROXY_CONFIG: own["config"]}),
-        named(
-            role,
-            "apps/v1",
-            "DaemonSet",
-            PROXY,
-            spec={
-                "selector": {"matchLabels": marks},
-                "updateStrategy": {
-                    "type": "RollingUpdate",
-                    "rollingUpdate": {"maxSurge": 1, "maxUnavailable": 0},
-                },
-                "template": {
-                    "metadata": {"labels": {**labels_of(role), **marks}},
-                    "spec": {
-                        "automountServiceAccountToken": False,
-                        "enableServiceLinks": False,
-                        "securityContext": {
-                            "runAsNonRoot": True,
-                            "runAsUser": PROXY_USER,
-                            "runAsGroup": PROXY_USER,
-                            "seccompProfile": {"type": "RuntimeDefault"},
-                        },
-                        "containers": [container],
-                        "volumes": [{"name": "config", "configMap": {"name": config}}],
-                    },
-                },
+                "ports": [{"name": PORT_NAME, "port": port, "targetPort": port}],
             },
         ),
     ]
@@ -474,7 +370,8 @@ def engine_manifests(role: str, settings: Mapping[str, Any]) -> dict[str, Any]:
         "kind": "Namespace",
         "metadata": {"name": role, "labels": namespace_labels(role)},
     }
-    config, workload = proxy(role, settings)
+    own = {**settings["proxy"], "is_secret": False}
+    config, workload = proxy(role, {**settings, "port_name": PORT_NAME, "proxy": own})
     guard_files, _patch = guard(role, settings)
     return {
         "base": [

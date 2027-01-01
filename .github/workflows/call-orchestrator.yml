@@ -127,6 +127,11 @@ on:
         required: false
         type: string
         default: "auto"
+      kubernetes_data:
+        description: "Engine whose data suite runs on Kubernetes beside the deploys, or 'all'. 'auto' runs every engine while INFINITO_CI_KUBERNETES_DATA is true, and none otherwise."
+        required: false
+        type: string
+        default: "auto"
       role_skeleton:
         description: "True when the PR touches the role skeleton contract; the test and lint jobs then run against its rendered sample roles."
         required: false
@@ -648,6 +653,23 @@ jobs:
     with:
       engine: ${{ inputs.failover != 'auto' && inputs.failover || 'all' }}
 
+  test-kubernetes-data:
+    needs:
+      - validate-selection
+      - build-ci-images
+      - images-mirror-missing
+    if: >-
+      ${{ !cancelled()
+          && (inputs.kubernetes_data != 'auto' || vars.INFINITO_CI_KUBERNETES_DATA == 'true')
+          && needs.build-ci-images.result == 'success'
+          && needs.images-mirror-missing.result == 'success' }}
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/call-test-kubernetes-data.yml
+    with:
+      engine: ${{ inputs.kubernetes_data != 'auto' && inputs.kubernetes_data || 'all' }}
+
   test-install:
     if: ${{ inputs.part != 'deploy' }}
     needs: validate-selection
@@ -718,6 +740,7 @@ jobs:
       - test-deploy-chunk-beside
       - test-runner-smoke
       - test-swarm-data
+      - test-kubernetes-data
       - test-workspace
       - test
       - lint

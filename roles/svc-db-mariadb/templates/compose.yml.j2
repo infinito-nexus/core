@@ -11,10 +11,9 @@
         MARIADB_IMAGE:   "{{ MARIADB_IMAGE }}"
         MARIADB_VERSION: "{{ MARIADB_VERSION }}"
     command:
-      - "--transaction-isolation=READ-COMMITTED"
-      - "--binlog-format=ROW"
-      - "--innodb-print-all-deadlocks=ON"
-      - "--init-file={{ MARIADB_HEALTH_IDENTITY_TARGET }}"
+      {% for argument in MARIADB_SERVER_ARGUMENTS %}
+      - "{{ argument }}"
+      {% endfor %}
 {% if db_instance %}
       - "--server-id={{ MARIADB_SERVER_IDS[db_instance.host_id] }}"
     environment: # nocheck: compose-environment-from-env-file  values vary per HA instance of the db_instance loop

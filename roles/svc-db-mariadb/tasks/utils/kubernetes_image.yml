@@ -1,0 +1,32 @@
+# Return: engine_image_held - the name of the image in the cluster
+---
+- name: "📁 Create the build folder of the image"
+  ansible.builtin.file:
+    path: "{{ MARIADB_HA_BUILD_DIR }}"
+    state: directory
+    mode: "0750"
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+
+- name: "📦 Copy the programs of the image into its build folder"
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ MARIADB_HA_BUILD_DIR }}/"
+    mode: "0644"
+    directory_mode: "0755"
+  loop:
+    - "{{ lookup('path_absolute', 'roles/sys-svc-engine/files/python/infinito_elector') }}"
+    - shell/ha_entrypoint.sh
+    - python/seed_relay.py
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+
+- name: "🔨 Build the image and hand it to the cluster"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/image.yml') }}"
+  vars:
+    engine_image: "{{ MARIADB_BUILT_IMAGE }}"
+    engine_image_recipe: Dockerfile.j2
+    engine_image_folder: "{{ lookup('container', application_id, 'directories.instance') }}"
+    engine_image_arguments:
+      - "MARIADB_IMAGE={{ MARIADB_IMAGE }}"
+      - "MARIADB_VERSION={{ MARIADB_VERSION }}"

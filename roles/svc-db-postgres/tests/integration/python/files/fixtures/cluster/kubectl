@@ -3,8 +3,10 @@
 
 Environment:
     CLUSTER: the file it is kept in. A client answers with ``said`` of that file,
-        once its login and its database are there and a rule lets it in. An
-        object listed in ``held`` cannot be deleted.
+        once its login and its database are there and a rule lets it in. The
+        one of MariaDB warns beside its answer when it would check the
+        certificate of the server and got its password by a variable. An object
+        listed in ``held`` cannot be deleted.
 """
 
 from __future__ import annotations
@@ -18,6 +20,8 @@ from pathlib import Path
 from typing import Any
 
 PART = "infinito.nexus/part"
+UNCHECKED = "--skip-ssl-verify-server-cert"
+VARIABLES = {"PGHOST": "host", "PGUSER": "user", "PGDATABASE": "database"}
 PLURALS = {
     "databases.postgresql.cnpg.io": "Database",
     "databaseroles.postgresql.cnpg.io": "DatabaseRole",
@@ -57,6 +61,23 @@ def chosen(objects: list[dict[str, Any]], args: argparse.Namespace) -> list[Any]
     ]
 
 
+def asked(container: dict[str, Any]) -> dict[str, str]:
+    """
+    Args:
+        container: the one of the client.
+
+    Returns:
+        The host, user and database it asks for, by argument or by variable.
+    """
+    words = (word[2:].split("=", 1) for word in container["command"] if "=" in word)
+    by_variable = {
+        VARIABLES[item["name"]]: item["value"]
+        for item in container["env"]
+        if item["name"] in VARIABLES
+    }
+    return {**dict(words), **by_variable}
+
+
 def reaches(objects: list[dict[str, Any]], client: dict[str, Any]) -> bool:
     """
     Args:
@@ -69,8 +90,8 @@ def reaches(objects: list[dict[str, Any]], client: dict[str, Any]) -> bool:
     """
     space = client["metadata"]["namespace"]
     (container,) = client["spec"]["template"]["spec"]["containers"]
-    given = {item["name"]: item.get("value") for item in container["env"]}
-    engine = given["PGHOST"].split(".")[1]
+    given = asked(container)
+    engine = given["host"].split(".")[1]
     secrets = {
         (item["metadata"]["namespace"], item["metadata"]["name"]): {
             key: base64.b64decode(value) for key, value in item["data"].items()
@@ -83,7 +104,7 @@ def reaches(objects: list[dict[str, Any]], client: dict[str, Any]) -> bool:
             item["valueFrom"]["secretKeyRef"]["key"]
         ]
         for item in container["env"]
-        if item["name"] == "PGPASSWORD"
+        if "valueFrom" in item
     )
     logins = {
         item["spec"]["name"]: secrets[engine, item["spec"]["passwordSecret"]["name"]]
@@ -105,8 +126,8 @@ def reaches(objects: list[dict[str, Any]], client: dict[str, Any]) -> bool:
         for name in word["values"]
     ]
     return (
-        logins[given["PGUSER"]]["password"] == used
-        and owners[given["PGDATABASE"]] == given["PGUSER"]
+        logins[given["user"]]["password"] == used
+        and owners[given["database"]] == given["user"]
         and space in let_in
     )
 
@@ -146,6 +167,9 @@ def main() -> int:
             print("no matching resources found", file=sys.stderr)
             return 1
         if args.act == "logs":
+            (container,) = jobs[0]["spec"]["template"]["spec"]["containers"]
+            if {"mariadb", UNCHECKED} & {*container["command"]} == {"mariadb"}:
+                print("WARNING: option --ssl-verify-server-cert is disabled")
             print(state["said"])
     path.write_text(json.dumps(state))
     return 0

@@ -12,6 +12,8 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
+from utils.kubernetes.backup.directory import ENGINE as DIRECTORY
+from utils.kubernetes.backup.directory import WHOLE
 from utils.kubernetes.model import dns_label
 from utils.kubernetes.roles import kubernetes_roles
 from utils.roles.applications.services.database import (
@@ -56,21 +58,25 @@ def _central(
 
     Returns:
         The fields of ``utils.kubernetes.backup.settings.Central``. None for the
-        role of the engine, which is no app with a database in it.
+        role of the engine, which is no app with a database in it, except for
+        OpenLDAP, whose one directory belongs to nobody else.
 
     Raises:
         ValueError: nobody could dump the database, because the role of the
             engine names no cluster.
     """
     provider = f"svc-db-{engine}"
+    name = entity_name(role)
     if role == provider:
-        return []
+        if engine != DIRECTORY:
+            return []
+        name = WHOLE
     return [
         {
             "role": provider,
             "cluster": cluster_name(applications, provider, engine),
             "engine": engine,
-            "name": entity_name(role),
+            "name": name,
         }
     ]
 
@@ -104,7 +110,11 @@ def backup_app(applications: Mapping[str, Any], role: str) -> dict[str, Any]:
         "databases": [{"service": EMBEDDED, "engine": engine, "claim": EMBEDDED}]
         if engine and not is_shared
         else [],
-        "central": _central(applications, role, engine) if is_shared else [],
+        "central": _central(applications, role, DIRECTORY)
+        if role == f"svc-db-{DIRECTORY}"
+        else _central(applications, role, engine)
+        if is_shared
+        else [],
     }
 
 

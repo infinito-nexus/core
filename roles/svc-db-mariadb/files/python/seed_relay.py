@@ -1,10 +1,18 @@
-"""Relay a ``mariadb-backup`` xbstream between two instances over the overlay."""
+"""Relay a ``mariadb-backup`` xbstream between two instances over the network of the engine.
+
+Either side ends the copy when no byte has moved for the seconds in
+``MARIADB_SEED_SILENCE``: the network tells nobody that a server is gone, and a backup
+can wait for a lock for ever. The instance without a copy then asks again. Without the
+variable both sides wait as long as it takes.
+"""
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 import secrets
+import select
 import socket
 import sys
 import time
@@ -15,12 +23,41 @@ CHUNK = 1 << 20
 NONCE_BYTES = 32
 DIGEST_BYTES = hashlib.sha256().digest_size
 HANDSHAKE_TIMEOUT = 2.0
+SILENCE = "MARIADB_SEED_SILENCE"
 SENDER_LABEL = b"sender:"
 RECEIVER_LABEL = b"receiver:"
 
 
 class ReceiverRejectedError(ConnectionError):
     pass
+
+
+class ImpatientPipe:
+    """A pipe whose reads raise ``TimeoutError`` when nothing arrives.
+
+    Args:
+        pipe: the readable end.
+        silence: seconds without a byte; ``None`` waits forever.
+    """
+
+    def __init__(self, pipe: BinaryIO, silence: float | None) -> None:
+        self._pipe = pipe
+        self._silence = silence
+
+    def read(self, size: int) -> bytes:
+        ready, _, _ = select.select([self._pipe], [], [], self._silence)
+        if not ready:
+            raise TimeoutError(f"no byte to send for {self._silence} seconds")
+        return os.read(self._pipe.fileno(), size)
+
+
+def given_silence() -> float | None:
+    """
+    Returns:
+        The seconds without a byte that end a copy, or ``None`` when nobody set them.
+    """
+    given = os.environ.get(SILENCE)
+    return float(given) if given else None
 
 
 def read_secret(path: str) -> bytes:
@@ -70,7 +107,7 @@ def read_exact(conn: socket.socket, size: int) -> bytes:
     return data
 
 
-def pump(source: BinaryIO, sink: BinaryIO) -> int:
+def pump(source: BinaryIO | ImpatientPipe, sink: BinaryIO) -> int:
     """Copy *source* into *sink* until EOF.
 
     Args:
@@ -106,7 +143,6 @@ def authenticated(conn: socket.socket, secret: bytes) -> bool:
         reply = read_exact(conn, DIGEST_BYTES)
     except OSError:
         return False
-    conn.settimeout(None)
     return hmac.compare_digest(reply, answer(secret, SENDER_LABEL, own, nonce))
 
 
@@ -126,7 +162,6 @@ def proved_receiver(conn: socket.socket, secret: bytes) -> bool:
         conn.sendall(answer(secret, RECEIVER_LABEL, sender, nonce))
     except OSError:
         return False
-    conn.settimeout(None)
     return True
 
 
@@ -136,6 +171,7 @@ def receive(
     secret: bytes,
     host: str = "0.0.0.0",  # noqa: S104 - the receiver must accept the donor over the engine overlay
     accept_timeout: float | None = None,
+    silence: float | None = None,
 ) -> int:
     """Accept connections on *port* until one authenticates, then copy it into *sink*.
 
@@ -145,6 +181,8 @@ def receive(
         secret: shared secret the sender must prove.
         host: bind address.
         accept_timeout: seconds to wait for a sender before raising
+            ``TimeoutError``; ``None`` waits forever.
+        silence: seconds without a byte of the copy before raising
             ``TimeoutError``; ``None`` waits forever.
     """
     with socket.create_server((host, port), reuse_port=False) as server:
@@ -157,6 +195,7 @@ def receive(
                         f"seed_relay: rejected unauthenticated peer {peer[0]}\n"
                     )
                     continue
+                conn.settimeout(silence)
                 with conn.makefile("rb") as stream:
                     return pump(stream, sink)
 
@@ -164,10 +203,11 @@ def receive(
 def send(
     host: str,
     port: int,
-    source: BinaryIO,
+    source: BinaryIO | ImpatientPipe,
     secret: bytes,
     attempts: int = 60,
     delay: float = 2.0,
+    silence: float | None = None,
 ) -> int:
     """Connect to *host*:*port*, retrying while the receiver starts, and send *source*.
 
@@ -178,6 +218,8 @@ def send(
         secret: shared secret answering the receiver's challenge.
         attempts: connection attempts before giving up.
         delay: seconds between attempts.
+        silence: seconds without a byte taken before raising ``TimeoutError``;
+            ``None`` waits forever.
     """
     last: OSError | None = None
     for _ in range(attempts):
@@ -208,7 +250,7 @@ def send(
             raise ReceiverRejectedError(
                 f"seed_relay: {host}:{port} did not prove the shared secret"
             )
-        conn.settimeout(None)
+        conn.settimeout(silence)
         with conn, conn.makefile("wb") as stream:
             return pump(source, stream)
     raise ConnectionError(f"seed_relay: {host}:{port} unreachable: {last}")
@@ -221,10 +263,17 @@ def main(argv: list[str]) -> int:
             sys.stdout.buffer,
             read_secret(argv[2]),
             accept_timeout=float(argv[3]),
+            silence=given_silence(),
         )
         return 0
     if len(argv) == 4 and argv[0] == "send":
-        send(argv[1], int(argv[2]), sys.stdin.buffer, read_secret(argv[3]))
+        send(
+            argv[1],
+            int(argv[2]),
+            ImpatientPipe(sys.stdin.buffer, given_silence()),
+            read_secret(argv[3]),
+            silence=given_silence(),
+        )
         return 0
     sys.stderr.write(__doc__ or "")
     return 64

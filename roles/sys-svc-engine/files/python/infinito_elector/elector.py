@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 from . import LEASE_SECONDS, RENEW_DEADLINE_SECONDS, RETRY_SECONDS
 from .lock import LockError
+from .pulse import beat
 from .roles import RoleError, choose
 
 if TYPE_CHECKING:
@@ -247,6 +248,7 @@ class Elector:
         pause = wait or stop.wait
         try:
             while not stop.is_set():
+                beat()
                 self.tick()
                 pause(self.retry_seconds)
         finally:

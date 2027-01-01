@@ -25,7 +25,7 @@ yourls:
     swarm:
       enabled: true
     kubernetes:
-      enabled: false
+      enabled: true
   version: 1.10.6-apache
   custom: true
   name: yourls

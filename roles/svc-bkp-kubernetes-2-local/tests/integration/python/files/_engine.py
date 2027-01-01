@@ -8,34 +8,43 @@ from ._case import QUIET, BackupCase, deployment
 if TYPE_CHECKING:
     from pathlib import Path
 
-ENGINE, CLUSTER = "svc-db-postgres", "postgres"
 BOARD, NOTES = "web-app-board", "web-app-notes"
-OPERATED = "postgres"
-
-
-def with_central(name: str) -> dict[str, Any]:
-    """
-    Args:
-        name: the name of the database of an app.
-    """
-    place = {"role": ENGINE, "cluster": CLUSTER, "engine": "postgres"}
-    return {**QUIET, "central": [{**place, "name": name}]}
 
 
 class EngineCase(BackupCase):
+    """
+    Attributes:
+        KEY: the engine, which is also the name of its cluster.
+        ENGINE: its role.
+        OPERATED: the database it has from its first start.
+        ADMINISTRATOR: the login that may do everything in it.
+    """
+
+    KEY, ENGINE = "postgres", "svc-db-postgres"
+    OPERATED, ADMINISTRATOR = "postgres", "postgres"
+
+    def with_central(self, name: str) -> dict[str, Any]:
+        """
+        Args:
+            name: the name of the database of an app.
+        """
+        place = {"role": self.ENGINE, "cluster": self.KEY, "engine": self.KEY}
+        return {**QUIET, "central": [{**place, "name": name}]}
+
     def setUp(self) -> None:
         super().setUp()
         self.apps = {
-            ENGINE: QUIET,
-            BOARD: with_central("board"),
-            NOTES: with_central("notes"),
+            self.ENGINE: QUIET,
+            BOARD: self.with_central("board"),
+            NOTES: self.with_central("notes"),
         }
         self.write_cluster(
             {
-                ENGINE: {
+                self.ENGINE: {
                     "deployments": [],
-                    "claims": ["postgres-1", "postgres-2"],
-                    "instances": {"postgres-1": "replica", "postgres-2": "primary"},
+                    "claims": ["instance-1", "instance-2"],
+                    "engine": self.KEY,
+                    "instances": {"instance-1": "replica", "instance-2": "primary"},
                 },
                 BOARD: {
                     "deployments": [deployment("board", "uploads")],
@@ -45,7 +54,7 @@ class EngineCase(BackupCase):
             }
         )
         (self.root / "engine").mkdir()
-        self.give_database(OPERATED, "postgres")
+        self.give_database(self.OPERATED, self.ADMINISTRATOR)
         self.give_database("board", "board", vector="public")
         self.give_database("notes", "notes")
         self.write("first")
@@ -91,3 +100,20 @@ class EngineCase(BackupCase):
             folder.name: {path.name: self.word(path) for path in folder.iterdir()}
             for folder in (self.root / "engine").iterdir()
         }
+
+
+class MariaDBCase(EngineCase):
+    KEY, ENGINE = "mariadb", "svc-db-mariadb"
+    OPERATED, ADMINISTRATOR = "mysql", "root"
+
+    def give_database(self, name: str, owner: str, **extensions: str) -> Path:
+        """
+        Args:
+            name: the name of a database of the engine.
+            owner: its owner.
+            extensions: nothing this engine has.
+        """
+        folder = super().give_database(name, owner, **extensions)
+        code = "".join(f"code {kind} of {name}\n" for kind in ("trigger", "view"))
+        (folder / "code").write_text(code)
+        return folder

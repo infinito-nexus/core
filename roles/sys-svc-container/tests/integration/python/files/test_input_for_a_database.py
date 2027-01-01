@@ -1,4 +1,4 @@
-# covers: utils/roles/db/kubernetes.py utils/roles/db/faults/cluster.py utils/roles/db/faults/records.py roles/svc-db-postgres/tests/e2e/cli/kubernetes/ask.sh roles/svc-db-postgres/tests/e2e/cli/kubernetes/*.sql roles/sys-svc-container/files/python/container_kubernetes.py
+# covers: utils/roles/db/kubernetes.py utils/roles/db/faults/cluster.py utils/roles/db/faults/postgres.py utils/roles/db/faults/records.py roles/svc-db-postgres/tests/e2e/cli/kubernetes/ask.sh roles/svc-db-postgres/tests/e2e/cli/kubernetes/*.sql roles/sys-svc-container/files/python/container_kubernetes.py
 
 from __future__ import annotations
 
@@ -9,7 +9,8 @@ import unittest.mock as mock
 from pathlib import Path
 
 from utils.cache.files import read_text
-from utils.roles.db.faults.cluster import Cluster, RoundError
+from utils.roles.db.faults.cluster import RoundError
+from utils.roles.db.faults.postgres import PostgresCluster
 from utils.roles.db.faults.records import PROXY_QUESTIONS, Records, Sources
 from utils.roles.db.kubernetes import admin_call
 
@@ -75,7 +76,7 @@ class TestFaultTest(Pods, unittest.TestCase):
         super().setUp()
         self.program("psql", READER)
         self.program("nc", READER)
-        self.cluster = Cluster(
+        self.cluster = PostgresCluster(
             str(self.folder / "kubectl"), {"s1": "access"}, ROLE, "main", ENGINE
         )
         lossy = {
@@ -100,7 +101,7 @@ class TestFaultTest(Pods, unittest.TestCase):
 
     def test_a_replica_is_not_held_back_unseen(self) -> None:
         with self.assertRaises(RoundError):
-            self.cluster.hold_back("main-2", "exit 7", 1)
+            self.cluster.hold_back("main-2", "exit 7", 1, "app")
 
 
 if __name__ == "__main__":

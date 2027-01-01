@@ -153,9 +153,14 @@ The `test-workspace` stage runs the workspace workflow listed in the `Infrastruc
 The `test-swarm-data` stage runs the failover suite listed in the `Infrastructure tests` table of [workflows.md](../../tools/github/actions/workflows.md) against the HA database stack.
 It runs while the `INFINITO_CI_SWARM_DATA` repository variable is `true`, or in a manual run that names an engine or `all` in `failover`, see [configuration.md](../../tools/github/actions/configuration.md); otherwise it is skipped, which `done` treats as passed.
 
-### 13. Done 🏁
+### 13. Kubernetes Data Failover ☸️
 
-The final `done` job aggregates all deploy, install, swarm data, and development gates. CI is considered green only when this job succeeds.
+The `test-kubernetes-data` stage deploys a central engine and one app onto a k3s lab and causes the faults that its three instances have to survive.
+It runs while the `INFINITO_CI_KUBERNETES_DATA` repository variable is `true`, or in a manual run that names an engine or `all` in `kubernetes_data`, see [configuration.md](../../tools/github/actions/configuration.md); otherwise it is skipped, which `done` treats as passed.
+
+### 14. Done 🏁
+
+The final `done` job aggregates all deploy, install, swarm data, Kubernetes data, and development gates. CI is considered green only when this job succeeds.
 
 A green `done` does not prove a deploy, since a skipped chunk passes it too. For an update PR the green run therefore hands over to [entry-pr-green-update-merge.yml](../../../../.github/workflows/entry-pr-green-update-merge.yml), which merges only when the run's `role-runtimes-*` artifacts list every role the PR changes; see the automatic merge section of [configuration.md](../../tools/github/actions/configuration.md).
 

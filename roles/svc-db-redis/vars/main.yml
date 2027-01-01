@@ -5,6 +5,7 @@ entity_name: "{{ application_id | entity_name }}"
 database_type: "{{ entity_name }}"
 
 REDIS_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.name') }}"
+REDIS_VERSION: "{{ lookup('config', application_id, 'services.redis.version') }}"
 REDIS_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, entity_name) }}"
 REDIS_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.REDIS_PASSWORD') }}"
 REDIS_HAPROXY_CHECK_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.REDIS_HAPROXY_CHECK_PASSWORD') }}"
@@ -13,7 +14,7 @@ REDIS_REPLICA_PASSWORD: "{{ lookup('config', application_id, 'secrets.credential
 REDIS_EXPOSE_LOCAL: true
 REDIS_EXEC_SHELL: "container exec {{ REDIS_CONTAINER_ADDRESS }} sh -lc"
 REDIS_CLI: 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli'
-REDIS_MAXMEMORY_SHARE: "{{ 0.6 if REDIS_HA.form == 'ha' else 0.8 }}"
+REDIS_MAXMEMORY_SHARE: "{{ 0.6 if (IS_KUBERNETES_MODE | bool) or REDIS_HA.form == 'ha' else 0.8 }}"
 REDIS_MAXMEMORY_MB: "{{ lookup('service_memory_mb', application_id, 'redis', REDIS_MAXMEMORY_SHARE | float) }}"
 
 REDIS_HA: "{{ lookup('db_instances', application_id) }}"
@@ -42,4 +43,63 @@ REDIS_SENTINEL_FAILOVER_TIMEOUT_MS: 10000
 REDIS_SENTINEL_PARALLEL_SYNCS: 1
 REDIS_SENTINEL_PEER_WAIT_S: 120
 REDIS_MIN_REPLICAS_TO_WRITE: 1
-REDIS_MIN_REPLICAS_MAX_LAG: 10
+REDIS_MIN_REPLICAS_MAX_LAG: "{{ REDIS_CLUSTER.max_lag_seconds if (IS_KUBERNETES_MODE | bool) else 10 }}"
+REDIS_KEEPER_RULES: "{{ ' +config|set +client|pause' if (IS_KUBERNETES_MODE | bool) else '' }}"
+
+REDIS_CLUSTER: "{{ lookup('config', application_id, 'services.redis.cluster') }}"
+REDIS_PROXY_SIZES: "{{ lookup('config', 'sys-svc-compose', 'services.haproxy') }}"
+REDIS_SETTING_KINDS: [ConfigMap, Secret]
+REDIS_CLUSTER_KINDS:
+  - ConfigMap
+  - PodDisruptionBudget
+REDIS_CLUSTER_LABELS:
+  infinito.nexus/role: "{{ application_id }}"
+  app.kubernetes.io/managed-by: infinito
+REDIS_CLUSTER_SETTINGS:
+  name: "{{ REDIS_CLUSTER.name }}"
+  image: "{{ lookup('config', application_id, 'services.redis.image') }}:{{ lookup('config', application_id, 'services.redis.version') }}"
+  instances: "{{ REDIS_CLUSTER.instances }}"
+  storage: "{{ REDIS_CLUSTER.storage }}"
+  storage_class: "{{ REDIS_CLUSTER.storage_class }}"
+  user: "{{ lookup('config', application_id, 'services.redis.rights.user') }}"
+  node_loss_seconds: "{{ KUBERNETES_NODE_LOSS_SECONDS | int }}"
+  grace_seconds: "{{ REDIS_CLUSTER.grace_seconds }}"
+  loopback: "{{ NETWORK_LOOPBACK_IPV4 }}"
+  port: "{{ REDIS_HA_PORT | int }}"
+  instance_ports:
+    redis: "{{ REDIS_HA_PORT | int }}"
+    sentinel: "{{ REDIS_SENTINEL_PORT | int }}"
+  consumers: "{{ lookup('network_consumers', application_id) }}"
+  dns_rule: "{{ NETWORK_KUBERNETES_DNS_RULE }}"
+  write_service: "{{ lookup('config', application_id, 'services.redis.modes.kubernetes.write_service') }}"
+  config: "{{ lookup('template', 'infinito.conf.j2') }}"
+  internal:
+    sentinel_password: "{{ REDIS_SENTINEL_PASSWORD }}"
+    replica_password: "{{ REDIS_REPLICA_PASSWORD }}"
+  scripts:
+    common.sh: "{{ lookup('file', 'shell/kubernetes/common.sh') }}"
+    redis.sh: "{{ lookup('file', 'shell/kubernetes/redis.sh') }}"
+    sentinel.sh: "{{ lookup('file', 'shell/kubernetes/sentinel.sh') }}"
+    keeper.sh: "{{ lookup('file', 'shell/kubernetes/keeper.sh') }}"
+    ready.sh: "{{ lookup('file', 'shell/kubernetes/ready.sh') }}"
+    leave.sh: "{{ lookup('file', 'shell/kubernetes/leave.sh') }}"
+  sizes:
+    redis: "{{ lookup('config', application_id, 'services.redis') }}"
+    sentinel: "{{ lookup('config', application_id, 'services.sentinel') }}"
+  sentinel:
+    master_name: "{{ REDIS_HA_MASTER_NAME }}"
+    user: "{{ REDIS_SENTINEL_USER }}"
+    quorum: "{{ REDIS_SENTINEL_QUORUM }}"
+    down_after_ms: "{{ REDIS_SENTINEL_DOWN_AFTER_MS }}"
+    failover_ms: "{{ REDIS_SENTINEL_FAILOVER_TIMEOUT_MS }}"
+    parallel_syncs: "{{ REDIS_SENTINEL_PARALLEL_SYNCS }}"
+  keeper: "{{ REDIS_CLUSTER.keeper }}"
+  leave: "{{ REDIS_CLUSTER.leave }}"
+  proxy:
+    image: "{{ REDIS_PROXY_SIZES.image }}:{{ REDIS_PROXY_SIZES.version }}"
+    config: "{{ lookup('template', 'kubernetes/haproxy.cfg.j2') }}"
+    ready_port: "{{ REDIS_CLUSTER.alive_port | int }}"
+    drain_seconds: "{{ REDIS_CLUSTER.drain_seconds | int }}"
+    cpus: "{{ REDIS_PROXY_SIZES.cpus }}"
+    mem_reservation: "{{ REDIS_PROXY_SIZES.mem_reservation }}"
+    mem_limit: "{{ REDIS_PROXY_SIZES.mem_limit }}"

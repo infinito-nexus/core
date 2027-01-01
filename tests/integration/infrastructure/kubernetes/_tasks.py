@@ -175,7 +175,7 @@ def outcome(
             capture_output=True,
             text=True,
             check=False,
-            timeout=600,
+            timeout=240,
         )
         asked = read_text(str(calls)).splitlines() if calls.is_file() else []
         return Outcome(

@@ -35,12 +35,15 @@ def missing(generation: Path, role: str) -> dict[str, str]:
     }
 
 
-def left_out(app: App, claim: str, workloads: list[dict[str, Any]]) -> str:
+def left_out(
+    app: App, claim: str, workloads: list[dict[str, Any]], service: str = ""
+) -> str:
     """
     Args:
         app: the role.
         claim: one of its claims.
         workloads: its Deployments.
+        service: the service that made the claim for each of its instances.
 
     Returns:
         Why the claim is not saved, empty when it is.
@@ -48,6 +51,7 @@ def left_out(app: App, claim: str, workloads: list[dict[str, Any]]) -> str:
     if claim in app.left_out:
         return BY_META
     services = {name_of(workload) for workload, _ in mounting(workloads, claim)}
+    services |= {service} - {""}
     return BY_SERVICE if services and services <= app.unsaved else ""
 
 

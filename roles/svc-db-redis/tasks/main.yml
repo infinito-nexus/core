@@ -1,6 +1,15 @@
 ---
 - include_tasks: 00_core.yml
-  when: run_once_svc_db_redis is not defined
+  when:
+    - run_once_svc_db_redis is not defined
+    - not (IS_KUBERNETES_MODE | bool)
+  vars:
+    application_id: svc-db-redis
+
+- include_tasks: 02_kubernetes.yml
+  when:
+    - IS_KUBERNETES_MODE | bool
+    - run_once_svc_db_redis is not defined
   vars:
     application_id: svc-db-redis
 

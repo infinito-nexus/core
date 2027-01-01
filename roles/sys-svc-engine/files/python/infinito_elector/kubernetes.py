@@ -1,4 +1,4 @@
-"""Kubernetes backends: the writer lease and the label the write Service selects."""
+"""Kubernetes backends: the writer lease, the note of an instance and the label of the writer."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import LEASE_SECONDS
 from .endpoint import Endpoint
-from .lock import Lock, LockError
+from .lock import LockError, Note, TermLock
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -26,6 +26,7 @@ CREATED = 201
 NOT_FOUND = 404
 CONFLICT = 409
 MERGE_PATCH = "application/merge-patch+json"
+REQUEST_SECONDS = 1.0
 ENGINE_ROLE_LABEL = "infinito.nexus/engine-role"
 WRITER = "writer"
 
@@ -79,8 +80,9 @@ def api_transport(
     return call
 
 
-class KubernetesLeaseLock(Lock):
-    """One ``coordination.k8s.io`` Lease.
+class KubernetesLeaseLock(TermLock):
+    """One ``coordination.k8s.io`` Lease. ``leaseTransitions`` is its term: it goes
+    up each time the lease is taken, also by the instance that held it before.
 
     Every write carries the ``resourceVersion`` it read, so of two instances
     that race for a free lease the API server accepts one.
@@ -140,13 +142,23 @@ class KubernetesLeaseLock(Lock):
             return None
         return spec.get("holderIdentity") or None
 
+    @staticmethod
+    def _term_of(lease: dict[str, Any] | None) -> int:
+        return int(((lease or {}).get("spec") or {}).get("leaseTransitions") or 0)
+
     def _write(
-        self, previous: dict[str, Any] | None, identity: str
+        self, previous: dict[str, Any] | None, identity: str, term: int | None = None
     ) -> dict[str, Any] | None:
-        """Store *identity* as the holder; ``None`` when another write came first."""
+        """Store *identity* as the holder; ``None`` when another write came first.
+
+        Args:
+            previous: the lease as this instance read it.
+            identity: the holder, empty when nobody holds it.
+            term: the new term, ``None`` to keep the one of *previous*.
+        """
         now = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
         before = (previous or {}).get("spec") or {}
-        kept = before.get("holderIdentity") == identity
+        kept = term is None and before.get("holderIdentity") == identity
         metadata: dict[str, Any] = {"name": self._name, "namespace": self._namespace}
         if previous is not None:
             metadata = previous["metadata"]
@@ -159,8 +171,7 @@ class KubernetesLeaseLock(Lock):
                 "leaseDurationSeconds": self._ttl,
                 "acquireTime": before.get("acquireTime", now) if kept else now,
                 "renewTime": now,
-                "leaseTransitions": int(before.get("leaseTransitions") or 0)
-                + (0 if kept or not identity else 1),
+                "leaseTransitions": self._term_of(previous) if term is None else term,
             },
         }
         if previous is None:
@@ -173,12 +184,16 @@ class KubernetesLeaseLock(Lock):
             raise LockError(f"writing the lease answered {status}")
         return lease
 
-    def acquire(self) -> bool:
+    def acquire(self, above: int = 0) -> bool:
         lease = self._read()
         if self._holder_of(lease) is not None:
             return False
-        self._held = self._write(lease, self._identity)
-        return self._held is not None
+        term = max(self._term_of(lease), above) + 1
+        self._held = self._write(lease, self._identity, term)
+        if self._held is None:
+            return False
+        self.term = term
+        return True
 
     def renew(self) -> bool:
         """
@@ -206,6 +221,46 @@ class KubernetesLeaseLock(Lock):
 
     def holder(self) -> str | None:
         return self._holder_of(self._read())
+
+
+class LeaseNote(KubernetesLeaseLock, Note):
+    """A note as a Lease of its own, which only one instance writes.
+
+    Kubernetes compares two ``resourceVersion`` of one kind as numbers, so the
+    version of the Lease tells whether the word is newer than a question. The
+    name in the Lease counts, not its duration.
+    """
+
+    place = "the Kubernetes API"
+
+    def publish(self) -> None:
+        if self._write(self._read(), self._identity) is None:
+            raise LockError("another write of the note came first")
+
+    def withdraw(self) -> None:
+        lease = self._read()
+        if (
+            lease
+            and lease["spec"].get("holderIdentity")
+            and self._write(lease, "") is None
+        ):
+            raise LockError("another write of the note came first")
+
+    def revisions(self) -> tuple[int, int]:
+        status, listed = self._transport("GET", self._collection, None)
+        if status != OK:
+            raise LockError(f"listing the notes answered {status}")
+        try:
+            given = [
+                int(item["metadata"]["resourceVersion"])
+                for item in listed.get("items") or []
+                if item["metadata"]["name"] == self._name
+                and item["spec"].get("holderIdentity") == self._identity
+            ]
+            now = int(listed["metadata"]["resourceVersion"])
+        except (KeyError, ValueError) as error:
+            raise LockError(f"the API named no version: {error!r}") from error
+        return now, given[0] if given else 0
 
 
 class WriterLabel(Endpoint):

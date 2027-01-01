@@ -1,0 +1,24 @@
+# Param: openldap_directory - the directory this deploy is about to name, empty until there is one
+---
+- name: "🔎 Read once more which directory the instances hold"
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - statefulsets
+      - --namespace={{ application_id }}
+      - --output=json
+      - --ignore-not-found
+  register: openldap_now_read
+  delegate_to: "{{ STACK_HOST }}"
+  changed_when: false
+
+- name: "🛑 Refuse to put another directory in the place of a restored one"
+  ansible.builtin.assert:
+    that: openldap_now | openldap_directory_of(OPENLDAP_CLUSTER.name) in ['', openldap_directory]
+    fail_msg: >-
+      The instances of {{ application_id }} got another directory while this deploy ran, for example
+      from a restore. This deploy changed nothing in them. Start it again when the restore is over.
+    quiet: true
+  vars:
+    openldap_now: "{{ (openldap_now_read.stdout | from_json)['items'] if openldap_now_read.stdout | trim else [] }}"

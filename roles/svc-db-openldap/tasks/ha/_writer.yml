@@ -1,0 +1,24 @@
+---
+- name: "⏳ Wait until exactly one OpenLDAP elector holds the writer lease"
+  ansible.builtin.script: >-
+    {{ lookup('path_absolute', 'roles/sys-svc-compose/files/shell/wait_single_writer.sh') }}
+    {{ entity_name | quote }} {{ _local.service | quote }}
+    {% for instance in OPENLDAP_DB.instances %}http://{{ instance.service }}:{{ OPENLDAP_HA_WRITER_PORT }}/writer {% endfor %}
+  environment:
+    BIN_RESOLVE_CONTAINER_ID: "{{ BIN_RESOLVE_CONTAINER_ID }}"
+    BIN_WRITER_COUNT: "{{ BIN_WRITER_COUNT }}"
+  vars:
+    _local: "{{ lookup('db_instances', application_id, founder=true) }}"
+  register: openldap_ha_writer_wait
+  changed_when: false
+  retries: 60
+  delay: 3
+  until: openldap_ha_writer_wait.rc == 0
+  delegate_to: "{{ _local.host }}"
+  run_once: true
+
+- name: "🔍 Resolve the current OpenLDAP writer"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/primary.yml') }}"
+  vars:
+    primary_application_id: "{{ application_id }}"
+    primary_output_prefix: OPENLDAP

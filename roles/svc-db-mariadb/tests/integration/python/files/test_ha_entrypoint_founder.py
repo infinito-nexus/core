@@ -6,7 +6,7 @@ import time
 import unittest
 from pathlib import Path
 
-from tests.utils.mariadb_instances import Etcd, Instance, QuietHandler, address, serve
+from tests.utils.mariadb.instances import Etcd, Instance, QuietHandler, address, serve
 
 FOUNDER, SECOND, THIRD = "2", "3", "4"
 CREATING = "infinito-ha: no other instance holds data; creating a new database"
@@ -147,6 +147,7 @@ class TestFounder(EntrypointCase):
         self.assert_waits_for(founder, SECOND, THIRD)
         self.say_empty(SECOND)
         self.assert_waits_for(founder, THIRD)
+        self.assertEqual(self.etcd.keys(), {note(SECOND)})
 
     def test_a_full_peer_that_cannot_donate_yet_keeps_the_founder_waiting(self):
         self.peer(SECOND, 409)

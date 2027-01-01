@@ -4,7 +4,7 @@
 
 This Ansible role provides Redis in two interchangeable shapes, selected per consumer with the `shared` flag (mirroring `svc-db-postgres`):
 
-- **Central** (`enabled: true`, `shared: true`): a Redis stack that many roles share. Every consumer authenticates as the `default` user and keeps its keys under its own prefix `{entity}:`. One host renders the standalone, manager-pinned form; three or more hosts in the `svc-db-redis` inventory group on Swarm render the HA form with Sentinel.
+- **Central** (`enabled: true`, `shared: true`): a Redis stack that many roles share. Every consumer authenticates as the `default` user and keeps its keys under its own prefix `{entity}:`. One host renders the standalone, manager-pinned form; three or more hosts in the `svc-db-redis` inventory group on Swarm render the HA form with Sentinel. Kubernetes always runs three instances, see [below](#high-availability-on-kubernetes).
 - **Embedded** (`enabled: true`, `shared: false`): a Redis sidecar rendered into the consumer's own compose stack via `templates/service.yml.j2`.
 
 ## Overview
@@ -118,10 +118,84 @@ All instances wait or have only an unfinished copy, because the Sentinels still 
 
 The embedded snippet (`templates/service.yml.j2`) is a form for one host: an unauthenticated in-memory Redis attached to the consumer stack's default network. Its `maxmemory` is 80 % of the consumer's `services.redis.mem_limit`; a consumer that declares none gets 80 % of the limit its container inherits, at most 80 % of this role's own `mem_limit`.
 
+## High availability on Kubernetes
+
+The central Redis runs on Kubernetes, on the cluster [svc-k3s-member](../svc-k3s-member/) builds. It keeps `REDIS_PASSWORD`, the user `default` and the key prefixes of Compose. The embedded Redis stays a container of its app.
+
+**Pods.** Three instances run on three servers, each with a volume of `services.redis.cluster.storage` on its own server. Each pod holds three programs of the official image: Redis, a Sentinel, and the keeper. Sentinel notices a lost writer and picks a new one, as on Swarm. The keeper decides after every start whether its instance may take writes. No pod runs as root, none has a capability, and the root file system is read-only.
+
+**Why no operator.** Requirement 168 asked for a trial with the operator of OT-CONTAINER-KIT first. The machine of the trial could not load its images, neither from `quay.io` nor from `ghcr.io`, so the second way of the requirement was built. It needs no further image and no rights in the cluster.
+
+**When an instance takes writes.** Redis starts as a replica of nobody and never as a writer. The keeper opens it only in one of these cases:
+
+- Two of the three Sentinels name it as the writer, and its disk held the whole data before.
+- All other instances answer and say that they hold no data. Then the one with data opens, or the first instance when none has data.
+
+An instance without data takes no write while another one is missing, because the missing one may hold the data. It asks for the data as soon as there is a writer.
+
+**A writer that hung.** When the server of the writer hangs and wakes up later, the Sentinels may name another one by then. The keeper asks them in every look, and closes its instance at once when two of them name another one. Until that look, about a second, the old writer still confirms commands. That concerns only clients whose proxy hung on the same server, and these writes are lost like the last ones before the fault. A Sentinel that waits for a new writer that died as well is started again by the keeper, so it picks once more.
+
+**Which instance the Sentinels may pick.** An instance that copied from the writer until a moment ago can be picked. Every other one first says how many seconds ago it last heard from a writer while it held the same data: one that has just started, one that has been cut off for `services.redis.cluster.keeper.silence_seconds`, and a former writer that has not copied from the new one yet. Only the instance with the newest data can be picked then, and only while no other one is silent, except the lost writer itself. So a server that comes back after an hour never replaces the newer data of one that kept running. An instance without data is never picked. The files `complete` and `heard` on the volume keep this across a restart.
+
+**How an app gets in.**
+
+- The app connects to `redis-central.svc-db-redis.svc`, with the port and the password it has under Compose. The `engine` lookup answers with this address.
+- This address leads to a small HAProxy on the server of the app, or on another server while that one has none. A connection opened in that moment stays on the other server. If that server dies too, the app notices only when its own time limit for an answer ends. The proxy asks every instance whether it is the writer and whether a replica copies from it. When the writer moves, the proxy closes the old connections, and the app connects again.
+- Only the apps that use this Redis reach the proxy, on the port of Redis only. No app reaches an instance.
+- A new `REDIS_PASSWORD` works after one deploy. The instances restart one after the other, so the old password is refused then and its connections are closed. There is no carry as in the standalone form: between this deploy and the deploy of an app, the app is refused. Deploy both in one run.
+- A new `REDIS_SENTINEL_PASSWORD` or `REDIS_REPLICA_PASSWORD` ends all instances together, because they could not talk to each other during a change one by one. A new `REDIS_HAPROXY_CHECK_PASSWORD` reaches the instances first and the proxies after them. In all three cases the writes wait until the deploy is done.
+
+**What can be lost.** A replica copies a write a moment after the writer confirmed it. When the server of the writer is lost, the last confirmed writes can be lost with it, in one span of `services.redis.cluster.loss_seconds` at most. A writer without a replica that answered in the last `max_lag_seconds` refuses writes. Redis checks this once a second and the proxy as often. The value is 3 seconds and not the 10 of the Swarm form, because a writer that is cut off would otherwise confirm writes for longer than the new writer needs to open. Redis has no backup, as on Compose and Swarm.
+
+**What it needs.** The deploy checks the cluster before its first change and names what is missing: three servers that take pods, the storage class of `services.redis.cluster.storage_class`, a network that enforces its rules, and a cluster that holds no data of another release line. The cluster of a customer is refused: `modes.kubernetes.own_cluster` in `meta/services.yml` says so.
+
+**A new release line.** An instance reads the files of an older Redis but not those of a newer one, and a replica may not copy from a newer writer. So the deploy refuses a new release line while Redis holds data. Its data are a cache and queues that nobody backs up. Stop the apps, delete the cluster and its volumes, and deploy again:
+
+```bash
+kubectl --namespace svc-db-redis delete statefulset redis
+kubectl --namespace svc-db-redis delete persistentvolumeclaim data-redis-0 data-redis-1 data-redis-2
+```
+
+**A deploy while a server is lost.** Two servers that answer are enough once the instances exist. New settings, a new image and new passwords of Redis wait: Kubernetes renews an instance only while all others run. The deploy names what waits and goes on with the rest. Run it once more when all three are back. The passwords the instances use among themselves always wait for the third server, because all instances have to end together for them.
+
+**A server that never comes back.** [Remove the server](../svc-k3s-member/README.md#operations) with `make k3s-forget-server host=<name>`. The command gives up its instance together with its volume, but only while an instance on another server is ready. The instance then starts empty on another server and copies the data. If the server is in the wrong hands, change all four passwords of the role with the next deploy.
+
+**No instance takes writes.** After a loss of several servers, all instances that are left can wait for one that is missing, because it may hold newer data. The log of the keeper says what it waits for:
+
+```bash
+kubectl --namespace svc-db-redis logs redis-0 --container keeper
+kubectl --namespace svc-db-redis exec redis-0 --container keeper -- sh -c '. /scripts/common.sh; look "$OWN_ADDRESS"; named_by $INSTANCES'
+```
+
+The second command prints the state of the instance, and then how many Sentinels answered and which address they name. Bring the missing server back. If that is impossible, give its instance up as described under "A server that never comes back". As soon as all three answer, the instance with data opens; without any data, Redis starts empty.
+
+**All data lost.** When all three volumes are gone, Redis comes back empty by itself as soon as three instances run. If the namespace is gone as well, one deploy brings it back.
+
+**Planned move of the writer.** A pod that ends gives the writer away first: it takes no write for a moment, waits until a replica has everything, and lets the Sentinels pick it. So `kubectl drain`, a new image and new settings lose nothing. While one instance is missing, Kubernetes refuses to empty a second server.
+
+**How long the writes wait.** The time runs from the fault to the first confirmed write of a new connection. For a planned change it is the longest time a client got no answer. Measured on three k3s 1.37.4 servers without a worker, which shared one machine with four processors, with two copies of the name service. Real servers may differ.
+
+| What happens | Target | Rounds | Measured |
+|---|---|---|---|
+| The server of the writer is dead | 90 s | 14 | 48 to 80 s |
+| The server of the writer hangs | 90 s | 2 | 43 to 68 s |
+| The server of the writer is cut off | 90 s | 3 | 51 to 69 s |
+| Two servers are lost, and one comes back | 300 s | 1 | 127 s |
+| The pod of the writer is gone | 30 s | 2 | 9 to 11 s |
+| The proxy of the app is gone | 10 s | 1 | 0.6 s |
+| Planned change, per move of the writer | 10 s | 3 | 3.8 to 4.4 s |
+
+No confirmed write was missing in any of these 26 rounds.
+
+**Why some rounds take 45 seconds and more.** The new writer is there after about 8 seconds. But until Kubernetes notices the lost server after 40 seconds, some new connections still go to the proxy and the name service on it, and get no answer. A server that ran a copy of the name service or led the control plane costs more than one that did not. With a single copy of the name service one round took 105 seconds, so [svc-k3s-member](../svc-k3s-member/) runs two. A busy control plane costs time as well: in an earlier series one of eleven rounds took 97 seconds, more than the target, because other work on that machine made the two control planes that were left start again at the same moment.
+
+**The fault test.** `python -m utils.roles.db.faults --engine redis` causes one fault several times, as described in the [guide of the central PostgreSQL](../svc-db-postgres/README.md#high-availability-on-kubernetes). Its clients write rising numbers and read them back. A round fails when a confirmed write is missing that was confirmed more than `loss_seconds` before the end of the old writer, or by the next one. When the writer lives on, none may be missing.
+
 ## Features
 
 - **Central or embedded** selected per consumer via `services.redis.shared`.
 - **Sentinel HA (alpha)** three instances and three Sentinels behind an HAProxy write endpoint on Swarm.
+- **High availability on Kubernetes** three instances and three Sentinels on three servers, and a proxy on every server.
 - **Key prefixes** one prefix per consumer, `{entity}:`, on the shared `default` user.
 - **Rotation without a crash loop** the replaced password stays accepted until every server role has redeployed.
 - **Node-local state** on-disk state stays node-local (never on NFS) in swarm.

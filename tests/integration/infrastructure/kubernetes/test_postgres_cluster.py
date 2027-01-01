@@ -4,17 +4,15 @@ from __future__ import annotations
 import json
 import re
 import unittest
+from functools import partial
 from typing import Any
-
-from ansible.template import trust_as_template
 
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.kubernetes.stack import PART_LABEL
-from utils.modes import KUBERNETES
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
-from ._render import _templar
+from ._engine import rendered, server, tasks, value
 
 ROLE = "svc-db-postgres"
 MEMBER = "svc-k3s-member"
@@ -34,43 +32,9 @@ APP = {
 }
 
 
-def _value(text: str, **variables: Any) -> Any:
-    templar = _templar(ROLE, 0, KUBERNETES)
-    given = templar.available_variables
-    addresses = {"all_ipv4_addresses": ["192.0.2.10"], "all_ipv6_addresses": []}
-    facts = {**given["ansible_facts"], **addresses}
-    templar.available_variables = {
-        **given,
-        "IS_KUBERNETES_MODE": True,
-        "hostvars": {
-            host: {**values, "ansible_facts": facts}
-            for host, values in given["hostvars"].items()
-        },
-        **variables,
-    }
-    return templar.template(trust_as_template(text))
-
-
-def _rendered(text: str, **variables: Any) -> dict[tuple[str, str], dict[str, Any]]:
-    found = _value(text, **variables)
-    items = [*found["base"], *(item for wave in found["waves"] for item in wave)]
-    return {(item["kind"], item["metadata"]["name"]): item for item in items}
-
-
-def _tasks(name: str) -> list[dict[str, Any]]:
-    return load_yaml_any(str(PROJECT_ROOT / "roles" / ROLE / "tasks" / name))
-
-
-def _server(name: str, version: str) -> dict[str, Any]:
-    return {
-        "kind": "Node",
-        "metadata": {"name": name},
-        "spec": {},
-        "status": {
-            "conditions": [{"type": "Ready", "status": "True"}],
-            "nodeInfo": {"kubeletVersion": f"v{version}.0"},
-        },
-    }
+_value = partial(value, ROLE)
+_rendered = partial(rendered, ROLE)
+_tasks = partial(tasks, ROLE)
 
 
 class TestPostgresCluster(unittest.TestCase):
@@ -131,7 +95,7 @@ class TestPostgresCluster(unittest.TestCase):
         version = _value("{{ POSTGRES_OPERATOR_VERSIONS | first }}")
         chosen = _value("{{ POSTGRES_CLUSTER.storage_class }}")
         storage = {"kind": "StorageClass", "metadata": {"name": chosen}}
-        servers = [*(_server(name, version) for name in "abc"), storage]
+        servers = [*(server(name, version) for name in "abc"), storage]
         image = _value("{{ POSTGRES_CLUSTER_SETTINGS.image }}")
         volume = self.engine["Cluster", "postgres"]["spec"]["storage"]
         for names, refused in (
@@ -190,7 +154,7 @@ class TestPostgresCluster(unittest.TestCase):
         )
 
     def test_a_new_kubernetes_stops_the_first_deploy_only(self) -> None:
-        servers = [_server(name, "9.99") for name in "abc"]
+        servers = [server(name, "9.99") for name in "abc"]
         self.assertEqual((1, False), self._version(servers))
         self.assertEqual((0, True), self._version(servers, "postgres"))
 
@@ -201,7 +165,7 @@ class TestPostgresCluster(unittest.TestCase):
             str(PROJECT_ROOT / "roles" / MEMBER / ROLE_FILE_META_SERVICES)
         )["member"]["version"]
         release = ".".join(installed.lstrip("v").split(".")[:2])
-        servers = [_server(name, release) for name in "abc"]
+        servers = [server(name, release) for name in "abc"]
         self.assertEqual((0, False), self._version(servers))
         self.assertEqual((0, False), self._version(servers, "postgres"))
 

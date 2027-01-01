@@ -35,20 +35,42 @@ def is_database(claim: str) -> bool:
     return "_" in claim
 
 
+@dataclass(frozen=True, order=True)
+class Place:
+    """
+    Attributes:
+        role: the role of a central engine, which is also its namespace.
+        engine: ``postgres``, ``mariadb`` or ``openldap``.
+        cluster: the name the cluster knows the engine by.
+    """
+
+    role: str
+    engine: str
+    cluster: str
+
+    def __str__(self) -> str:
+        return f"{self.role}/{self.cluster}"
+
+
 @dataclass(frozen=True)
 class Central:
     """
     Attributes:
-        role: the role of the engine, whose namespace an operator runs it in.
-        cluster: the name the operator knows the engine by.
-        engine: ``postgres``.
-        name: the name of the database in it.
+        role: the role of the engine, which is also its namespace.
+        cluster: the name the cluster knows the engine by.
+        engine: ``postgres``, ``mariadb`` or ``openldap``.
+        name: the name of the database in it. OpenLDAP has one directory for all
+            apps, so it belongs to the role of the engine itself.
     """
 
     role: str
     cluster: str
     engine: str
     name: str
+
+    @property
+    def place(self) -> Place:
+        return Place(self.role, self.engine, self.cluster)
 
     @property
     def service(self) -> str:

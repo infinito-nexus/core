@@ -1,13 +1,15 @@
 """Seed an empty or diverged MariaDB instance from a healthy peer.
 
 Args:
-    request: ask the peers for a seed and print the donor; without one, tell
-        etcd that this instance is empty.
+    request: ask the peers for a seed and print the donor; without one, leave
+        the note that this instance is empty.
     request diverged: the same for an instance that still keeps its old copy,
         so it never says that it is empty.
     request founder [REVISION]: the same for the one instance that may create
         a new database. Exit code 5 allows it. While a peer is silent, the
-        etcd revision of the question is printed for the next round.
+        revision of the question is printed for the next round.
+    alone: exit code 0 when every other instance says within ``ALONE_SECONDS``
+        that it is empty, else 1.
     withdraw: take the word "empty" back; exit code 1 while it may still stand.
     attach DONOR: replicate the restored copy from its donor.
 
@@ -33,22 +35,23 @@ import urllib.request
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .lock import LockError
+from .lock import EMPTY_NOTE_SECONDS, LockError, silent_peers
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from .lock import EtcdLeaseLock
+    from .lock import Note
     from .mariadb import MariaDBRole
 
 BACKUP_DIR = "/tmp/infinito-reseed"  # noqa: S108 - mariadb-backup's scratch dir inside the container
 BINLOG_INFO = "/var/lib/mysql/mariadb_backup_binlog_info"
 TOKEN_WINDOW_SECONDS = 60
 REQUEST_TIMEOUT_SECONDS = 5
-EMPTY_NOTE_SECONDS = 120
 EVERY_PEER_EMPTY_EXIT_CODE = 5
 ASK_AGAIN_EXIT_CODE = 75
 USAGE_EXIT_CODE = 64
+ALONE_SECONDS = 45
+ALONE_LOOK_SECONDS = 3
 
 
 def token(secret: bytes, host: str, donor: str, address: str, stamp: int) -> str:
@@ -89,13 +92,17 @@ def verify(secret: bytes, request: object, now: float, donor: str) -> str | None
     return address if hmac.compare_digest(mac.encode(), expected.encode()) else None
 
 
-def backup_argv(user: str, socket: str, *, replica: bool) -> list[str]:
+def backup_argv(user: str, socket: str, *, replica: bool, pausing: bool) -> list[str]:
     """The ``mariadb-backup`` stream of the local instance.
 
     Args:
         user: local SQL user authenticated by ``unix_socket``.
         socket: the local server socket.
         replica: whether the donor is a replica, which records its slave position.
+        pausing: whether a replica stops applying meanwhile. One that is sealed must
+            not: the tool starts it again at the end, and it forgets what it received
+            when it is sealed by then. Its log holds rows, so no temporary table of
+            the writer is open on it.
     """
     argv = [
         "mariadb-backup",
@@ -106,7 +113,9 @@ def backup_argv(user: str, socket: str, *, replica: bool) -> list[str]:
         f"--socket={socket}",
     ]
     if replica:
-        argv += ["--slave-info", "--safe-slave-backup"]
+        argv.append("--slave-info")
+    if replica and pausing:
+        argv.append("--safe-slave-backup")
     return argv
 
 
@@ -126,6 +135,7 @@ class Donor:
         seed_relay: path of ``seed_relay.py`` in the image.
         user: local SQL user ``mariadb-backup`` connects as.
         socket: the local server socket.
+        pausing: whether the instance stops applying while it is copied as a replica.
         popen: process factory, injectable for tests.
         clock: epoch seconds, injectable for tests.
     """
@@ -140,6 +150,7 @@ class Donor:
         seed_relay: str,
         user: str,
         socket: str,
+        pausing: bool,
         popen: Callable[..., subprocess.Popen] = subprocess.Popen,
         clock: Callable[[], float] = time.time,
     ) -> None:
@@ -150,9 +161,11 @@ class Donor:
         self._relay = seed_relay
         self._user = user
         self._socket = socket
+        self._pausing = pausing
         self._popen = popen
         self._clock = clock
         self._running: list[subprocess.Popen] = []
+        self._receiver: str | None = None
         self._used: dict[str, int] = {}
         self._lock = threading.Lock()
 
@@ -174,6 +187,25 @@ class Donor:
         with self._lock:
             return self._start(request)
 
+    def receiver(self) -> str | None:
+        """The host id of the instance that receives a copy now."""
+        with self._lock:
+            return self._receiver if self._is_giving() else None
+
+    def _is_giving(self) -> bool:
+        """Whether a copy is under way. A backup whose relay has ended is ended
+        too: it may wait for a lock of the server for ever, and hold another one
+        meanwhile."""
+        if not self._running:
+            return False
+        backup, relay = self._running
+        if relay.poll() is None:
+            return True
+        if backup.poll() is None:
+            backup.kill()
+            backup.wait()
+        return False
+
     def _start(self, request: object) -> int:
         secret = Path(self._secret_file).read_bytes().strip()
         now = self._clock()
@@ -187,14 +219,19 @@ class Donor:
         }
         if request["token"] in self._used:
             return 403
-        if any(process.poll() is None for process in self._running):
+        if self._is_giving():
             return 409
         kind = self._role.donor_kind()
         if kind is None or (kind == "writer" and request.get("replica_only")):
             return 409
         shutil.rmtree(BACKUP_DIR, ignore_errors=True)
         backup = self._popen(
-            backup_argv(self._user, self._socket, replica=kind == "replica"),
+            backup_argv(
+                self._user,
+                self._socket,
+                replica=kind == "replica",
+                pausing=self._pausing,
+            ),
             stdout=subprocess.PIPE,
         )
         relay = self._popen(
@@ -210,6 +247,7 @@ class Donor:
         )
         backup.stdout.close()
         self._running = [backup, relay]
+        self._receiver = request["host"]
         self._used[request["token"]] = request["stamp"]
         return 202
 
@@ -287,40 +325,18 @@ def request_seed(
     return None
 
 
-def silent_peers(
-    peers: Sequence[str],
-    note: Callable[[str], EtcdLeaseLock],
-    asked_at: int | None,
-) -> tuple[int, list[str]]:
-    """Name the peers that gave no word "empty" since the founder's question.
-
-    Args:
-        peers: every other instance's host id.
-        note: maps a host id to its "I am empty" key.
-        asked_at: etcd revision of the question; ``None`` asks now.
-
-    Returns:
-        The revision of the question and the silent peers. A word older than
-        the question is silence, for its peer may have got data since. A
-        store behind the given revision was rebuilt, so the question is new.
-    """
-    words = {peer: note(peer).revisions() for peer in peers}
-    now = min((store for store, _ in words.values()), default=0)
-    asked = now if asked_at is None else min(asked_at, now)
-    return asked, [peer for peer, (_, given_at) in words.items() if given_at <= asked]
-
-
 def without_donor(
     *,
     host_id: str,
     peers: Sequence[str],
-    note: Callable[[str], EtcdLeaseLock],
+    note: Callable[[str], Note],
     founder: bool,
+    sealed: bool,
     asked_at: int | None = None,
 ) -> int:
     """Settle a round in which no peer donated, and return the exit code.
 
-    The word "empty" goes through etcd, not through the peers' HTTP port:
+    The word "empty" is a note in the store of the lock, not a call to the peers' HTTP port:
     Swarm resolves a service only to healthy tasks, and on a first install no
     instance is healthy yet, so all of them would wait for each other.
 
@@ -329,7 +345,9 @@ def without_donor(
         peers: every instance's host id.
         note: maps a host id to its "I am empty" key.
         founder: whether this instance may create a new database.
-        asked_at: etcd revision of the founder's question; ``None`` asks now.
+        sealed: whether a writer asks for the word of the founder, too, before
+            it opens.
+        asked_at: revision of the founder's question; ``None`` asks now.
 
     Returns:
         ``EVERY_PEER_EMPTY_EXIT_CODE`` when the founder may create a new
@@ -337,26 +355,50 @@ def without_donor(
         revision of its question for the next round.
     """
     try:
-        if not founder:
+        if founder:
+            asked, silent = silent_peers(
+                [peer for peer in peers if peer != host_id], note, asked_at
+            )
+            if not silent:
+                return EVERY_PEER_EMPTY_EXIT_CODE
+            sys.stdout.write(f"{asked}\n")
+            sys.stderr.write(
+                f"infinito-ha: waiting for {', '.join(silent)}:"
+                " no copy and no word that it is empty\n"
+            )
+        if sealed or not founder:
             note(host_id).publish()
-            return ASK_AGAIN_EXIT_CODE
-        asked, silent = silent_peers(
-            [peer for peer in peers if peer != host_id], note, asked_at
-        )
     except LockError as error:
-        sys.stderr.write(f"infinito-ha: waiting for etcd: {error}\n")
-        return ASK_AGAIN_EXIT_CODE
-    if not silent:
-        return EVERY_PEER_EMPTY_EXIT_CODE
-    sys.stdout.write(f"{asked}\n")
-    sys.stderr.write(
-        f"infinito-ha: waiting for {', '.join(silent)}:"
-        " no copy and no word that it is empty\n"
-    )
+        sys.stderr.write(f"infinito-ha: waiting for {note(host_id).place}: {error}\n")
     return ASK_AGAIN_EXIT_CODE
 
 
-def withdraw_note(note: Callable[[str], EtcdLeaseLock], host_id: str) -> int:
+def is_alone(
+    peers: Sequence[str],
+    note: Callable[[str], Note],
+    wait: Callable[[float], object] = time.sleep,
+) -> bool:
+    """Whether every other instance says that it is empty.
+
+    Args:
+        peers: every other instance's host id.
+        note: maps a host id to its "I am empty" key.
+        wait: pause between two looks.
+    """
+    asked_at = None
+    for _ in range(ALONE_SECONDS // ALONE_LOOK_SECONDS):
+        try:
+            asked_at, silent = silent_peers(peers, note, asked_at)
+        except LockError as error:
+            sys.stderr.write(f"infinito-ha: nobody can be asked: {error}\n")
+        else:
+            if not silent:
+                return True
+        wait(ALONE_LOOK_SECONDS)
+    return False
+
+
+def withdraw_note(note: Callable[[str], Note], host_id: str) -> int:
     """Take the word "empty" back, and return the exit code: 1 while it may still stand.
 
     Args:
@@ -385,14 +427,14 @@ def seed_position(binlog_info: str = BINLOG_INFO) -> str:
 
 
 def main(argv: Sequence[str]) -> int:
-    from .config import build_lock, build_role, parse_args
+    from .config import address_of, build_note, build_role, parse_args
+    from .sealed import SealedRole
 
     args = parse_args([])
     role = build_role(args)
 
-    def note(host: str) -> EtcdLeaseLock:
-        prefix = args.key.rsplit("/", 1)[0]
-        return build_lock(args, f"{prefix}/empty/{host}", host, EMPTY_NOTE_SECONDS)
+    def note(host: str) -> Note:
+        return build_note(args, host)
 
     words = list(argv)[1:]
     match list(argv):
@@ -404,9 +446,7 @@ def main(argv: Sequence[str]) -> int:
             donor = request_seed(
                 host_id=args.host_id,
                 peers=role.peers,
-                address=lambda host: args.peer_template.format(
-                    engine=args.engine, host=host
-                ),
+                address=address_of(args),
                 port=args.port,
                 secret=Path(args.replication_password_file).read_bytes().strip(),
             )
@@ -420,8 +460,11 @@ def main(argv: Sequence[str]) -> int:
                 peers=role.peers,
                 note=note,
                 founder=words[:1] == ["founder"],
+                sealed=isinstance(role, SealedRole),
                 asked_at=int(words[1]) if len(words) == 2 else None,
             )
+        case ["alone"]:
+            return 0 if is_alone(role.peers, note) else 1
         case ["withdraw"]:
             return withdraw_note(note, args.host_id)
         case ["attach", donor]:

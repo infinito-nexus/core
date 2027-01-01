@@ -9,7 +9,8 @@ openldap:
     swarm:
       enabled: true
     kubernetes:
-      enabled: false
+      enabled: true
+      own_cluster: true
       write_service: openldap
   # nocheck: default-placement-manager  the manager placement applies to the standalone form only; HA instances pin per host via the instance model
   placement: manager
@@ -39,6 +40,43 @@ openldap:
     groups: true
     update: true
   exposed: false
+  cluster:
+    name: openldap
+    instances: 3
+    storage: 2GB
+    storage_class: local-path
+    user: "1000:1000"
+    connections: 2000
+    open_files: 4096
+    log_level: stats
+    alive_port: 8404
+    admin_port: 8405
+    drain_seconds: 5
+    grace_seconds: 40
+    answer_seconds: 2
+    ask_again:
+      tries: 60
+      seconds: 2
+    leave_seconds: 10
+    send_seconds: 2
+    send_buffer: 65536
+    receive_buffer: 32768
+    loss_seconds: 10
+    check:
+      timeout_seconds: 2
+      fall: 2
+    targets:
+      dead: 90
+      hangs: 90
+      cut: 90
+      two: 300
+      pod: 30
+      all: 90
+      volume: 90
+      copies: 300
+      move: 10
+      change: 10
+      proxy: 10
   ports:
     internal:
       ldap: 389

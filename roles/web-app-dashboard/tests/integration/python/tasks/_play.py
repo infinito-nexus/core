@@ -176,7 +176,7 @@ def outcome(
             capture_output=True,
             text=True,
             check=False,
-            timeout=600,
+            timeout=240,
         )
         if not out.is_file():
             raise AssertionError(done.stdout + done.stderr)

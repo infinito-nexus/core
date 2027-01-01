@@ -407,6 +407,18 @@ class TestResources(unittest.TestCase):
             },
         )
 
+    def test_a_lost_copy_of_the_name_service_costs_less_than_one_normal_wait(self):
+        normal_seconds, normal_attempts = 5, 2
+        spec = pod(build({"app": service()}))["spec"]
+        asks = {
+            item["name"]: int(item["value"]) for item in spec["dnsConfig"]["options"]
+        }
+        waits = asks.get("timeout", normal_seconds)
+        attempts = asks.get("attempts", normal_attempts)
+        self.assertLess(waits * attempts, normal_seconds)
+        self.assertEqual({"options"}, set(spec["dnsConfig"]))
+        self.assertNotIn("ndots", asks)
+
     def test_replicas_are_kept(self):
         rendered = build({"app": service(deploy={"replicas": 3})})
         self.assertEqual(objects(rendered, "Deployment")["app"]["spec"]["replicas"], 3)

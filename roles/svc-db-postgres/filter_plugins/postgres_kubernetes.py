@@ -1,17 +1,13 @@
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 
 from utils.roles.db.cloudnativepg.apps import consumer_manifests
 from utils.roles.db.cloudnativepg.checks import (
-    cluster_gaps,
     image_steps,
-    lost_places,
     memory_gaps,
-    name_gaps,
-    release_gaps,
     version_gaps,
-    volume_gaps,
 )
 from utils.roles.db.cloudnativepg.engine import (
     engine_manifests,
@@ -19,6 +15,13 @@ from utils.roles.db.cloudnativepg.engine import (
     instances_service,
 )
 from utils.roles.db.cloudnativepg.sign_in import sign_in_manifests
+from utils.roles.db.cluster.checks import (
+    cluster_gaps,
+    lost_places,
+    name_gaps,
+    release_gaps,
+    volume_gaps,
+)
 
 
 class FilterModule:
@@ -33,7 +36,7 @@ class FilterModule:
             "postgres_lost_places": lost_places,
             "postgres_memory_gaps": memory_gaps,
             "postgres_name_gaps": name_gaps,
-            "postgres_release_gaps": release_gaps,
+            "postgres_release_gaps": partial(release_gaps, product="PostgreSQL"),
             "postgres_sign_in_manifests": sign_in_manifests,
             "postgres_version_gaps": version_gaps,
             "postgres_volume_gaps": volume_gaps,

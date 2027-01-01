@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import itertools
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from utils.failover.checker import acks_between, audit
 from utils.roles.db.faults.clients import HELD_PREFIX
@@ -239,3 +239,101 @@ def lost(run: CheckerRun) -> list[int] | None:
         The confirmed writes that are missing, None when it never read back.
     """
     return audit(run) if run.done else None
+
+
+def ended_ms(run: CheckerRun, since_ms: int) -> int:
+    """
+    Args:
+        run: the records of a writing client.
+        since_ms: the moment of the fault.
+
+    Returns:
+        The last write the old writer confirmed, the one before the first
+        pause. The fault itself without a pause.
+    """
+    found = pauses(run, since_ms)
+    return found[0][0] if found else since_ms
+
+
+def losses(run: CheckerRun, end_ms: int) -> dict[str, Any]:
+    """
+    Args:
+        run: the records of a writing client.
+        end_ms: the last write the old writer confirmed.
+
+    Returns:
+        The confirmed writes that are missing, and the seconds from the first
+        of them to the end of the old writer, None when a later writer
+        confirmed one of them.
+    """
+    missing = lost(run)
+    stamps = [run.acks[seq] for seq in missing or []]
+    if any(stamp > end_ms for stamp in stamps):
+        return {"missing": missing, "missing_span_s": None}
+    span = end_ms - min(stamps, default=end_ms)
+    return {"missing": missing, "missing_span_s": span / 1000}
+
+
+def counted(
+    run: CheckerRun,
+    held: Mapping[str, Mapping[str, int]],
+    since_ms: int,
+    *,
+    planned: bool,
+    writer_gone: bool,
+) -> dict[str, Any]:
+    """
+    Args:
+        run: what :func:`waited_s` takes, as all the others.
+
+    Returns:
+        The part of the record of a round that its clients give, with each time
+        as seconds after the fault.
+    """
+
+    def after(stamp: int) -> float:
+        return round((stamp - since_ms) / 1000, 1)
+
+    return {
+        "waited_s": waited_s(
+            run, held, since_ms, planned=planned, writer_gone=writer_gone
+        ),
+        "outage_s": outage_s(run, since_ms),
+        "longest_gap_s": longest_gap_s(run, since_ms),
+        "pauses_s": [
+            [after(stamp) for stamp in pair] for pair in pauses(run, since_ms)
+        ],
+        "confirmed": len(run.acks),
+        **losses(run, ended_ms(run, since_ms)),
+        "held": {
+            name: {
+                word: after(stamp) for word, stamp in seen.items() if stamp > since_ms
+            }
+            for name, seen in held.items()
+        },
+    }
+
+
+def cut_side(
+    cut: CheckerRun, other: CheckerRun, since_ms: int, joined_ms: int
+) -> dict[str, Any]:
+    """
+    Args:
+        cut: the records of the client beside the writer that was cut off.
+        other: the records of the client on the other side.
+        since_ms: the moment of the fault.
+        joined_ms: the moment the server came back.
+
+    Returns:
+        What the side of the lost writer still got confirmed.
+    """
+    outage = moved_s(other, since_ms)
+    moved = since_ms + round(outage * 1000) if outage else joined_ms
+    during = [stamp for stamp in cut.acks.values() if since_ms < stamp < joined_ms]
+    last = round((max(during) - since_ms) / 1000, 1) if during else None
+    return {
+        "confirmed_during_cut": len(during),
+        "last_confirmed_s": last,
+        "confirmed_after_the_move": len(late_writes(cut, moved, joined_ms)),
+        **losses(cut, max(during, default=since_ms)),
+    }

@@ -1,5 +1,14 @@
 ---
 - include_tasks: 00_core.yml
-  when: run_once_svc_db_openldap is not defined
+  when:
+    - run_once_svc_db_openldap is not defined
+    - not (IS_KUBERNETES_MODE | bool)
+  vars:
+    application_id: svc-db-openldap
+
+- include_tasks: 09_kubernetes.yml
+  when:
+    - IS_KUBERNETES_MODE | bool
+    - run_once_svc_db_openldap is not defined
   vars:
     application_id: svc-db-openldap

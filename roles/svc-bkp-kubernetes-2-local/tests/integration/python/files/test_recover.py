@@ -129,6 +129,23 @@ class TestRestore(BackupCase, unittest.TestCase):
                 self.assertEqual(set(), self.left(self.volume(role, DATABASE)))
                 self.assert_everything_runs()
 
+    def test_a_restore_whose_answer_gets_lost_tells_the_truth(self) -> None:
+        generation = self.generation()
+        for role, program in (
+            (SHOP, "replay/postgres.sh"),
+            (WIKI, "replay/mariadb.sh"),
+            (FILES, "receive_files.sh"),
+            (FILES, "set_rights.sh"),
+        ):
+            with self.subTest(program=program):
+                self.fill("second")
+                self.change(role, unanswered=program)
+                code, said = self.recover(generation)
+                self.assertEqual(code, 0, said)
+                self.assertEqual(self.markers(), {"first"})
+                self.change(role, unanswered="")
+                self.assert_everything_runs()
+
     @staticmethod
     def left(folder: Path) -> set[str]:
         return {path.name for path in folder.iterdir()}

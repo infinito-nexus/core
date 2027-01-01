@@ -1,0 +1,64 @@
+---
+- name: "🖊️ Write a marker into the database of '{{ proof.role }}'"
+  ansible.builtin.command:
+    argv: "{{ proof.ask }}"
+    stdin: "{{ lookup('file', proof.sql ~ '/write_marker.sql') }}"
+  changed_when: true
+
+- name: "💾 Start the backup and wait for its end"
+  ansible.builtin.command:
+    argv: [systemctl, start, "{{ proof.unit }}"]
+  changed_when: true
+
+- name: "🔎 Look for the finished backup"
+  ansible.builtin.find:
+    paths: "{{ proof.backups }}"
+    patterns: manifest.json
+    recurse: true
+  register: proof_backup
+  failed_when: proof_backup.matched == 0
+
+- name: "✏️ Change the marker"
+  ansible.builtin.command:
+    argv: "{{ proof.ask }}"
+    stdin: "{{ lookup('file', proof.sql ~ '/change_marker.sql') }}"
+  changed_when: true
+
+- name: "⏪ Bring '{{ proof.role }}' back into the running engine"
+  ansible.builtin.command:
+    argv: "{{ proof.recover + [proof_backup.files | map(attribute='path') | max | dirname, proof.role] }}"
+  changed_when: true
+
+- name: "🔍 Compare the marker with the one that was saved"
+  ansible.builtin.command:
+    argv: "{{ proof.ask }}"
+    stdin: "{{ lookup('file', proof.sql ~ '/read_marker.sql') }}"
+  register: proof_marker
+  changed_when: false
+  failed_when: proof_marker.rc != 0 or proof_marker.stdout_lines[-1:] != ['saved']
+
+- name: "💾 Save the restored database"
+  ansible.builtin.command:
+    argv: [systemctl, start, "{{ proof.unit }}"]
+  changed_when: true
+
+- name: "🔥 Take the volume of every instance of '{{ proof.engine }}' away"
+  ansible.builtin.command:
+    argv: [kubectl, delete, persistentvolumeclaims, --all, --namespace, "{{ proof.engine }}", --wait=false]
+  changed_when: true
+
+- name: "🔌 End every instance at once"
+  ansible.builtin.command:
+    argv: [kubectl, delete, pods, --all, --namespace, "{{ proof.engine }}", --grace-period=0, --force]
+  changed_when: true
+
+- name: "⏳ Wait until the instances have founded an empty engine"
+  ansible.builtin.command:
+    argv: "{{ proof.ask }}"
+    stdin: "{{ lookup('file', proof.sql ~ '/read_marker.sql') }}"
+  register: proof_empty
+  changed_when: false
+  until: "'Unknown database' in proof_empty.stderr"
+  failed_when: "'Unknown database' not in proof_empty.stderr"
+  retries: 60
+  delay: 10

@@ -11,6 +11,8 @@
 #                container over TCP (forces password auth).
 #
 # Env (rendered into test.env from templates/test.env.j2):
+#   ENGINE_FORM     cluster on Kubernetes, where only SIGN_IN_* exist beside it and
+#                   kubernetes/sign_in.sh reads them; absent elsewhere
 #   TOR_ENABLED     true|false        (lookup('tor_reachable', application_id))
 #   TOR_SOCKS       SOCKS proxy       (set in test.env.j2)
 #   ONION_HOST      node onion host   (svc-net-tor services.tor.node)
@@ -24,6 +26,10 @@
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [ "${ENGINE_FORM:-}" = "cluster" ]; then
+	exec bash "${here}/kubernetes/sign_in.sh"
+fi
 
 RETRIES="${RETRIES:-20}"
 SLEEP_SECONDS="${SLEEP_SECONDS:-15}"

@@ -4,9 +4,14 @@ from __future__ import annotations
 import unittest
 import unittest.mock
 
+from utils.roles.db.backup import BACKUP_ROLE
 from utils.roles.db.instances import coordination_store
+from utils.roles.deploy import role_has_stack
 from utils.roles.meta_lookup import get_role_mode_enabled
+from utils.tests.kubernetes.data import APPS, RESTORED
+from utils.tests.kubernetes.matrix import BACKUP_APP
 from utils.tests.swarm import derive_includes as mod
+from utils.tests.swarm.consumer import KUBERNETES_BESIDE
 
 
 class TestActiveVariantMap(unittest.TestCase):
@@ -188,16 +193,16 @@ class TestClusterRoles(unittest.TestCase):
         self.assertIn("svc-swarm-manager", includes)
         self.assertNotIn("svc-k3s-member", includes)
 
-    def test_only_a_kubernetes_lab_leaves_the_coordination_store_out(self):
-        store = coordination_store()
-        reached = {"applications_if_group_and_all_deps": lambda *_, **__: [store]}
-        for mode, is_there in (("kubernetes", False), ("swarm", True)):
+    def test_only_a_kubernetes_lab_leaves_out_what_has_no_work_there(self):
+        roles = {coordination_store(), BACKUP_ROLE}
+        reached = {"applications_if_group_and_all_deps": lambda *_, **__: [*roles]}
+        for mode, there in (("kubernetes", set()), ("swarm", roles)):
             with (
                 self.subTest(mode=mode),
                 self._lab(mode),
                 unittest.mock.patch.multiple(mod, **reached),
             ):
-                self.assertEqual(is_there, store in mod.derive_includes("web-app-x"))
+                self.assertEqual(there, roles & {*mod.derive_includes("web-app-x")})
 
     def test_the_cluster_roles_carry_no_variant_in_either_lab(self):
         for mode in ("kubernetes", "swarm"):
@@ -212,7 +217,7 @@ class TestLabConsumerClosure(unittest.TestCase):
 
     def test_the_kubernetes_lab_has_an_app_with_a_volume_beside_the_backup(self):
         backup = "svc-bkp-kubernetes-2-local"
-        beside = mod.KUBERNETES_BESIDE[backup]
+        beside = KUBERNETES_BESIDE[backup]
         volumes = mod.get_merged_applications(roles_dir=str(mod._ROLES_DIR))[beside]
         self.assertIn(
             "volume", {volume["type"] for volume in volumes["volumes"].values()}
@@ -226,6 +231,30 @@ class TestLabConsumerClosure(unittest.TestCase):
             ):
                 self.assertEqual(is_there, beside in mod.derive_includes(backup))
                 self.assertNotIn(beside, mod.variant_scope(backup))
+
+    def test_the_data_labs_run_an_engine_an_app_and_nothing_that_is_refused(self):
+        lab = {
+            "INFINITO_DEPLOY_MODE": "kubernetes",
+            "disable": "container_backup,docs,semaphore,tor",
+        }
+        for engine, app, app_id in (
+            *((engine, app, engine) for engine, app in APPS.items()),
+            *((engine, APPS[engine], BACKUP_APP) for engine in RESTORED),
+        ):
+            named = {**lab, "SWARM_LAB_CONSUMER": app}
+            with (
+                self.subTest(app_id, app=app),
+                unittest.mock.patch.dict(mod.os.environ, named, clear=True),
+            ):
+                found = mod.derive_includes(app_id)
+                refused = [
+                    role
+                    for role in found
+                    if role_has_stack(mod._ROLES_DIR / role)
+                    and not get_role_mode_enabled(role, mode="kubernetes")
+                ]
+                self.assertEqual([], refused)
+                self.assertLessEqual({app, engine, app_id}, set(found))
 
     def test_variant_scope_leaves_the_consumer_on_its_base_config(self):
         with (

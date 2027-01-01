@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from utils.modes import KUBERNETES, MARKER_GROUPS, MODES
-from utils.roles.meta_lookup import get_role_mode_enabled
+from utils.modes import KUBERNETES, MARKER_GROUPS
+from utils.roles.deploy import role_is_kubernetes_only
 
 
 def parse_roles_list(raw_roles: list[str] | None) -> set[str] | None:
@@ -48,11 +48,6 @@ def _filter_inventory_children(
     return {"all": new_all}
 
 
-def _runs_only_on_kubernetes(role: str) -> bool:
-    modes = [mode for mode in MODES if get_role_mode_enabled(role, mode=mode)]
-    return modes == [KUBERNETES]
-
-
 def filter_dynamic_inventory(
     dyn_inv: dict[str, Any],
     include_filter: set[str] | None,
@@ -85,6 +80,6 @@ def filter_dynamic_inventory(
         )
 
     ignored = (exclude_filter or set()) | MARKER_GROUPS[KUBERNETES]
-    ignored |= set(filter(_runs_only_on_kubernetes, dyn_inv["all"]["children"]))
+    ignored |= set(filter(role_is_kubernetes_only, dyn_inv["all"]["children"]))
     print(f"[INFO] Ignoring application_ids: {', '.join(sorted(ignored))}")
     return _filter_inventory_children(dyn_inv, lambda name, _d: name not in ignored)

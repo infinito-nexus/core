@@ -12,6 +12,7 @@ MARIADB_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, MARIA
 MARIADB_PORT: "{{ database_port | default(lookup('config', application_id, 'services.' ~ entity_name ~ '.ports.local.mariadb')) }}"
 MARIADB_HOST: "127.0.0.1"
 MARIADB_CUSTOM_IMAGE: "{{ entity_name }}_custom:{{ MARIADB_VERSION }}"
+MARIADB_BUILT_IMAGE: "{{ lookup('image', application_id, 'mariadb') }}"
 MARIADB_RECOVERY_NAME: "{{ MARIADB_NAME }}-recovery"
 MARIADB_RECOVERY_IMAGE: "{{ SWARM_REGISTRY_PREFIX }}{{ MARIADB_CUSTOM_IMAGE }}"
 MARIADB_SWARM_SERVICE: "{{ entity_name }}_{{ MARIADB_NAME }}"
@@ -19,6 +20,12 @@ MARIADB_HEALTHCHECK_DB: "{{ SOFTWARE_DOMAIN | regex_replace('[^a-z0-9]+', '_') }
 MARIADB_VOLUMES_DIR: "{{ lookup('container', application_id, 'directories.volumes') }}"
 MARIADB_HEALTH_IDENTITY_FILE: "{{ [ MARIADB_VOLUMES_DIR, 'ensure_health_identity.sql' ] | path_join }}"
 MARIADB_HEALTH_IDENTITY_TARGET: "{{ lookup('volume', application_id, 'health_identity').target }}"
+
+MARIADB_SERVER_ARGUMENTS:
+  - "--transaction-isolation=READ-COMMITTED"
+  - "--binlog-format=ROW"
+  - "--innodb-print-all-deadlocks=ON"
+  - "--init-file={{ MARIADB_HEALTH_IDENTITY_TARGET }}"
 
 MARIADB_EXPOSED: "{{ lookup('config', application_id, 'services.mariadb.exposed') | bool }}"
 MARIADB_EXPOSE_LOCAL: "{{ (MARIADB_EXPOSED | bool or (IS_COMPOSE_MODE | bool and not DOCKER_IN_CONTAINER | bool)) and not MARIADB_HA | bool }}"
@@ -34,7 +41,7 @@ MARIADB_REPLICATION_PWD: "{{ lookup('config', application_id, 'secrets.credentia
 # nocheck: users-from-meta MariaDB elector login account, no system or container user
 MARIADB_ELECTOR_USER: elector
 MARIADB_ELECTOR_LOCAL_USER: "{{ lookup('users', 'mysql').username }}"
-MARIADB_HA_PEER_HOSTS: "{{ [ lookup('config', application_id, 'networks.internal.subnet') ] | mariadb_host_masks }}"
+MARIADB_HA_PEER_HOSTS: "{{ ['%'] if IS_KUBERNETES_MODE | bool else ([ lookup('config', application_id, 'networks.internal.subnet') ] | mariadb_host_masks) }}"
 MARIADB_ELECTOR_PWD: "{{ lookup('config', application_id, 'secrets.credentials.elector_password') }}"
 MARIADB_ELECTOR_ETCD_USER: "{{ lookup('config', application_id, 'services.etcd.user') }}"
 MARIADB_ELECTOR_ETCD_PWD: "{{ lookup('config', application_id, 'secrets.credentials.etcd_password') }}"
@@ -42,6 +49,7 @@ MARIADB_ELECTOR_ETCD_KEY: "{{ lookup('config', application_id, 'services.etcd.pr
 MARIADB_ELECTOR_PEER_TEMPLATE: "peer-{{ entity_name }}-{host}"
 MARIADB_HA_SOCKET: /run/mysqld/mysqld.sock
 MARIADB_ELECTOR_PORT: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.ports.internal.writer') }}"
+MARIADB_INTERNAL_PORT: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.ports.internal.mariadb') }}"
 MARIADB_SEED_PORT: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.ports.internal.seed') }}"
 MARIADB_SEED_RELAY: "{{ [DB_ELECTOR_DIR, 'seed_relay.py'] | path_join }}"
 MARIADB_HA_DIR: "{{ lookup('container', application_id, 'directories.volumes') }}"
@@ -60,3 +68,112 @@ MARIADB_HA_PREVIOUS_ROOT_CNF: "{{ MARIADB_HA_ROOT_CNF_SOURCE }}.previous"
 MARIADB_HA_SQL: >-
   mariadb --defaults-extra-file={{ MARIADB_HA_ROOT_CNF }} -N -B
 MARIADB_HA_PRIMARY_SEED_TIMEOUT: 1800
+
+MARIADB_CLUSTER: "{{ lookup('config', application_id, 'services.mariadb.cluster') }}"
+MARIADB_CLUSTER_LABELS:
+  infinito.nexus/role: "{{ application_id }}"
+  app.kubernetes.io/managed-by: infinito
+MARIADB_CLUSTER_KINDS:
+  - ConfigMap
+  - PodDisruptionBudget
+  - Role
+  - RoleBinding
+  - ServiceAccount
+MARIADB_CLUSTER_FOUND:
+  image: "{{ engine_image_held }}"
+  held: "{{ engine_held }}"
+  lost: "{{ mariadb_lost }}"
+MARIADB_ADMIN_CALL: "{{ lookup('database', application_id, 'client') | split }}"
+MARIADB_SIGN_IN: >-
+  {{
+    MARIADB_CLUSTER.sign_in | combine({
+      'image': MARIADB_IMAGE ~ ':' ~ MARIADB_VERSION,
+      'port': MARIADB_INTERNAL_PORT | int,
+      'write_service': lookup('config', application_id, 'services.mariadb.modes.kubernetes.write_service'),
+      'dns_rule': NETWORK_KUBERNETES_DNS_RULE,
+      'statement': lookup('file', lookup('path_absolute', 'roles', application_id, 'tests/e2e/cli/kubernetes/sign_in.sql')),
+    })
+  }}
+MARIADB_SIGN_IN_DROP: |
+  SET @db_name := {{ application_id | mariadb_sign_in_name | mariadb_sql_literal }};
+  SET @db_user := @db_name;
+  {{ lookup('file', lookup('path_absolute', 'roles', application_id, 'files/sql/drop/consumer.sql')) }}
+MARIADB_CONSUMER:
+  application: "{{ database_consumer_id }}"
+  username: "{{ database_username }}"
+  password: "{{ database_password }}"
+  database: "{{ database_name }}"
+MARIADB_CLUSTER_SECRETS: /run/secrets/mariadb
+MARIADB_CLUSTER_USERS: users.sql
+MARIADB_CLUSTER_USERS_SQL: |
+  SET @replication_pwd := {{ MARIADB_REPLICATION_PWD | mariadb_sql_literal }};
+  SET @elector_pwd := {{ MARIADB_ELECTOR_PWD | mariadb_sql_literal }};
+  {{ lookup('template', 'sql/ha/users.sql.j2') }}
+  {{ lookup('file', 'sql/create/administrator.sql') }}
+MARIADB_PROXY_SIZES: "{{ lookup('config', 'sys-svc-compose', 'services.haproxy') }}"
+MARIADB_CLUSTER_SETTINGS:
+  name: "{{ MARIADB_CLUSTER.name }}"
+  image: "{{ MARIADB_BUILT_IMAGE }}"
+  release: "{{ MARIADB_VERSION }}"
+  instances: "{{ MARIADB_CLUSTER.instances }}"
+  storage: "{{ MARIADB_CLUSTER.storage }}"
+  storage_class: "{{ MARIADB_CLUSTER.storage_class }}"
+  sizes: "{{ lookup('config', application_id, 'services.mariadb') }}"
+  user: "{{ lookup('config', application_id, 'services.mariadb.rights.user') }}"
+  node_loss_seconds: "{{ KUBERNETES_NODE_LOSS_SECONDS | int }}"
+  grace_seconds: "{{ MARIADB_CLUSTER.grace_seconds }}"
+  arguments: "{{ MARIADB_SERVER_ARGUMENTS + ['--server-id=10$(POD_INDEX)'] }}"
+  environment:
+    MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
+    MARIADB_ROOT_HOST: localhost
+    MARIADB_AUTO_UPGRADE: "1"
+    MARIADB_HA_FOUNDER: "{{ MARIADB_CLUSTER.name }}-0"
+    MARIADB_HA_FAILED_STARTS: "{{ MARIADB_CLUSTER.failed_starts }}"
+    MARIADB_SEED_PORT: "{{ MARIADB_SEED_PORT }}"
+    MARIADB_SEED_SILENCE: "{{ MARIADB_CLUSTER.seed_silence_seconds }}"
+    ELECTOR_SEED_PORT: "{{ MARIADB_SEED_PORT }}"
+    ELECTOR_SEED_RELAY: "{{ MARIADB_SEED_RELAY }}"
+    ELECTOR_MARIADB_SOCKET: "{{ MARIADB_HA_SOCKET }}"
+    ELECTOR_MARIADB_LOCAL_USER: "{{ MARIADB_ELECTOR_LOCAL_USER }}"
+    ELECTOR_MARIADB_DEFAULTS_FILE: "{{ [MARIADB_CLUSTER_SECRETS, 'elector.cnf'] | path_join }}"
+    ELECTOR_REPLICATION_USER: "{{ MARIADB_REPLICATION_USER }}"
+    ELECTOR_REPLICATION_PASSWORD_FILE: "{{ [MARIADB_CLUSTER_SECRETS, 'replication.password'] | path_join }}"
+  data_folder: "{{ MARIADB_HA_DATADIR }}"
+  files: >-
+    {{
+      {
+        lookup('volume', application_id, 'ha_server_cnf').target: lookup('template', 'ha/ha-server.cnf.j2'),
+        MARIADB_HEALTH_IDENTITY_TARGET: lookup('file', 'sql/ensure_health_identity.sql'),
+      }
+    }}
+  logins:
+    elector.cnf: >-
+      {{
+        lookup('template', 'ha/client.cnf.j2', template_vars={
+          'ha_client_user': MARIADB_ELECTOR_USER, 'ha_client_password': MARIADB_ELECTOR_PWD,
+        })
+      }}
+    replication.password: "{{ MARIADB_REPLICATION_PWD }}"
+    users.sql: "{{ MARIADB_CLUSTER_USERS_SQL }}"
+  logins_folder: "{{ MARIADB_CLUSTER_SECRETS }}"
+  first_files: ["{{ MARIADB_CLUSTER_USERS }}"]
+  first_folder: /docker-entrypoint-initdb.d
+  scratch: "{{ lookup('config', application_id, 'services.mariadb.rights.writable') }}"
+  port: "{{ MARIADB_INTERNAL_PORT | int }}"
+  instance_ports:
+    mariadb: "{{ MARIADB_INTERNAL_PORT | int }}"
+    writer: "{{ MARIADB_ELECTOR_PORT | int }}"
+    seed: "{{ MARIADB_SEED_PORT | int }}"
+  api_port: "{{ lookup('config', 'svc-db-cloudnativepg', 'services.cloudnativepg.ports.internal.api') | int }}"
+  consumers: "{{ lookup('network_consumers', application_id) }}"
+  closed_ranges: "{{ NETWORK_KUBERNETES_CLOSED_CIDRS }}"
+  dns_rule: "{{ NETWORK_KUBERNETES_DNS_RULE }}"
+  write_service: "{{ lookup('config', application_id, 'services.mariadb.modes.kubernetes.write_service') }}"
+  proxy:
+    image: "{{ MARIADB_PROXY_SIZES.image }}:{{ MARIADB_PROXY_SIZES.version }}"
+    config: "{{ lookup('template', 'kubernetes/haproxy.cfg.j2') }}"
+    ready_port: "{{ MARIADB_CLUSTER.alive_port | int }}"
+    drain_seconds: "{{ MARIADB_CLUSTER.drain_seconds | int }}"
+    cpus: "{{ MARIADB_PROXY_SIZES.cpus }}"
+    mem_reservation: "{{ MARIADB_PROXY_SIZES.mem_reservation }}"
+    mem_limit: "{{ MARIADB_PROXY_SIZES.mem_limit }}"

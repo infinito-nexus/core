@@ -16,6 +16,7 @@ SCHEMA_DIR = "/etc/ldap/schema"
 MODULE_PATH = "/usr/lib/ldap"
 DATA_DIR = "/var/lib/ldap"
 DATA_DATABASE_DN = "olcDatabase={1}mdb,cn=config"
+REPLICATION_SUFFIX = "cn=replication"
 ROOT_PEERCRED = "gidNumber=0+uidNumber=0,cn=peercred,cn=external,cn=auth"
 ELECTOR_PEERCRED = (
     "gidNumber=@OPENLDAP_GID@+uidNumber=@OPENLDAP_UID@,cn=peercred,cn=external,cn=auth"
@@ -64,10 +65,12 @@ def _schema_entry(schema: Mapping) -> str:
     )
 
 
-def _syncrepl(index: int, rid: int, provider: str, suffix: str, root_dn: str) -> str:
+def _syncrepl(
+    index: int, rid: int, provider: str, suffix: str, login: str, password: str
+) -> str:
     return (
         f"olcSyncrepl: {{{index}}}rid={rid:03d} provider={provider} "
-        f'bindmethod=simple binddn="{root_dn}" credentials=@ROOT_PW@ '
+        f'bindmethod=simple binddn="{login}" credentials={password} '
         f'searchbase="{suffix}" type=refreshAndPersist '
         'retry="2 10 10 +" timeout=1 network-timeout=1 keepalive=10:3:5 '
         "exattrs=memberOf"
@@ -84,6 +87,11 @@ def render_cn_config(
     schemas: Sequence[Mapping],
     uid_max_length: int,
     editor_group_dns: Sequence[str],
+    replica_dn: str = "",
+    data_dir: str = DATA_DIR,
+    owner_dn: str = "",
+    send_seconds: int = 0,
+    send_buffer: int = 0,
 ) -> str:
     """Render one instance's complete ``cn=config`` as LDIF.
 
@@ -100,6 +108,18 @@ def render_cn_config(
         uid_max_length: longest ``uid`` the constraint overlay accepts.
         editor_group_dns: groupOfNames DNs whose members get write access to
             the data tree, ``userPassword`` included; empty for none.
+        replica_dn: a DN below ``cn=replication`` the instances sign in to each
+            other with, by the password ``@REPLICA_PW@``. It reads every entry
+            and changes none. Empty: they use ``root_dn``.
+        data_dir: folder of the data database.
+        owner_dn: the one local login over ``ldapi:///`` that may change
+            everything. Empty: root may, and the elector the configuration.
+        send_seconds: after how many seconds the server closes a connection
+            that takes nothing. It changes no setting while it waits for one,
+            so a writer could not close. 0: it waits until the kernel gives up.
+        send_buffer: how many bytes wait in the kernel for each connection. A
+            large buffer shows late that the other side still takes something,
+            so ``send_seconds`` would end a slow copy. 0: the kernel decides.
     """
     ids = server_ids(host_ids)
     if host_id not in ids:
@@ -107,11 +127,18 @@ def render_cn_config(
     peers = [
         (rid, peer) for rid, peer in enumerate(sorted(ids), start=1) if peer != host_id
     ]
+    login = (replica_dn, "@REPLICA_PW@") if replica_dn else (root_dn, "@ROOT_PW@")
     syncrepls = [
-        _syncrepl(index, rid, peer_template.format(host=peer), suffix, root_dn)
+        _syncrepl(index, rid, peer_template.format(host=peer), suffix, *login)
         for index, (rid, peer) in enumerate(peers)
     ]
     editors = "".join(f' by group.exact="{dn}" write' for dn in editor_group_dns)
+    replica = f' by dn.exact="{replica_dn}" read' if replica_dn else ""
+    owner = owner_dn or ROOT_PEERCRED
+    keepers = "".join(
+        f' by dn.exact="{dn}" manage'
+        for dn in ([owner_dn] if owner_dn else [ROOT_PEERCRED, ELECTOR_PEERCRED])
+    )
 
     entries = [
         _entry(
@@ -122,6 +149,8 @@ def render_cn_config(
             "olcPidFile: /run/slapd/slapd.pid",
             "olcArgsFile: /run/slapd/slapd.args",
             "olcPasswordHash: {SSHA}",
+            *([f"olcWriteTimeout: {send_seconds}"] if send_seconds else []),
+            *([f"olcTCPBuffer: write={send_buffer}"] if send_buffer else []),
         ),
         _entry(
             "cn=module{0},cn=config",
@@ -133,6 +162,7 @@ def render_cn_config(
             "olcModuleLoad: {2}refint",
             "olcModuleLoad: {3}syncprov",
             "olcModuleLoad: {4}constraint",
+            *(["olcModuleLoad: {5}back_null"] if replica_dn else []),
         ),
         _entry("cn=schema,cn=config", "objectClass: olcSchemaConfig", "cn: schema"),
         "\n\n".join(
@@ -149,8 +179,7 @@ def render_cn_config(
             "olcDatabase={0}config,cn=config",
             "objectClass: olcDatabaseConfig",
             "olcDatabase: {0}config",
-            f'olcAccess: {{0}}to * by dn.exact="{ROOT_PEERCRED}" manage '
-            f'by dn.exact="{ELECTOR_PEERCRED}" manage by * none',
+            f"olcAccess: {{0}}to *{keepers} by * none",
         ),
         _entry(
             DATA_DATABASE_DN,
@@ -160,17 +189,24 @@ def render_cn_config(
             f"olcSuffix: {suffix}",
             f"olcRootDN: {root_dn}",
             "olcRootPW: @ROOT_PW_HASH@",
-            f"olcDbDirectory: {DATA_DIR}",
+            f"olcDbDirectory: {data_dir}",
             "olcDbMaxSize: 1073741824",
             "olcDbIndex: objectClass eq",
             "olcDbIndex: entryCSN,entryUUID eq",
             "olcReadOnly: TRUE",
             'olcLimits: {0}dn.exact="' + root_dn + '" time=unlimited size=unlimited',
+            *(
+                [
+                    f'olcLimits: {{1}}dn.exact="{replica_dn}" time=unlimited size=unlimited'
+                ]
+                if replica_dn
+                else []
+            ),
             f'olcAccess: {{0}}to attrs=userPassword by dn.exact="{root_dn}" manage '
-            f'by dn.exact="{ROOT_PEERCRED}" manage by self write{editors} '
+            f'by dn.exact="{owner}" manage{replica} by self write{editors} '
             "by anonymous auth by * none",
             f'olcAccess: {{1}}to * by dn.exact="{root_dn}" manage '
-            f'by dn.exact="{ROOT_PEERCRED}" manage{editors} '
+            f'by dn.exact="{owner}" manage{replica}{editors} '
             "by users read by anonymous auth by * none",
             *syncrepls,
             "olcMultiProvider: TRUE",
@@ -210,6 +246,18 @@ def render_cn_config(
             f"olcConstraintAttribute: uid size {uid_max_length}",
         ),
     ]
+    if replica_dn:
+        entries.append(
+            _entry(
+                "olcDatabase={2}null,cn=config",
+                "objectClass: olcDatabaseConfig",
+                "objectClass: olcNullConfig",
+                "olcDatabase: {2}null",
+                f"olcSuffix: {REPLICATION_SUFFIX}",
+                f"olcRootDN: {replica_dn}",
+                "olcRootPW: @REPLICA_PW@",
+            )
+        )
     return "\n\n".join(entries) + "\n"
 
 

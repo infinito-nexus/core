@@ -766,6 +766,18 @@ install-venv: install-system-python
 iterate-plan:
 	@"$${PYTHON}" -m cli.meta.ci.iterate $(if $(base),--base "$(base)") $(if $(head),--head "$(head)") $(if $(loop),--loop "$(loop)") $(if $(disable),--disable "$(disable)") $(if $(timings),--timings "$(timings)") $(if $(format),--format "$(format)")
 
+.PHONY: k3s-forget-server
+# Take a server that never comes back out of a k3s cluster, with the instances of the central engines on it.
+# Note: refuses while Kubernetes calls the server ready, while its SSH port answers, or while an engine on it has no writer on another server.
+# Note: run it where kubectl reaches the cluster and where the SSH port of the servers answers.
+# Usage: make k3s-forget-server host=<name> [args="--ssh-port <port> --kubectl <program>"]
+# Example: make k3s-forget-server host=server-2 args="--ssh-port 2222"
+# Param host: REQUIRED name of the lost server in the cluster.
+# Param args: optional port and program, forwarded verbatim.
+k3s-forget-server:
+	@test -n '$(host)' || { echo 'usage: make k3s-forget-server host=<name> [args="--ssh-port <port> --kubectl <program>"]'; exit 2; }
+	@python3 -m utils.kubernetes.forget '$(host)' $(args)
+
 .PHONY: kernel-devices-load
 # Load the kernel modules behind the device nodes the roles of a deploy require, before its stack starts.
 # Param APPS: space-separated role ids whose meta/services.yml requires_devices name the devices
@@ -1306,6 +1318,16 @@ test-integration: install
 	@INFINITO_TEST_TYPE="integration" \
 	INFINITO_COMPILE=0 \
 	bash scripts/tests/code/wrapper.sh scripts/tests/code/run.sh
+
+.PHONY: test-kubernetes-data
+# Try what a central engine promises for its data on a k3s lab of three control servers and a worker (not part of the `test` fan-out).
+# Param engine: REQUIRED mariadb | openldap | postgres | redis.
+# Param part: REQUIRED servers | instances | restore; restore is for mariadb.
+# Param results: optional folder for the rounds and their records (default /tmp/kubernetes-data).
+# Param keep: true keeps the lab for inspection (release with `make swarm-down name=k3s-<engine>-<part>`).
+test-kubernetes-data:
+	@test -n '$(engine)' -a -n '$(part)' || { echo 'usage: make test-kubernetes-data engine=<mariadb|openldap|postgres|redis> part=<servers|instances|restore> [results=<folder>] [keep=true]'; exit 2; }
+	@engine='$(engine)' part='$(part)' KUBERNETES_DATA_RESULTS='$(or $(results),/tmp/kubernetes-data)' INFINITO_KEEP_SWARM_NODES='$(or $(keep),$(INFINITO_KEEP_SWARM_NODES),false)' bash scripts/tests/deploy/kubernetes/data/run.sh
 
 .PHONY: test-lint
 # Run the lint test suite.

@@ -42,6 +42,11 @@ class TestLeftOut(unittest.TestCase):
             with self.subTest(app=app, claim=claim):
                 self.assertEqual(left_out(app, claim, workloads), why)
 
+    def test_the_volume_of_an_instance_goes_with_its_service(self) -> None:
+        cache = App("role", unsaved=frozenset({"cache"}))
+        self.assertEqual(BY_SERVICE, left_out(cache, "data-cache-0", [], "cache"))
+        self.assertEqual("", left_out(cache, "data-store-0", [], "store"))
+
 
 class TestToStop(unittest.TestCase):
     def test_the_whole_app_stops_but_not_its_database(self) -> None:

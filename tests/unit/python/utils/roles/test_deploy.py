@@ -15,7 +15,12 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from utils.roles.deploy import role_deploy_modes, role_is_swarm_only
+from utils.modes import MODES
+from utils.roles.deploy import (
+    role_deploy_modes,
+    role_is_kubernetes_only,
+    role_is_swarm_only,
+)
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 
@@ -122,6 +127,27 @@ class TestRoleIsSwarmOnly(unittest.TestCase):
                     role_is_swarm_only("web-svc-probe", Path(tmp)),
                     bool(swarm and not compose),
                 )
+
+
+class TestRoleIsKubernetesOnly(unittest.TestCase):
+    def test_only_a_role_that_runs_in_no_other_mode(self) -> None:
+        for enabled, expected in (
+            ({"kubernetes"}, True),
+            ({"kubernetes", "swarm"}, False),
+            ({"kubernetes", "compose"}, False),
+            ({"kubernetes", "host"}, False),
+            ({"swarm"}, False),
+            (set(), False),
+        ):
+            with self.subTest(enabled=enabled), TemporaryDirectory() as tmp:
+                modes = "".join(
+                    f"    {mode}:\n      enabled: {str(mode in enabled).lower()}\n"
+                    for mode in MODES
+                )
+                _RoleFixture(Path(tmp)).write(
+                    "svc-probe", f"probe:\n  modes:\n{modes}", stack=False
+                )
+                self.assertIs(role_is_kubernetes_only("svc-probe", Path(tmp)), expected)
 
 
 if __name__ == "__main__":

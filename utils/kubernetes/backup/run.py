@@ -6,11 +6,11 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from utils.kubernetes.backup.central import (
-    ENGINE,
     databases_of,
     kept_by_nobody,
     odd_names,
     operated_by,
+    service_of,
 )
 from utils.kubernetes.backup.content import save_database, save_files
 from utils.kubernetes.backup.errors import (
@@ -49,7 +49,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from utils.kubernetes.backup.cluster import Cluster
-    from utils.kubernetes.backup.settings import App, Settings
+    from utils.kubernetes.backup.settings import App, Place, Settings
 
 BY_OPERATOR = "an instance of an engine, whose databases are dumped one by one"
 ABSENT = "the cluster has no namespace for it yet"
@@ -114,8 +114,8 @@ class Backup:
         self.settings = settings
         self.generation = generation
         self.say = say
-        self.engines: set[tuple[str, str]] = set()
-        self.broken: dict[tuple[str, str], str] = {}
+        self.engines: set[Place] = set()
+        self.broken: dict[Place, str] = {}
         self.seen: set[Central] = set()
 
     def keep(self, what: str, save: Callable[..., dict[str, Any]], *given: Any) -> None:
@@ -219,8 +219,9 @@ class Backup:
         """
         role = app.role
         listed = self.cluster.listed(role, "persistentvolumeclaims")
-        operated = {name_of(claim): operated_by(claim) for claim in listed}
-        engines = {(role, engine) for engine in filter(None, operated.values())}
+        operated = {name_of(claim): operated_by(role, claim) for claim in listed}
+        services = {name_of(claim): service_of(claim) for claim in listed}
+        engines = {*filter(None, operated.values())}
         self.engines |= engines
         dumped = {database.claim for database in app.central}
         gone = before.keys() - operated.keys() - dumped
@@ -229,18 +230,19 @@ class Backup:
         self.lose(role, gone, before)
         found = []
         for claim in operated:
-            why = (operated[claim] and BY_OPERATOR) or left_out(app, claim, workloads)
+            why = (operated[claim] and BY_OPERATOR) or left_out(
+                app, claim, workloads, services[claim]
+            )
             if why:
                 self.generation.left_out[f"{app.role}/{claim}"] = why
             elif claim not in app.dumps():
                 found.append(claim)
         return found
 
-    def held(self, role: str, engine: str) -> list[Any]:
+    def held(self, place: Place) -> list[Any]:
         """
         Args:
-            role: the role of a central engine.
-            engine: the name the operator knows it by.
+            place: a central engine.
 
         Returns:
             Its databases, none as long as the engine is not deployed.
@@ -248,15 +250,14 @@ class Backup:
         Raises:
             BackupError: it does not say. Nobody waits for it a second time.
         """
-        if (role, engine) in self.broken:
-            raise BackupError(self.broken[role, engine])
+        if place in self.broken:
+            raise BackupError(self.broken[place])
         try:
-            if not self.cluster.has_namespace(role):
+            if not self.cluster.has_namespace(place.role):
                 return []
-            seconds = self.settings.start_seconds
-            return databases_of(self.cluster, role, engine, seconds)
+            return databases_of(self.cluster, place, self.settings.start_seconds)
         except BackupError as exc:
-            self.broken[role, engine] = str(exc)
+            self.broken[place] = str(exc)
             raise
 
     def central(
@@ -278,7 +279,7 @@ class Backup:
         for database in app.central:
             what = f"{app.role}/{database.claim}"
             try:
-                held = self.held(database.role, database.cluster)
+                held = self.held(database.place)
             except BackupError as exc:
                 self.fail(what, str(exc))
                 continue
@@ -299,31 +300,28 @@ class Backup:
 
     def rest(self) -> None:
         needed = {
-            (database.role, database.cluster)
-            for app in self.settings.apps
-            for database in app.central
+            database.place for app in self.settings.apps for database in app.central
         }
-        for role, engine in sorted(self.engines | needed):
+        for place in sorted(self.engines | needed):
             try:
-                held = self.held(role, engine)
+                held = self.held(place)
             except BackupError as exc:
-                self.fail(f"{role}/{engine}", str(exc))
+                self.fail(str(place), str(exc))
             else:
-                self.rest_of(role, engine, held)
+                self.rest_of(place, held)
 
-    def rest_of(self, role: str, engine: str, held: list[Any]) -> None:
+    def rest_of(self, place: Place, held: list[Any]) -> None:
         """
         Args:
-            role: the role of a central engine.
-            engine: the name the operator knows it by.
+            place: a central engine.
             held: its databases. Those that no app had dumped are dumped here.
         """
-        odd = odd_names(held)
+        role, odd = place.role, odd_names(held)
         if odd:
-            self.fail(f"{role}/{engine}", f"no backup can use the names {odd}")
-        there = [Central(role, engine, ENGINE, name) for name in held]
+            self.fail(str(place), f"no backup can use the names {odd}")
+        there = [Central(role, place.cluster, place.engine, name) for name in held]
         for database in there:
-            why = kept_by_nobody(role, database.name)
+            why = kept_by_nobody(database)
             if why:
                 self.generation.left_out[f"{role}/{database.claim}"] = why
             elif database not in self.seen and database.name not in odd:

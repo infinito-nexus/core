@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import unittest
-from typing import Any
+from typing import Any, ClassVar
 
 from utils.kubernetes.cluster import ClusterError
 from utils.kubernetes.status import (
@@ -271,6 +271,71 @@ class TestTroubles(unittest.TestCase):
         found = troubles([{"metadata": {"name": "x-1"}, "status": status}])
         self.assertEqual([True, False], [stuck for _, stuck in found])
         self.assertRegex(found[0][0], "CrashLoopBackOff.*1.*cp: no space left$")
+
+
+class TestStatefulSet(unittest.TestCase):
+    MARKS: ClassVar[dict[str, str]] = {"app": "engine"}
+
+    def _item(self) -> dict[str, Any]:
+        return {
+            "kind": "StatefulSet",
+            "metadata": {"name": "engine", "generation": 2},
+            "spec": {
+                "replicas": 3,
+                "template": {"metadata": {"labels": self.MARKS}},
+            },
+            "status": {
+                "observedGeneration": 2,
+                "updateRevision": "new",
+                "replicas": 3,
+                "updatedReplicas": 3,
+                "availableReplicas": 2,
+            },
+        }
+
+    def _pod(self, server: str, ready: str = "True", revision: str = "new") -> Any:
+        marks = {**self.MARKS, "controller-revision-hash": revision}
+        return {
+            "metadata": {"name": f"on-{server}", "labels": marks},
+            "spec": {"nodeName": server} if server else {},
+            "status": {"conditions": [{"type": "Ready", "status": ready}]},
+        }
+
+    def test_the_replica_on_a_lost_server_holds_nobody_up(self) -> None:
+        pods = [self._pod("s1"), self._pod("s2"), self._pod("s3", ready="Unknown")]
+        self.assertTrue(is_running(self._item(), pods, ["s3"]))
+        self.assertFalse(is_running(self._item(), pods, []))
+        self.assertFalse(is_running(self._item(), pods, ["s2"]))
+
+    def test_the_replica_whose_volume_is_on_a_lost_server_waits_for_it(self) -> None:
+        pods = [self._pod("s1"), self._pod("s2"), self._pod("", ready="False")]
+        self.assertTrue(is_running(self._item(), pods, ["s3"]))
+        self.assertFalse(is_running(self._item(), pods, []))
+
+    def test_every_other_replica_is_ready_and_new(self) -> None:
+        for name, third in (
+            ("not ready", self._pod("s2", ready="False")),
+            ("older", self._pod("s2", revision="old")),
+        ):
+            with self.subTest(name):
+                pods = [self._pod("s1"), third, self._pod("s3")]
+                self.assertFalse(is_running(self._item(), pods, ["s3"]))
+
+    def test_one_replica_alone_is_not_enough(self) -> None:
+        pods = [self._pod("s1"), self._pod("s2"), self._pod("s3")]
+        self.assertFalse(is_running(self._item(), pods, ["s2", "s3"]))
+
+    def test_a_status_older_than_the_settings_says_nothing(self) -> None:
+        pods = [self._pod("s1"), self._pod("s2"), self._pod("s3", ready="Unknown")]
+        item = self._item()
+        item["metadata"]["generation"] = 3
+        self.assertFalse(is_running(item, pods, ["s3"]))
+
+    def test_the_pod_of_another_workload_on_a_lost_server_does_not_count(self) -> None:
+        other = self._pod("s3")
+        other["metadata"]["labels"]["app"] = "proxy"
+        pods = [self._pod("s1"), self._pod("s2"), self._pod("s4", ready="False")]
+        self.assertFalse(is_running(self._item(), [*pods, other], ["s3"]))
 
 
 if __name__ == "__main__":

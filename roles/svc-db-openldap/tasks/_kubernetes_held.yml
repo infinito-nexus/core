@@ -1,0 +1,28 @@
+# Param: openldap_asks_again - how often an instance that does not answer is asked again
+# Return: openldap_answers - what each instance that answered holds
+# Return: openldap_silent - the instances that did not answer
+---
+- name: "🔎 Ask each instance which directory it holds"
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - exec
+      - "{{ item }}"
+      - --namespace={{ application_id }}
+      - --container={{ entity_name }}
+      - --
+      - /bin/bash
+      - /scripts/state.sh
+  register: openldap_state
+  loop: "{{ OPENLDAP_CLUSTER.name | openldap_instance_names(OPENLDAP_CLUSTER.instances) }}"
+  delegate_to: "{{ STACK_HOST }}"
+  changed_when: false
+  failed_when: false
+  retries: "{{ openldap_asks_again }}"
+  delay: "{{ OPENLDAP_CLUSTER.ask_again.seconds }}"
+  until: openldap_state.rc == 0
+
+- name: "📇 Keep what the instances say"
+  ansible.builtin.set_fact:
+    openldap_answers: "{{ openldap_state.results | selectattr('rc', 'equalto', 0) | map(attribute='stdout') | openldap_held_directories }}"
+    openldap_silent: "{{ openldap_state.results | rejectattr('rc', 'equalto', 0) | map(attribute='item') }}"

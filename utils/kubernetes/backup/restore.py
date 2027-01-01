@@ -4,8 +4,8 @@ from typing import TYPE_CHECKING, Any
 
 from utils.kubernetes.backup.central import (
     check_owners,
-    databases_of,
     operated_by,
+    places_of,
 )
 from utils.kubernetes.backup.content import restore_database, restore_files
 from utils.kubernetes.backup.copies import Copy, copy_of, read, with_rest
@@ -203,7 +203,7 @@ class Restore:
                 or an engine does not tell its databases.
         """
         listed = self.cluster.listed(app.role, "persistentvolumeclaims")
-        operated = {name_of(claim) for claim in listed if operated_by(claim)}
+        operated = {name_of(claim) for claim in listed if operated_by(app.role, claim)}
         files = sorted(operated & saved.keys())
         if files:
             raise BackupError(
@@ -211,15 +211,15 @@ class Restore:
                 "files never replace them; each app brings its own database back"
             )
         found = {*map(name_of, listed)} - operated
-        for role, engine in sorted({(item.role, item.cluster) for item in app.central}):
-            if not self.cluster.has_namespace(role):
+        for place in sorted({item.place for item in app.central}):
+            if not self.cluster.has_namespace(place.role):
                 continue
             seconds = self.settings.start_seconds
-            names = databases_of(self.cluster, role, engine, seconds)
+            names = places_of(self.cluster, place, seconds)
             found |= {
                 item.claim
                 for item in app.central
-                if (item.role, item.cluster) == (role, engine) and item.name in names
+                if item.place == place and item.name in names
             }
         return found
 
@@ -362,7 +362,7 @@ class Restore:
             database = app.dumps().get(copy.claim)
             if database:
                 if isinstance(database, Central):
-                    databases_of(cluster, database.role, database.cluster, seconds)
+                    places_of(cluster, database.place, seconds)
                 else:
                     await_ready(cluster, role, database.service, seconds)
                 given = (copy.source, copy.digest, role, database, copy.extensions)

@@ -25,7 +25,8 @@ from cli.meta.runtime import detect_runtime
 from utils import PROJECT_ROOT
 from utils.cache.yaml import dump_yaml, load_yaml_any
 from utils.tests.kubernetes import customer
-from utils.tests.swarm.derive_includes import KUBERNETES_BESIDE, variant_scope
+from utils.tests.swarm.consumer import KUBERNETES_BESIDE, named_consumer
+from utils.tests.swarm.derive_includes import variant_scope
 from utils.tests.swarm.extend_inventory import DOCKER_VARS
 from utils.tests.swarm.extra_vars import with_extra_vars
 from utils.tests.swarm.run import run_step
@@ -41,6 +42,7 @@ PROVISION = (
 PODS_PLAYBOOK = "playbook-lab-kubernetes.yml"
 PROOF_APP = "svc-ai-tika"
 BACKUP_PLAYBOOK = "playbook-lab-kubernetes-backup.yml"
+DATABASE_PLAYBOOK = "playbook-lab-kubernetes-database.yml"
 BACKUP_APP = "svc-bkp-kubernetes-2-local"
 OUTSIDE = Path("outside/devices.yml")
 
@@ -230,11 +232,35 @@ def main(argv: list[str] | None = None) -> int:
         or deploy(app_id, inv_dir, variant, update=True)
     )
     if not rc and app_id == BACKUP_APP:
-        return play(
-            inv_dir,
-            BACKUP_PLAYBOOK,
-            {"KUBERNETES_KEPT_APP": KUBERNETES_BESIDE[app_id]},
-            label="save an app, change it and bring it back",
+        beside = named_consumer(app_id) or KUBERNETES_BESIDE[app_id]
+        given = {"KUBERNETES_KEPT_APP": beside}
+        if beside == KUBERNETES_BESIDE[app_id]:
+            return play(
+                inv_dir,
+                BACKUP_PLAYBOOK,
+                given,
+                label="save an app, change it and bring it back",
+            )
+        return (
+            play(
+                inv_dir,
+                DATABASE_PLAYBOOK,
+                {**given, "KUBERNETES_DATABASE_STEP": "lose"},
+                label="save a database and lose its engine",
+            )
+            or deploy(
+                app_id,
+                inv_dir,
+                variant,
+                update=False,
+                label="deploy into the empty engine",
+            )
+            or play(
+                inv_dir,
+                DATABASE_PLAYBOOK,
+                {**given, "KUBERNETES_DATABASE_STEP": "refill"},
+                label="bring the database back",
+            )
         )
     if rc or app_id != PROOF_APP:
         return rc

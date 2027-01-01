@@ -10,7 +10,9 @@ if TYPE_CHECKING:
 
 FILES = PROJECT_ROOT / "roles/svc-bkp-kubernetes-2-local/files"
 PROGRAMS = FILES / "shell/pod"
-STATEMENTS = FILES / "sql/postgres"
+STATEMENTS = FILES / "sql"
+KEEP_RESULT = "keep_result.sh"
+TELL_RESULT = "tell_result.sh"
 WHILE_AWAITED = "while_awaited.sh"
 
 
@@ -25,15 +27,16 @@ def program(name: str) -> str:
     return body(_text(PROGRAMS / name))
 
 
-def statement(name: str) -> str:
+def statement(engine: str, name: str) -> str:
     """
     Args:
-        name: the file of statements for PostgreSQL.
+        engine: ``postgres`` or ``mariadb``.
+        name: the file of statements for it.
 
     Returns:
         The statements.
     """
-    return _text(STATEMENTS / name)
+    return _text(STATEMENTS / engine / name)
 
 
 def _text(path: Path) -> str:

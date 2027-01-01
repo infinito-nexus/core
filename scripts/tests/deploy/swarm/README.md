@@ -38,7 +38,9 @@ The run of `svc-ai-tika` then tries what this mode promises:
 
 The run of `svc-bkp-kubernetes-2-local` has Typesense beside it, an app with a volume.
 [`playbook-lab-kubernetes-backup.yml`](../../../../playbook-lab-kubernetes-backup.yml) writes a marker into that volume, starts the backup, changes the marker, runs `recover.py` and compares the marker with the one that was saved.
-It does not prove the dump and the replay of a database, because no app that runs on Kubernetes has a database of its own yet.
+With `SWARM_LAB_CONSUMER=<role>` it has that app beside it instead. [`playbook-lab-kubernetes-database.yml`](../../../../playbook-lab-kubernetes-database.yml) then does the same with the app's database in the central MariaDB. After that it takes the volumes of all instances away and restores the app into the empty engine.
+
+[`make test-kubernetes-data`](../kubernetes/data/run.sh) starts this lab for MariaDB, OpenLDAP, PostgreSQL or Redis and tries what it promises for its data. [`utils.tests.kubernetes.data`](../../../../utils/tests/kubernetes/data.py) names the faults of each part.
 
 The filesystem of the matrix row reaches Docker's data in the containers, not the data of k3s.
 The job summary says "not reached" for that reason, and that the drawn vulnerability engine scanned nothing.

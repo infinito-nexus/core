@@ -10,22 +10,28 @@ has one, ``etcd``.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import os
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .lock import EtcdLeaseLock, http_transport
+from .kubernetes import REQUEST_SECONDS, LeaseNote, api_transport
+from .lock import EMPTY_NOTE_SECONDS, EtcdLeaseLock, http_transport
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from typing import Any
 
+    from .kubernetes import Transport
+    from .lock import Note
     from .roles import Role
 
 ETCD = "etcd"
+KUBERNETES = "kubernetes"
 LOCK_OPTIONS = {
     ETCD: ("etcd_endpoints", "etcd_user", "etcd_password_file", "key"),
-    "kubernetes": (
+    KUBERNETES: (
         "api_server",
         "api_token_file",
         "api_ca_file",
@@ -67,6 +73,39 @@ def read_secret(path: str) -> str:
     return Path(path).read_text(encoding="utf-8").strip()
 
 
+def is_address(text: str) -> bool:
+    try:
+        ipaddress.ip_address(text)
+    except ValueError:
+        return False
+    return True
+
+
+def peers_of(args: argparse.Namespace) -> list[str]:
+    """
+    Args:
+        args: the parsed options.
+
+    Returns:
+        The host id of every instance.
+    """
+    return [peer.strip() for peer in args.peers.split(",") if peer.strip()]
+
+
+def address_of(args: argparse.Namespace) -> Callable[[str], str]:
+    """
+    Args:
+        args: the parsed options.
+
+    Returns:
+        Where an instance listens, by its host id.
+    """
+    if args.peer_addresses:
+        given = args.peer_addresses.split()
+        return dict(zip(peers_of(args), given, strict=True)).__getitem__
+    return lambda host: args.peer_template.format(engine=args.engine, host=host)
+
+
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="infinito_elector")
     add = parser.add_argument
@@ -77,7 +116,16 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="comma-separated host ids of every instance",
         **_from_env("PEERS"),
     )
-    add("--peer-template", **_from_env("PEER_TEMPLATE"))
+    add(
+        "--peer-template",
+        help="address of an instance with {host} in place of its host id",
+        **_from_env("PEER_TEMPLATE", False),
+    )
+    add(
+        "--peer-addresses",
+        help="IP addresses in the order of --peers, for hosts without a name service",
+        **_from_env("PEER_ADDRESSES", False),
+    )
     add(
         "--lock",
         choices=tuple(LOCK_OPTIONS),
@@ -95,6 +143,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     add("--lease", **_from_env("LEASE", False))
     add("--pod", **_from_env("POD", False))
     add("--pod-selector", **_from_env("POD_SELECTOR", False))
+    add(
+        "--engine-pid",
+        type=int,
+        help="process of the engine, which the fence ends",
+        **_from_env("ENGINE_PID", False),
+    )
     add("--port", type=int, **_from_env("PORT"))
     add("--mariadb-defaults-file", **_from_env("MARIADB_DEFAULTS_FILE", False))
     add("--mariadb-socket", **_from_env("MARIADB_SOCKET", False))
@@ -126,6 +180,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
             parser.error(f"{kind} {name} requires: {', '.join(missing)}")
     if args.seed_port and not args.seed_relay:
         parser.error("--seed-port requires --seed-relay")
+    if not args.peer_addresses and not args.peer_template:
+        parser.error("--peer-template or --peer-addresses is required")
+    if args.peer_addresses:
+        given = args.peer_addresses.split()
+        if len(given) != len(peers_of(args)) or not all(map(is_address, given)):
+            parser.error("--peer-addresses needs an IP address for each of --peers")
     return args
 
 
@@ -153,16 +213,49 @@ def build_lock(
     )
 
 
+def build_transport(args: argparse.Namespace) -> Transport:
+    """The way to the API server, with the account of the pod.
+
+    Args:
+        args: the parsed options.
+    """
+    return api_transport(
+        args.api_server,
+        args.api_token_file,
+        args.api_ca_file,
+        timeout=REQUEST_SECONDS,
+    )
+
+
+def build_note(args: argparse.Namespace, host: str) -> Note:
+    """The word "I am empty" of one instance, beside the lock of the writer.
+
+    Args:
+        args: the parsed options.
+        host: host id of the instance that gives the word.
+    """
+    if args.lock == KUBERNETES:
+        return LeaseNote(
+            build_transport(args),
+            args.namespace,
+            f"{args.lease}-empty-{host}",
+            host,
+            ttl=EMPTY_NOTE_SECONDS,
+        )
+    prefix = args.key.rsplit("/", 1)[0]
+    return build_lock(args, f"{prefix}/empty/{host}", host, EMPTY_NOTE_SECONDS)
+
+
 def build_role(args: argparse.Namespace) -> Role:
-    peers = [peer.strip() for peer in args.peers.split(",") if peer.strip()]
-
-    def address(host: str) -> str:
-        return args.peer_template.format(engine=args.engine, host=host)
-
+    peers, address = peers_of(args), address_of(args)
     if args.engine == "mariadb":
         from .mariadb import MariaDBRole
+        from .mariadb_sealed import SealedMariaDBRole
 
-        return MariaDBRole(
+        build = MariaDBRole
+        if args.lock == KUBERNETES:
+            build = partial(SealedMariaDBRole, note=partial(build_note, args))
+        return build(
             host_id=args.host_id,
             peers=peers,
             defaults_file=args.mariadb_defaults_file,

@@ -125,7 +125,7 @@ class TestBuildInstances(unittest.TestCase):
     def test_a_mode_without_a_branch_is_refused(self):
         with self.assertRaisesRegex(ValueError, "no branch .* 'kubernetes'"):
             build_instances(
-                "svc-db-redis",
+                "svc-dcs-etcd",
                 NODES[:3],
                 deployment_mode="kubernetes",
                 swarm_nodes=NODES,

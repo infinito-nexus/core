@@ -29,7 +29,8 @@ that argument is omitted.
 
 ``SWARM_LAB_CONSUMER=lightest`` adds the lightest Playwright-tested
 consumer of APP_ID and that consumer's hard dependencies, ignoring its
-optional co-deploys (see ``lab_consumer.lightest_consumer``).
+optional co-deploys (see ``lab_consumer.lightest_consumer``). A role id in
+its place adds that role.
 
 DB-provider services are exempt from that pruning: the dep walk applies
 the same force-shared view as ``utils.tests.swarm.force_shared_db``.
@@ -54,7 +55,9 @@ from utils.roles.applications.services.registry import (
     build_service_registry_from_applications,
 )
 from utils.roles.applications.variants import primary_only
+from utils.roles.db.backup import BACKUP_ROLE
 from utils.roles.db.instances import coordination_store
+from utils.tests.swarm.consumer import LIGHTEST, named_consumer
 from utils.tests.swarm.force_shared_db import db_provider_service_keys, pinned_local_db
 from utils.tests.swarm.lab_consumer import (
     lightest_consumer,
@@ -70,8 +73,6 @@ _EXPLICIT_INCLUDES: tuple[str, ...] = (
 )
 
 _KUBERNETES_INCLUDES: tuple[str, ...] = ("svc-k3s-member", "svc-k3s-server")
-
-KUBERNETES_BESIDE: dict[str, str] = {"svc-bkp-kubernetes-2-local": "svc-db-typesense"}
 
 
 def _explicit_includes() -> tuple[str, ...]:
@@ -248,7 +249,7 @@ def lab_consumer_closure(
 ) -> list[str]:
     """Return the lab consumer of APP_ID plus its hard dependencies.
 
-    Active only with ``SWARM_LAB_CONSUMER=lightest``, and in the Kubernetes lab
+    Active only with ``SWARM_LAB_CONSUMER``, and in the Kubernetes lab
     for the roles of ``KUBERNETES_BESIDE``. The consumer is judged
     on its base config, never a variant: a variant may pin optional
     co-deploys to ``true`` that the lab does not deploy.
@@ -262,9 +263,8 @@ def lab_consumer_closure(
         the consumer first, then the roles it cannot run without; empty when
         the lab mode is off or no consumer qualifies.
     """
-    is_kubernetes = os.environ.get("INFINITO_DEPLOY_MODE") == KUBERNETES
-    beside = KUBERNETES_BESIDE.get(app_id) if is_kubernetes else None
-    if not beside and os.environ.get("SWARM_LAB_CONSUMER") != "lightest":
+    beside = named_consumer(app_id)
+    if not beside and os.environ.get("SWARM_LAB_CONSUMER") != LIGHTEST:
         return []
     if base_applications is None:
         base_applications = get_merged_applications(roles_dir=str(_ROLES_DIR))
@@ -313,11 +313,13 @@ def _left_out_roles(service_registry: dict[str, Any]) -> set[str]:
     Returns:
         The roles a lab does not deploy although an app of it names them: those
         the ``disable`` env removes, and on Kubernetes the coordination store,
-        which no engine uses there (see ``coordination_store_needed``).
+        which no engine uses there (see ``coordination_store_needed``), and the
+        backup of Docker volumes, which every engine names and which has none
+        there.
     """
     disabled = _disabled_provider_roles(service_registry)
     if os.environ.get("INFINITO_DEPLOY_MODE") == KUBERNETES:
-        return disabled | {coordination_store()}
+        return disabled | {coordination_store(), BACKUP_ROLE}
     return disabled
 
 

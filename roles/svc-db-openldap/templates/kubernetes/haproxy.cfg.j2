@@ -1,0 +1,22 @@
+{#
+  Param: application_id    the engine role, which is also the namespace.
+  Param: OPENLDAP_CLUSTER  the `cluster` settings of the engine from its meta.
+#}
+{% set _check = lookup('config', application_id, 'services.openldap.ha.endpoint') %}
+{% set haproxy_engine = entity_name %}
+{% set haproxy_port = OPENLDAP_WRITE_PORT %}
+{% set haproxy_connections = OPENLDAP_CLUSTER.connections %}
+{% set haproxy_alive_port = OPENLDAP_CLUSTER.alive_port %}
+{% set haproxy_admin_port = OPENLDAP_CLUSTER.admin_port %}
+{% include 'roles/sys-svc-compose/templates/kubernetes/haproxy_front.cfg.j2' %}
+
+
+backend writer
+    option srvtcpka
+    option httpchk
+    http-check send meth GET uri {{ _check.check_path }}
+    http-check expect status 200
+    timeout check {{ OPENLDAP_CLUSTER.check.timeout_seconds }}s
+{% for instance in OPENLDAP_CLUSTER.name | openldap_instance_names(OPENLDAP_CLUSTER.instances) %}
+    server {{ instance }} {{ instance }}.{{ application_id }}.svc.{{ NETWORK_KUBERNETES_DOMAIN }}:{{ OPENLDAP_HA_INSTANCE_PORT }} check port {{ OPENLDAP_HA_WRITER_PORT }} resolvers cluster resolve-prefer ipv4 init-addr none inter 1s fastinter 500ms downinter 1s fall {{ OPENLDAP_CLUSTER.check.fall }} rise 1 on-marked-down shutdown-sessions
+{% endfor %}

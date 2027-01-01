@@ -371,7 +371,8 @@ class Stack:
         except ClusterError as error:
             return waiting, pods, str(error)
         items = reported.get("items", [reported])
-        clusters = [item for item in items if item["kind"] == "Cluster"]
+        counted = {"Cluster", "StatefulSet"} if self.lost else {"Cluster"}
+        clusters = [item for item in items if item["kind"] in counted]
         late = [item for item in items if item not in clusters and not is_running(item)]
         if not late and not clusters:
             return [], [], ""

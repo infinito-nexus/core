@@ -52,6 +52,7 @@ How it works:
 - A stopping writer's mariadbd is killed, not shut down cleanly: a clean shutdown would commit the transactions still waiting for an acknowledgement. It restarts as a replica (`init_rpl_role = SLAVE`), so crash recovery truncates them, like Patroni's `pg_rewind`.
 - Every instance seeds itself when it starts with an empty volume, the founder included. A follower does the same when its replication stays on error 1236 for 60 s: it holds transactions the writer lacks, or the writer purged the binary log it needs. It logs its GTID position and restarts.
 - To seed, an instance asks a healthy peer's elector (`POST /seed` on the `/writer` port, HMAC-signed with the replication secret) to stream a `mariadb-backup` to it, replicas before the writer. The request names the address of the instance itself, because behind a virtual IP of Swarm the source address is the load balancer. It deletes its own files only after a peer accepted. It sets `gtid_slave_pos` from the backup, replicates from that peer and marks itself ready; its elector then points it at the writer.
+- The writer itself streams the backup only while no commit waits for a replica: such a commit holds a lock the backup needs. With no replica left and a write that waits, both wait until somebody helps. Ending the waiting session is no help: the server then confirms the other commits of its group, and no replica has them.
 - Only the founder may create a new database: the instance the deploy names, as described in the [design](../../docs/contributing/design/database-ha-swarm.md#instance-model). It does so when no peer can donate and every other instance said after the founder's question that it is empty. Such a word is a key below `/infinito/mariadb/empty/` in etcd that expires after 120 s. An instance with data deletes its own key and tries again until etcd accepts that.
 - A seed or a creation that broke off leaves `.infinito-ha-partial` in the data directory. The next start treats these files as worthless and asks for a seed again.
 - A data directory without `mysql/` that holds files the role does not know stops the start. The log names the files.
@@ -90,6 +91,82 @@ replication-manager (redundant arbitration is a paid feature, no fencing), MaxSc
 - **Every host with data is gone for good:** remove the services of all instances as above, also of those that wait with an empty volume. An instance that logs `this copy diverged from the writer` still has data: go on with its entry above instead. Otherwise remove every volume `mariadb_data` or `mariadb_data_<host-id>` that holds the file `.infinito-ha-partial`: its content is half a copy, and the mark would hide a later database there. Then re-run and [restore the last dump](../svc-bkp-volume-2-local/README.md#database-ha-on-swarm). Writes since that dump are lost.
 - **The health gate fails during a migration:** while none of the added instances was ever healthy, they hold no write that the original host lacks. Remove their services with `docker service rm` on the first manager, take all added hosts off the group and re-run; the engine returns to the standalone form on `mariadb_data`. The deploy refuses that while an added instance still runs, because it can hold writes the original host lacks. Before you list the added hosts again, remove `mariadb_data_<host-id>` on them. No test covers this way back yet.
 - **Both replicas down:** writes stall by design. Bring one replica back; writes resume when it acknowledges.
+
+## High availability on Kubernetes
+
+On the cluster of [svc-k3s-member](../svc-k3s-member/) the role runs three MariaDB instances on three servers, with a volume each. One instance is the writer, the two others are its replicas. The writer elector of the Swarm form picks the writer here too, with a Kubernetes Lease in place of the key in etcd. [svc-bkp-kubernetes-2-local](../svc-bkp-kubernetes-2-local/) saves each database with its app and brings it back alone. It never copies the volumes of the instances.
+
+**What it promises.** A write is confirmed once one of the two replicas has it. No confirmed write is lost when one server is lost. With two servers gone the writes wait without a limit, and nothing is confirmed.
+
+**How a writer is chosen.**
+
+- The replica with the newest write takes the Lease `mariadb-writer`. It applies all it received, only then opens for writes, and labels its pod `infinito.nexus/engine-role=writer`. The Service `mariadb-rw` leads to the pod with this label.
+- It gives the lead back in the other order: it closes for writes, drops the label, then drops the Lease.
+- A writer renews its Lease every 2 seconds. When it has not reached the API for 13 seconds, it ends its engine by its own clock. The Lease passes on after 15 seconds at the earliest, so there are never two writers.
+- Each time an instance takes the Lease, the Lease counts one up. The writer makes its server id from this number, so every write says which writer made it. A write of a later writer counts as newer than any write of an earlier one, whatever the numbers behind them are. That matters when a replica received a write that nobody confirmed and comes back late: it never counts as the holder of the later write with the same number. MariaDB refuses to go on from such a write, and after a minute the replica copies a healthy instance.
+- An instance opens for writes once in the life of its engine. A former writer may hold writes that nobody confirmed. Its engine is killed and not stopped, so these writes are thrown away at the next start, and it follows the new writer without help.
+- MariaDB does not start when a new table or a new login stands behind a write that it has to throw away. After three such starts in a row the instance asks the others for a new copy and keeps its own until one of them agrees. When none does, it tries its own copy again.
+- An instance without data founds a new database only when both others have said, after its question, that they hold none. Otherwise it copies a healthy one, a replica first. This also holds when all pods start at the same moment. The first instance, the only one that may found, says that it holds none, too, while it waits: an instance with data that wants to lead asks for this word from each one it cannot compare itself with.
+
+**How an app gets in.**
+
+- The app connects to `mariadb.svc-db-mariadb.svc`, with the port, the user, the password and the database it has under Compose. The `database` lookup answers with this address.
+- This address leads to a small HAProxy on the server of the app, or on another server while that one has none. The proxy asks every instance whether it is the writer. When the writer moves, the proxy closes the old connections, and the app connects again.
+- Only the apps that use this database reach the proxy, on the port of MariaDB only. No app reaches an instance.
+- The role creates one database and one login per app, with the character set and the sort order of the other forms. The login reads no database of another app.
+- A new password in the inventory works after one deploy. The old one is refused then, and the connections opened with it are closed.
+- SQL that a role runs as administrator goes to the local socket in the pod of the writer. `root` signs in there as the user of the pod only, so no administrator password exists on Kubernetes. An instance that is not the writer refuses such a call before its first statement, so the deploy or the restore fails and changes nothing.
+
+**The pods.** They run as uid and gid 999, without a capability and with a read-only root filesystem. They write to their volume, to `/run/mysqld` and to `/tmp`. Their account may use the Leases and label the pods of its own namespace, and it reads no Secret.
+
+**What it needs.** The deploy checks the cluster before its first change and names what is missing: three servers that take pods, the storage class of `services.mariadb.cluster.storage_class`, a network that enforces its rules, and instances that hold data of the same release line, in volumes of the size and class that `services.mariadb.cluster` asks for. The rules of the network are tried once, before the first instance exists, with small test pods in a namespace that is deleted afterwards. The cluster of a customer is refused: `modes.kubernetes.own_cluster` in `meta/services.yml` says so, and the check of the inventory names the role before a deploy starts.
+
+**A deploy.** New settings or a new image restart the instances one after the other, and the writer moves. A deploy without a change restarts nothing. New passwords of the instances among themselves reach the running pods as a file, so they restart nothing either; for up to 90 seconds afterwards the instances may not be able to rank each other, and a writer that is lost in that time is followed later. An image that was built anew has a new id and so counts as a new image, even with the same content.
+
+**A deploy while a server is lost.** Two servers that answer are enough, so an app that uses MariaDB can be deployed meanwhile. A new image and new settings of MariaDB wait, because a restart of one of the two instances left would stop the writes. The deploy says so. Run it once more when all three are back.
+
+**A server that never comes back.** An instance has its data on its own server, and Kubernetes keeps the pod and the volume of a dead server. [Remove the server](../svc-k3s-member/README.md#operations) with `make k3s-forget-server host=<name>`. The instance then starts on another server without an instance and copies its data from a replica. Until there is such a server, MariaDB runs with two instances.
+
+**An instance waits and logs `no peer can donate a seed yet`.** It found no copy, or another instance has not said that it is empty. Bring the server it names back, or remove it as above. No instance founds a database meanwhile.
+
+**Both replicas lost their volumes.** MariaDB goes on by itself. While no app writes, they copy the running writer. A write that waits for a replica holds such a copy up. So once a write has waited for ten seconds and both others are empty, the writer starts anew, stays closed, and gives a copy. It opens when the first replica has it. No confirmed write is lost. The writes nobody confirmed are kept too, because they exist in no other log. How long this takes depends on the size of the data, and no app can write or read meanwhile. The volume of the writer is the only copy until then, so never delete it. Never end a waiting session with `KILL`: that confirms writes which exist only once. The round `copies` of the fault test causes this. It has not run in a cluster yet.
+
+**One replica lost its volume and the server of the other is gone.** Nobody can say that the lost server holds no newer write, so a write that waits already is confirmed only once that server is back or [removed](../svc-k3s-member/README.md#operations).
+
+**A copy breaks off.** When either side of a copy between two instances hears nothing for 60 seconds, it ends. The value is `cluster.seed_silence_seconds` in [meta/services.yml](meta/services.yml). The instance starts again and asks for a new one.
+
+**Every volume is gone.** The instances found one new database by themselves, without a login or a database of an app. [Deploy first, then restore the apps](../../docs/administration/kubernetes.md#the-cluster-is-lost-) from the last backup.
+
+**The program that picks the writer stands still.** The cluster asks every ten seconds whether it has gone on lately. After about a minute without a sign it starts the pod again, and another instance takes over. An instance that still copies or repairs its data has not started that program yet, so a slow start ends nothing.
+
+**The relay log.** A replica keeps what it received in its relay log and applies it from there. After a restart it reads this log event by event before it takes part again. So it asks the writer to leave out the text of changed rows (`replicate_annotate_row_events = 0`), which can be megabytes for each statement.
+
+**A larger volume.** A volume grows only when its storage class can grow, and `local-path` cannot. The deploy names the difference and changes nothing. Set the old value again to go on.
+
+**Planned move of the writer.** Emptying a server with `kubectl drain` moves the writer away first. While one instance is missing, Kubernetes refuses to empty a second server.
+
+**How long the writes wait.** The time runs from the fault to the moment the last client works again: one that opens a new connection for each write, and one that held a connection. For a planned change it is the longest time one of them got no answer. Every time below was measured in this form: three k3s 1.37.4 servers without a worker, one instance and one proxy on each, two copies of the name service. The three servers shared one machine with four processors, on which tests ran at the same time, so real servers may differ. The plain image of MariaDB was used, with the programs of the role in a volume.
+
+| What happens | Target | Rounds | Measured |
+|---|---|---|---|
+| The server of the writer is dead | 90 s | 1 | 22 s |
+| The server of the writer hangs | 90 s | 1 | 28 s |
+| The server of the writer is cut off | 90 s | 1 | 48 s |
+| The pod of the writer is gone | 30 s | 2 | 7 s |
+| The pod of the writer is gone, and both replicas still have 41 writes to apply | 30 s | 1 | 17 s |
+| All pods are gone at once | 90 s | 1 | 12 s |
+| The writer loses its volume | 90 s | 1 | 6 s |
+| Two servers are dead, counted from the return of one of them | 300 s | 1 | 90 s |
+| The proxy of the app is gone | 10 s | 1 | 1 s |
+| Planned move of the writer | 10 s | 1 | 7 s |
+
+No confirmed write was missing in any of these runs, and the three instances held the same rows afterwards.
+
+**The name service counts, too.** A new writer confirmed its first write 21 to 27 seconds after a server was lost. What came on top in the round with the server that was cut off was a client: that server also ran one of the two copies of the name service, and until Kubernetes notices the loss, some questions still go there and get no answer. The server that hung ran no copy. In a round before, on a server with one, the clients worked again only after 162 seconds, more than the target. That round froze the containers and not the k3s beside them, so it says little about a real server.
+
+**The command test.** After a deploy, `tests/e2e/cli/test.sh` signs in as an app does. It makes a consumer of its own, with a login, a database and a namespace, connects through the Service of the apps, writes a row and asks whether the server that answered is the writer. Then it deletes everything it made. It uses no login, no password and no database of an app. On Compose and Swarm the test asks the container as before.
+
+**The fault test.** `python -m utils.roles.db.faults --engine mariadb` causes one fault several times and judges each round; its [arguments](../svc-db-postgres/README.md#high-availability-on-kubernetes) are the same for every engine. `make test-kubernetes-data engine=mariadb part=<servers|instances|restore>` brings up a lab of three servers and a worker with one app and runs all of it. It is for test servers, because it kills them.
 
 ## Contributing
 

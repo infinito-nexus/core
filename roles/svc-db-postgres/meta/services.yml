@@ -60,6 +60,9 @@ postgres:
       cut: 150
       two: 300
       pod: 30
+      all: 150
+      volume: 150
+      copies: 300
       move: 10
       change: 10
       proxy: 10

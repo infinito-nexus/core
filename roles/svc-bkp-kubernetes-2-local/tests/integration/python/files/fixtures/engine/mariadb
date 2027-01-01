@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""
+Usage: mariadb OPTIONS...
+
+It knows the queries of the role, and takes every other input for the SQL of a
+dump. A database is a folder below ``$ENGINE`` with its ``owner``, its ``text``
+and its ``code``, which stands for its views and triggers. A query for statements
+answers with the name of an act and what it is about, and a session that sends
+this answer does it. With ``foreign`` the database holds a view of another login, and with
+``refuses`` its owner may create nothing there. With ``held`` a session holds its
+tables for ever, and who waits for them without a limit never ends.
+The file ``writes_for`` beside the databases says how many calls for the writer
+this instance still answers before it is no writer any more. The file
+``one_transaction`` appears there when the rows of a whole table come in one
+transaction, for which every other app would have to wait. The file ``fails`` beside the
+databases says when the exchange of two databases breaks: ``before`` or ``after``
+the tables moved. With ``caller`` it goes on, but the program that asked gets the
+signal to end. With ``client`` the program that sent it ends, and the server moves the
+tables a moment later. With ``gone`` the server answers nobody any more after it.
+"""
+
+import argparse
+import fcntl
+import json
+import os
+import re
+import shutil
+import signal
+import sys
+import time
+from pathlib import Path
+
+STATEMENTS = Path(os.environ["STATEMENTS"]) / "mariadb"
+ENGINE = Path(os.environ["ENGINE"])
+ADMINISTRATOR = "root"
+ONCE = re.compile(r"_[0-9a-f]{8}$")
+GIVEN = re.compile(r"@(\w+) = '([^']*)'")
+TURN = re.compile(r"as (\S+) in (\S+)\n")
+SAFE = ("binary-mode", "skip-reconnect", "sandbox")
+WHOLE = ("set autocommit=0;", "commit;")
+LIMIT = "SET SESSION lock_wait_timeout = @patience;\n"
+
+
+def databases(_args, _given):
+    print(json.dumps(sorted(path.name for path in ENGINE.iterdir())))
+
+
+def administrators(_args, _given):
+    owners = {path.parent.name: path.read_text() for path in ENGINE.glob("*/owner")}
+    print(json.dumps([name for name in owners if owners[name] == ADMINISTRATOR]))
+
+
+def foreign(args, _given):
+    held = (ENGINE / args.database / "foreign").exists()
+    print(json.dumps(["seen"] if held else []))
+
+
+def owner(_args, given):
+    name = (ENGINE / given["database"] / "owner").read_text()
+    print(int(name == ADMINISTRATOR), f"as {name} in {given['place']}", sep="\t")
+
+
+def views(_args, _given):
+    print("seen")
+
+
+def told():
+    path = ENGINE.parent / "fails"
+    return path.read_text() if path.exists() else ""
+
+
+def take_turn(statements):
+    """Wait for the session before this one, when the statements ask for its lock."""
+    if "GET_LOCK(@replaced" in (STATEMENTS / f"{statements}.sql").read_text():
+        lock = os.open(ENGINE.parent / "lock", os.O_CREAT | os.O_RDWR)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+
+
+def tables(_args, given):
+    if told() == "gone" and not (ENGINE / given["database"] / "code").exists():
+        sys.exit("Can't connect to local server")
+    take_turn("tables")
+    print(1)
+    print(*((ENGINE / given[name] / "text").exists() for name in ("fresh", "replaced")))
+
+
+def prepare(_args, given):
+    print("make", given["fresh"], (ENGINE / given["database"] / "owner").read_text())
+
+
+def leftovers(_args, given):
+    left = {ONCE.sub("", given[name]) for name in ("fresh", "replaced")}
+    found = [path.name for path in ENGINE.iterdir() if ONCE.sub("", path.name) in left]
+    print("drop", *found)
+
+
+def swap(_args, given):
+    print("move", given["database"], given["fresh"], given["replaced"])
+
+
+def make(name, login):
+    (ENGINE / name).mkdir()
+    (ENGINE / name / "owner").write_text(login)
+
+
+def drop(*names):
+    for name in names:
+        shutil.rmtree(ENGINE / name)
+
+
+def move(database, fresh, replaced):
+    fails = told()
+    take_turn("swap")
+    (ENGINE / replaced).mkdir()
+    (ENGINE / database / "code").unlink()
+    if fails == "before":
+        sys.exit("Lock wait timeout exceeded")
+    if fails == "client":
+        if os.fork():
+            os._exit(1)
+        time.sleep(1)
+    (ENGINE / database / "text").rename(ENGINE / replaced / "text")
+    (ENGINE / fresh / "text").rename(ENGINE / database / "text")
+    if fails in {"after", "gone"}:
+        sys.exit("Lost connection to server during query")
+    if fails == "caller":
+        os.kill(os.getppid(), signal.SIGTERM)
+
+
+def replay(text):
+    is_patient = not text.startswith(LIMIT)
+    text = text.removeprefix(LIMIT)
+    turn = TURN.match(text)
+    if not turn:
+        sys.exit("the SQL of a dump would run as the administrator")
+    folder = ENGINE / turn[2]
+    if (folder / "owner").read_text() != turn[1] or (folder / "refuses").exists():
+        sys.exit("access denied")
+    if (folder / "held").exists():
+        if is_patient:
+            time.sleep(60)
+        sys.exit("Lock wait timeout exceeded")
+    sent = [line for line in text[turn.end() :].splitlines() if line.strip("-")]
+    lines = [line for line in sent if line not in WHOLE]
+    if lines != sent:
+        (ENGINE.parent / "one_transaction").touch()
+    code = [line for line in lines if line.startswith("code ")]
+    data = [line for line in lines if not line.startswith(("code ", "--"))]
+    for name, held in (("code", code), ("text", data)):
+        if held:
+            (folder / name).write_text("\n".join(held))
+
+
+def answer_as_writer():
+    left = ENGINE.parent / "writes_for"
+    if not left.exists():
+        return
+    calls = int(left.read_text())
+    if not calls:
+        sys.exit("this instance is not the writer")
+    left.write_text(str(calls - 1))
+
+
+def main():
+    if "--defaults-group-suffix=-writer" in sys.argv:
+        answer_as_writer()
+        return
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("--user", choices=[ADMINISTRATOR], required=True)
+    parser.add_argument("--database")
+    parser.add_argument("--execute")
+    parser.add_argument("--init-command", default="")
+    for flag in ("batch", "raw", "skip-column-names"):
+        parser.add_argument(f"--{flag}", action="store_true", required=True)
+    for flag in SAFE:
+        parser.add_argument(f"--{flag}", action="store_true")
+    args = parser.parse_args()
+    given = dict(GIVEN.findall(args.init_command))
+    text = args.execute or sys.stdin.read()
+    queries = (databases, administrators, foreign, owner, views, tables)
+    for act in (*queries, prepare, leftovers, swap):
+        if text.strip() == (STATEMENTS / f"{act.__name__}.sql").read_text().strip():
+            act(args, given)
+            return
+    word, *rest = text.split() or [""]
+    for act in (make, drop, move):
+        if word == act.__name__:
+            act(*rest)
+            return
+    if not all(vars(args)[flag.replace("-", "_")] for flag in SAFE):
+        sys.exit("the SQL of a dump could leave its session")
+    replay(text)
+
+
+if __name__ == "__main__":
+    main()

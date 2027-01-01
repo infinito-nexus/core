@@ -14,6 +14,24 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
 
+def gtids_of(text: str) -> list[tuple[int, int, int]]:
+    """
+    Args:
+        text: a position as MariaDB writes it.
+
+    Returns:
+        The domain, the server id and the number of each GTID in it.
+    """
+    found = []
+    for gtid in filter(None, (part.strip() for part in text.split(","))):
+        pieces = gtid.split("-")
+        if len(pieces) != 3 or not all(piece.isdigit() for piece in pieces):
+            raise RoleError(f"unparsable GTID {gtid!r}")
+        domain, server, number = (int(piece) for piece in pieces)
+        found.append((domain, server, number))
+    return found
+
+
 @dataclass(frozen=True, order=True)
 class GtidPosition:
     """A GTID position ordered by its total sequence number."""
@@ -23,18 +41,13 @@ class GtidPosition:
 
     @classmethod
     def parse(cls, text: str) -> GtidPosition:
-        total = 0
-        for gtid in filter(None, (part.strip() for part in text.split(","))):
-            pieces = gtid.split("-")
-            if len(pieces) != 3 or not all(piece.isdigit() for piece in pieces):
-                raise RoleError(f"unparsable GTID {gtid!r}")
-            total += int(pieces[2])
-        return cls(total, text.strip())
+        return cls(sum(number for *_, number in gtids_of(text)), text.strip())
 
 
 BOOTSTRAP_MARKER = "/var/lib/mysql/.infinito-ha-bootstrap"
 BOOTSTRAP_SECONDS = 600
 RECOVERED_MARKER = "/var/lib/mysql/.infinito-ha-recovered"
+ALONE_MARKER = "/var/lib/mysql/.infinito-ha-alone"
 DIVERGED_ERRNO = "1236"
 ACK_HOLDERS = 2
 
@@ -74,6 +87,7 @@ class MariaDBRole(Role):
     """
 
     QUERY_POSITION = "SELECT @@GLOBAL.gtid_current_pos"
+    Position = GtidPosition
 
     def __init__(
         self,
@@ -155,6 +169,9 @@ class MariaDBRole(Role):
             return False
         return True
 
+    def _applied(self, host: str | None = None) -> GtidPosition:
+        return self.Position.parse(self._sql(self.QUERY_POSITION, host))
+
     def _position(self, host: str | None = None) -> GtidPosition:
         """Rank by the newer of the applied and the received position.
 
@@ -162,9 +179,9 @@ class MariaDBRole(Role):
         before the replica applies it, so ranking by the applied position
         alone can promote a replica that lacks an acknowledged write.
         """
-        applied = GtidPosition.parse(self._sql(self.QUERY_POSITION, host))
+        applied = self._applied(host)
         received = self._slave_status(host).get("Gtid_IO_Pos", "")
-        return max(applied, GtidPosition.parse(received)) if received else applied
+        return max(applied, self.Position.parse(received)) if received else applied
 
     def _bootstrapping(self) -> bool:
         try:
@@ -201,7 +218,7 @@ class MariaDBRole(Role):
         position, only the applied one counts until it follows a writer again.
         """
         if self._relay_lost:
-            self._claimed = GtidPosition.parse(self._sql(self.QUERY_POSITION))
+            self._claimed = self._applied()
         else:
             self._claimed = self._position()
         return self._claimed
@@ -259,7 +276,7 @@ class MariaDBRole(Role):
         then would discard acknowledged writes a peer still holds.
         """
         self._wait_relay_log()
-        applied = GtidPosition.parse(self._sql(self.QUERY_POSITION))
+        applied = self._applied()
         if self._claimed is not None and applied < self._claimed:
             self._relay_lost = True
             raise RoleError(

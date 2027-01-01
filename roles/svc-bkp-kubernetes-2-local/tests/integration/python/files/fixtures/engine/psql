@@ -17,7 +17,7 @@ import shutil
 import sys
 from pathlib import Path
 
-STATEMENTS = Path(os.environ["STATEMENTS"])
+STATEMENTS = Path(os.environ["STATEMENTS"]) / "postgres"
 ENGINE = Path(os.environ["ENGINE"])
 ADMINISTRATOR = "postgres"
 ONLY_BUILT_IN = "-c search_path=pg_catalog"

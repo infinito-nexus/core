@@ -27,6 +27,7 @@ stacks:
       - infra-update
       - swarm-role-sync
       - swarm-zombie
+      - test-kubernetes-data
       - test-swarm-data
     stops:
       - clean-cache

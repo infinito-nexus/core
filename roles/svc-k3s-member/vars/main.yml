@@ -3,7 +3,9 @@ application_id: svc-k3s-member
 
 K3S: "{{ lookup('config', application_id, 'services.member') }}"
 K3S_SHA256: "{{ K3S.get('sha256_' ~ ansible_facts['architecture'], '') }}"
-K3S_URL: "{{ K3S.get('url_' ~ ansible_facts['architecture'], '') | replace('{version}', K3S.version) }}"
+K3S_SOURCES: "{{ K3S.get('sources_' ~ ansible_facts['architecture'], []) | map('replace', '{version}', K3S.version) | list }}"
+K3S_IMAGES_SHA256: "{{ K3S.get('images_sha256_' ~ ansible_facts['architecture'], '') }}"
+K3S_IMAGES_SOURCES: "{{ K3S.get('images_sources_' ~ ansible_facts['architecture'], []) | map('replace', '{version}', K3S.version) | list }}"
 K3S_BINARY: /usr/local/bin/k3s
 K3S_KUBECTL: /usr/local/bin/kubectl
 K3S_UNIT: k3s.service
@@ -16,6 +18,7 @@ K3S_RESOLV_CONF: "{{ [K3S_CONFIG_DIR, 'resolv.conf'] | path_join }}"
 K3S_STARTED_WITH: "{{ [K3S_CONFIG_DIR, 'started-with'] | path_join }}"
 K3S_RESOLVERS: "{{ [networks.internet.dns] if networks.internet.dns else NETWORK_PUBLIC_DNS_RESOLVERS }}"
 K3S_DATA_DIR: /var/lib/rancher/k3s
+K3S_IMAGES: "{{ [K3S_DATA_DIR, 'agent/images/k3s-airgap-images.tar.zst'] | path_join }}"
 K3S_JOIN_CONFIG: "{{ [K3S_CONFIG_DIR, 'config.yaml.d/join.yaml'] | path_join }}"
 K3S_ROLES: "{{ groups['svc-k3s-member'] | map('extract', hostvars, 'group_names') | flatten | unique | list }}"
 K3S_SANDBOXED_ROLES: "{{ lookup('application_closure', K3S_ROLES) | k3s_sandboxed_roles(lookup('applications')) }}"

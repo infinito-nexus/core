@@ -1,11 +1,14 @@
 import contextlib
 import importlib.util
 import io
+import os
 import socket
 import struct
 import tempfile
 import threading
+import time
 import unittest
+import unittest.mock as mock
 from pathlib import Path
 
 from utils import PROJECT_ROOT
@@ -229,6 +232,107 @@ class TestSeedRelay(unittest.TestCase):
         seed_relay.send("127.0.0.1", port, SlowSource(payload), SECRET, delay=0.05)
         receiver.join(timeout=10)
         self.assertEqual(sink.getvalue(), payload)
+
+    def test_a_receiver_whose_sender_falls_silent_ends_the_copy(self):
+        port = _free_port()
+        sink, ended = io.BytesIO(), []
+
+        def receive():
+            try:
+                seed_relay.receive(port, sink, SECRET, "127.0.0.1", silence=0.5)
+            except TimeoutError as error:
+                ended.append(error)
+
+        reader, writer = os.pipe()
+        receiver = threading.Thread(target=receive, daemon=True)
+        receiver.start()
+        with os.fdopen(reader, "rb") as source, os.fdopen(writer, "wb") as backup:
+            sender = threading.Thread(
+                target=seed_relay.send,
+                args=("127.0.0.1", port, source, SECRET),
+                kwargs={"delay": 0.05},
+                daemon=True,
+            )
+            sender.start()
+            backup.write(b"the first half")
+            backup.flush()
+            receiver.join(timeout=5)
+            self.assertEqual(1, len(ended))
+        sender.join(timeout=5)
+
+    def test_a_sender_whose_receiver_takes_nothing_ends_the_copy(self):
+        port = _free_port()
+        taken = threading.Event()
+
+        def silent_receiver():
+            with socket.create_server(("127.0.0.1", port)) as server:
+                conn, _ = server.accept()
+                with conn:
+                    seed_relay.authenticated(conn, SECRET)
+                    seed_relay.proved_receiver(conn, SECRET)
+                    taken.wait(10)
+
+        thread = threading.Thread(target=silent_receiver, daemon=True)
+        thread.start()
+        began = time.monotonic()
+        with self.assertRaises(TimeoutError):
+            seed_relay.send(
+                "127.0.0.1",
+                port,
+                io.BytesIO(bytes(64 << 20)),
+                SECRET,
+                delay=0.05,
+                silence=0.5,
+            )
+        self.assertLess(time.monotonic() - began, 5)
+        taken.set()
+        thread.join(timeout=5)
+
+    def test_the_program_ends_when_the_backup_gives_nothing_more(self):
+        port = _free_port()
+        receiver = _start_receiver(port, io.BytesIO())
+        reader, writer = os.pipe()
+        with (
+            tempfile.NamedTemporaryFile() as secret,
+            os.fdopen(reader, "rb") as source,
+            os.fdopen(writer, "wb") as backup,
+            mock.patch.dict(os.environ, {seed_relay.SILENCE: "0.5"}),
+            mock.patch.object(seed_relay.sys, "stdin", mock.Mock(buffer=source)),
+        ):
+            secret.write(SECRET)
+            secret.flush()
+            backup.write(b"the first half")
+            backup.flush()
+            ended = []
+
+            def give():
+                try:
+                    seed_relay.main(["send", "127.0.0.1", str(port), secret.name])
+                except TimeoutError as error:
+                    ended.append(error)
+
+            sender = threading.Thread(target=give, daemon=True)
+            sender.start()
+            sender.join(timeout=5)
+            self.assertEqual(1, len(ended))
+        receiver.join(timeout=5)
+
+    def test_nobody_ends_a_silent_copy_when_no_limit_is_set(self):
+        with mock.patch.dict(os.environ):
+            os.environ.pop(seed_relay.SILENCE, None)
+            self.assertIsNone(seed_relay.given_silence())
+        reader, writer = os.pipe()
+        got = []
+        with os.fdopen(reader, "rb") as source, os.fdopen(writer, "wb") as backup:
+            pipe = seed_relay.ImpatientPipe(source, None)
+            thread = threading.Thread(target=lambda: got.append(pipe.read(4)))
+            thread.start()
+            thread.join(timeout=0.5)
+            self.assertTrue(thread.is_alive())
+            backup.write(b"late")
+            backup.flush()
+            thread.join(timeout=5)
+        self.assertEqual([b"late"], got)
 
     def test_usage(self):
         self.assertEqual(seed_relay.main(["bogus"]), 64)

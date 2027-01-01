@@ -14,15 +14,17 @@ database below ``engine``.
 ``cluster.json`` maps a namespace to its ``deployments`` and ``claims``, to
 ``pods``, those of the backup, and to what goes wrong in it:
 
-    instances: the role of each instance of the central engine ``postgres``,
-        which every claim of the namespace belongs to
+    engine: the central engine that every claim of the namespace belongs to
+    instances: the role of each of its instances
     lost: the instance on a server that is gone. The first program that nobody
         answers for makes the other instance the writer.
     unmountable: claims no server can mount
     cut: how many bytes a longer answer loses at its end, without an error
     dies_in: the file of a program that goes on without its kubectl. It has every
-        byte of its input by then, or none when the input stays open.
-    mute: whether every answer is empty, without an error
+        byte of its input by then, or none when the input stays open. The pod is
+        replaced afterwards, so it knows no result of a replay.
+    unanswered: the file of a program whose kubectl loses the answer
+    mute: whether every program prints nothing, without an error
     silent: databases whose dump ends early
     stuck_in: the file of a dump that stops with every table locked, and leaves the
         number of its process in ``dumping``. It hears of the end of its kubectl
@@ -30,8 +32,8 @@ database below ``engine``.
     pause: seconds a program takes
     kib: what a volume says it takes
     late: Deployments that are never ready
-    taken: databases of the engine that an administrator owns from the moment a
-        Deployment stops
+    taken: the administrator that owns a database of the engine from the moment a
+        Deployment stops, by the name of the database
     refused: how many calls in a row fail, from the first one on that starts a
         Deployment
     refusal: what these calls print
@@ -46,15 +48,29 @@ import tempfile
 import time
 from pathlib import Path
 
-from utils.kubernetes.backup.programs import STATEMENTS
+from utils.kubernetes.backup.cluster import RESULTS
+from utils.kubernetes.backup.programs import STATEMENTS, TELL_RESULT
 from utils.kubernetes.backup.programs import program as text_of
+from utils.kubernetes.engines import ENGINES
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 TOOLS = FIXTURES / "pod"
 ENGINE_TOOLS = FIXTURES / "engine"
 ALONE = 'bash "$@"; echo "ended alone" >>"${CALLS}"'
 MOUNTS = "/volumes/"
-ENGINE_LABELS = {"cnpg.io/cluster": "postgres"}
+
+
+def marks_of(engine, part=None):
+    """
+    Args:
+        engine: a central engine, which is also the name of its cluster.
+        part: what an instance is, none for a claim.
+    """
+    known = ENGINES[engine]
+    is_writer = part == "primary"
+    return {**known.marks, known.label: engine, **(known.writer if is_writer else {})}
+
+
 VOLUME = "/volume"
 
 
@@ -76,9 +92,8 @@ def pods_of(space):
                 "status": {"phase": "Running"},
             }
     for name, part in space.get("instances", {}).items():
-        marks = {"cnpg.io/podRole": "instance", "cnpg.io/instanceRole": part}
         yield {
-            "metadata": {"name": name, "labels": {**ENGINE_LABELS, **marks}},
+            "metadata": {"name": name, "labels": marks_of(space["engine"], part)},
             "status": {"conditions": [{"type": "Ready", "status": "True"}]},
         }
     yield from space["pods"]
@@ -135,7 +150,8 @@ class Kubectl:
         if self.is_refused(args.namespace, is_starting=False):
             return 1
         space = self.cluster[args.namespace]
-        marks = {"labels": ENGINE_LABELS} if "instances" in space else {}
+        is_engine = "instances" in space
+        marks = {"labels": marks_of(space["engine"])} if is_engine else {}
         items = {
             "deployments": space["deployments"],
             "persistentvolumeclaims": [
@@ -170,8 +186,8 @@ class Kubectl:
                 marks[key] = value
         self.keep()
         self.note(f"scale {args.namespace}/{name} {change['spec']['replicas']}")
-        for database in self.cluster[args.namespace].get("taken", []):
-            (self.folder / "engine" / database / "owner").write_text("postgres")
+        for database, login in self.cluster[args.namespace].get("taken", {}).items():
+            (self.folder / "engine" / database / "owner").write_text(login)
         return 0
 
     def rollout(self, args):
@@ -279,21 +295,33 @@ class Kubectl:
         ]
         volume = str(self.folder / "volumes" / args.namespace / pod.get("claim", ""))
         environment = self.environment(args.namespace)
+        results = self.folder / "results"
+        results.mkdir(exist_ok=True)
+        places = {VOLUME: volume, RESULTS: str(results), program[0]: "bash"}
         command = [
             "bash",
-            *(
-                {VOLUME: volume, program[0]: "bash"}.get(part, part)
-                for part in program[1:]
-            ),
+            *(places.get(part, part) for part in program[1:]),
         ]
         mounts = f"{self.folder / 'volumes' / args.namespace}/"
         command = [
             mounts + part.removeprefix(MOUNTS) if part.startswith(MOUNTS) else part
             for part in command
         ]
-        dying = space.get("dies_in")
+        dying = space.get("dies_in", "")
+        is_held = dying.startswith("swap/")
         if dying and text_of(dying) in command:
-            return self.leave(command, environment, dying.startswith("swap/"))
+            return self.leave(command, environment, is_held)
+        is_asked = text_of(TELL_RESULT) in command
+        if dying and is_asked and not is_held:
+            print("absent")
+            return 0
+        unanswered = space.get("unanswered")
+        if unanswered and text_of(unanswered) in command:
+            subprocess.run(
+                command, env=environment, stdout=subprocess.DEVNULL, check=False
+            )
+            print("websocket: close 1006 (abnormal closure)", file=sys.stderr)
+            return 1
         stuck = space.get("stuck_in")
         if stuck and text_of(stuck) in command:
             return self.relay(command, environment)
@@ -303,7 +331,8 @@ class Kubectl:
             command, env=environment, stdout=subprocess.PIPE, check=False
         )
         size = len(done.stdout)
-        lost = size if space.get("mute") else space["cut"]
+        first = done.stdout.partition(b"\n")[0] if is_asked else b""
+        lost = size - len(first) if space.get("mute") else space["cut"]
         sys.stdout.buffer.write(done.stdout[: size - lost if lost <= size else size])
         return done.returncode
 

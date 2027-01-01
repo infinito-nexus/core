@@ -2,7 +2,8 @@
 application_id: "svc-virt-kata"
 
 SVC_VIRT_KATA_GVISOR: "{{ lookup('config', 'svc-virt-kata', 'services.kata.gvisor') }}"
-SVC_VIRT_KATA_URL: >-
-  {{ SVC_VIRT_KATA_GVISOR.url | replace('{version}', SVC_VIRT_KATA_GVISOR.version)
-     | replace('{architecture}', ansible_facts['architecture']) | replace('{program}', virt_kata_program) }}
+SVC_VIRT_KATA_SOURCES: >-
+  {{ SVC_VIRT_KATA_GVISOR.sources | map('replace', '{version}', SVC_VIRT_KATA_GVISOR.version)
+     | map('replace', '{architecture}', ansible_facts['architecture'])
+     | map('replace', '{program}', virt_kata_program) | list }}
 SVC_VIRT_KATA_SHA512: "{{ SVC_VIRT_KATA_GVISOR.sha512.get(virt_kata_program, {}).get(ansible_facts['architecture'], '') }}"

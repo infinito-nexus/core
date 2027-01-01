@@ -100,6 +100,15 @@ jobs:
         shell: bash
         run: bash scripts/tests/code/privileged.sh roles/svc-k3s-member/tests/integration/python/test_firewall.py
 
+      - name: 🗄️ Lose servers of a real OpenLDAP cluster
+        if: ${{ matrix.suite == 'integration' }}
+        timeout-minutes: 10
+        shell: bash
+        run: >-
+          bash scripts/tests/code/slapd.sh
+          roles/svc-db-openldap/tests/integration/python/files/kubernetes/test_real_servers.py
+          roles/svc-db-openldap/tests/integration/python/files/kubernetes/test_held_client.py
+
       - name: 🗑️ Drop restored junit reports this run did not rewrite
         if: ${{ always() && hashFiles('build/test-reports/*.xml') != '' }}
         shell: bash

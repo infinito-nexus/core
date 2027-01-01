@@ -3,7 +3,7 @@
 # Arguments:
 #   $1    the checksum of the SQL
 #   $2    the database of a central engine that is replaced
-#   $3    the name of the new database until swap/central_postgres.sh runs
+#   $3    the name of the new database until swap/central/postgres.sh runs
 #   $4    the name of the old one until it is gone
 #   $5    the statement that tells whether the owner is an administrator, and
 #         the owner

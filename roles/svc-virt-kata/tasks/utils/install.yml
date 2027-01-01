@@ -7,21 +7,20 @@
       roles/svc-virt-kata/meta/services.yml holds no SHA-512 sum of
       {{ virt_kata_program }} {{ SVC_VIRT_KATA_GVISOR.version }} for the processor type
       {{ ansible_facts['architecture'] }} of {{ inventory_hostname }}, so it is not
-      installed. Load {{ SVC_VIRT_KATA_URL }} and the same address with .sha512 once,
+      installed. Load {{ SVC_VIRT_KATA_SOURCES | first }} and the same address with .sha512 once,
       compare the two, and write the sum below kata.gvisor.sha512.
   loop: "{{ virt_kata_programs }}"
   loop_control:
     loop_var: virt_kata_program
 
 - name: "📦 Install the gVisor userspace kernel (runsc)"
-  get_url_retry:
-    url: "{{ SVC_VIRT_KATA_URL }}"
-    checksum: "sha512:{{ SVC_VIRT_KATA_SHA512 }}"
-    dest: "{{ [RUNSC_SHIM_BINARY | dirname, virt_kata_program] | path_join }}"
-    mode: "0755"
-    owner: root
-    group: root
-  become: true
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/fetch.yml') }}"
+  vars:
+    fetch_file: "{{ [RUNSC_SHIM_BINARY | dirname, virt_kata_program] | path_join }}"
+    fetch_mode: "0755"
+    fetch_sum: "sha512:{{ SVC_VIRT_KATA_SHA512 }}"
+    fetch_sources: "{{ SVC_VIRT_KATA_SOURCES }}"
+    fetch_limits: "{{ SVC_VIRT_KATA_GVISOR.download }}"
   loop: "{{ virt_kata_programs }}"
   loop_control:
     loop_var: virt_kata_program

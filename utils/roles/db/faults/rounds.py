@@ -25,7 +25,9 @@ from utils.roles.db.faults.clients import (
 from utils.roles.db.faults.cluster import POLL_SECONDS, Cluster, RoundError
 from utils.roles.db.faults.records import Records
 from utils.roles.db.faults.setting import (
+    ALL,
     CHANGE,
+    COPIES,
     ENTRY,
     LOSS,
     MOVE,
@@ -33,22 +35,18 @@ from utils.roles.db.faults.setting import (
     POD,
     SERVER_FAULTS,
     TWO,
+    VOLUME,
     Setting,
 )
 from utils.roles.db.faults.verdict import (
+    counted,
+    cut_side,
     goes_on,
     held_records,
     is_steady,
-    late_writes,
-    longest_gap_s,
-    lost,
-    moved_s,
-    outage_s,
-    pauses,
     stuck,
-    waited_s,
 )
-from utils.roles.db.kubernetes import WRITER_SUFFIX, service_host
+from utils.roles.db.kubernetes import service_host
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -134,10 +132,11 @@ class Round:
         )
         login = cluster.login(application)
         database = cluster.database(application)
-        hosts = {
-            "proxy": service_host(setting.service, cluster.namespace),
-            "direct": service_host(cluster.name + WRITER_SUFFIX, cluster.namespace),
-            "address": cluster.address(setting.service),
+        service, port = cluster.direct(setting.port)
+        places = {
+            "proxy": (service_host(setting.service, cluster.namespace), setting.port),
+            "direct": (service_host(service, cluster.namespace), port),
+            "address": (cluster.address(setting.service), setting.port),
         }
         document = manifests(
             application,
@@ -146,10 +145,11 @@ class Round:
             self.clients,
             setting.scripts,
             {
-                key: connection(host, setting.port, login, database)
-                for key, host in hosts.items()
+                key: connection(*place, login, database, cluster.PLACE)
+                for key, place in places.items()
             },
             setting.watch_seconds + WHOLE_SECONDS,
+            setting.engine,
         )
         cluster.call(
             "create",
@@ -268,7 +268,7 @@ class Round:
         deadline = time.monotonic() + START_SECONDS
         while True:
             try:
-                self.tell(CUT if cut else WRITER, "kill", "-USR1", "1")
+                self.tell(CUT if cut else WRITER, "sh", "-c", "kill -USR1 1")
                 break
             except RoundError:
                 if time.monotonic() >= deadline:
@@ -299,20 +299,27 @@ class Round:
             "--wait=false",
         )
 
-    def fall_behind(self, replicas: Mapping[str, str]) -> None:
+    def fall_behind(self, replicas: Mapping[str, str], database: str) -> None:
         """
         Args:
             replicas: the server of each replica.
+            database: the database the clients write to.
+
+        Raises:
+            RoundError: a replica has everything, so the round would show nothing.
         """
-        chosen = max(pod for pod, node in replicas.items() if node not in self.hit)
-        self.cluster.hold_back(
-            chosen, self.setting.behind, BEHIND_SECONDS + CATCH_UP_SECONDS
-        )
+        cluster = self.cluster
+        stays = [pod for pod, node in replicas.items() if node not in self.hit]
+        chosen = cluster.falls_behind(stays)
+        for pod in chosen:
+            cluster.hold_back(
+                pod, self.setting.behind, BEHIND_SECONDS + CATCH_UP_SECONDS, database
+            )
         time.sleep(BEHIND_SECONDS)
-        self.found["behind"] = {
-            "replica": chosen,
-            "bytes": self.cluster.bytes_behind(chosen),
-        }
+        lacks = {pod: cluster.behind(pod) for pod in chosen}
+        self.found["behind"] = {"unit": cluster.UNIT, **lacks}
+        if min(lacks.values()) <= 0:
+            raise RoundError(f"not every replica fell behind: {lacks}")
 
     def lose(self, node: str) -> None:
         kind = "dead" if self.fault == TWO else self.fault
@@ -359,6 +366,16 @@ class Round:
             self.found["alone_ms"] = [gone, since]
         elif self.fault == POD:
             self.cluster.remove(pod)
+        elif self.fault == ALL:
+            self.cluster.remove_all()
+        elif self.fault == VOLUME:
+            hits_writer = self.setting.takes_writer(self.fault, {})
+            self.cluster.take_volume(
+                pod if hits_writer else min(self.cluster.replicas())
+            )
+        elif self.fault == COPIES:
+            for replica in sorted(self.cluster.replicas()):
+                self.cluster.take_volume(replica)
         elif self.fault == MOVE:
             self.cluster.move_writer(pod)
         elif self.fault == ENTRY:
@@ -406,7 +423,7 @@ class Round:
         database = self.start(node)
         self.warm()
         if self.setting.behind:
-            self.fall_behind(replicas)
+            self.fall_behind(replicas, database)
         try:
             since = self.cause(pod, database)
             self.watch(since, database)
@@ -422,6 +439,9 @@ class Round:
         whole = cluster.wait_whole(WHOLE_SECONDS)
         if not self.writes(WRITER).done:
             self.read_back(cut=False)
+        if self.fault == "cut":
+            self.finish(cut=True)
+            cluster.wait_whole(WHOLE_SECONDS)
         alone = self.found.pop("alone_ms", None)
         record = {
             "round": self.name,
@@ -433,62 +453,28 @@ class Round:
             "whole_again_s": round(whole, 1),
             "records": str(self.records.folder),
             "target_s": self.setting.target(self.fault),
+            "differ": cluster.differing(database),
             **self.counted(since),
             **self.found,
         }
         if alone is not None:
             writes = self.writes(WRITER).acks.values()
+            closed = alone[0] + self.setting.may_lose_s * 1000
             record["confirmed_with_two_gone"] = sum(
-                alone[0] < stamp < alone[1] for stamp in writes
+                closed < stamp < alone[1] for stamp in writes
             )
         if self.fault == "cut":
-            record |= self.beside(since, joined)
+            sides = self.writes(CUT), self.writes(WRITER)
+            record["cut_side"] = cut_side(*sides, since, joined)
         return record
 
     def counted(self, since_ms: int) -> dict[str, Any]:
-        run, held = self.writes(WRITER), self.held()
-        return {
-            "waited_s": waited_s(
-                run,
-                held,
-                since_ms,
-                planned=self.fault in PLANNED,
-                writer_gone=self.setting.takes_writer(self.fault, held),
-            ),
-            "outage_s": outage_s(run, since_ms),
-            "longest_gap_s": longest_gap_s(run, since_ms),
-            "pauses_s": [
-                [
-                    round((before - since_ms) / 1000, 1),
-                    round((after - since_ms) / 1000, 1),
-                ]
-                for before, after in pauses(run, since_ms)
-            ],
-            "confirmed": len(run.acks),
-            "missing": lost(run),
-            "held": {
-                name: {
-                    word: round((stamp - since_ms) / 1000, 1)
-                    for word, stamp in seen.items()
-                    if stamp > since_ms
-                }
-                for name, seen in held.items()
-            },
-        }
-
-    def beside(self, since_ms: int, joined_ms: int) -> dict[str, Any]:
-        self.finish(cut=True)
-        cut, other = self.writes(CUT), self.writes(WRITER)
-        outage = moved_s(other, since_ms)
-        moved = since_ms + round(outage * 1000) if outage else joined_ms
-        during = [stamp for stamp in cut.acks.values() if since_ms < stamp < joined_ms]
-        return {
-            "cut_side": {
-                "confirmed_during_cut": len(during),
-                "last_confirmed_s": round((max(during) - since_ms) / 1000, 1)
-                if during
-                else None,
-                "confirmed_after_the_move": len(late_writes(cut, moved, joined_ms)),
-                "missing": lost(cut),
-            }
-        }
+        held = self.held()
+        found = counted(
+            self.writes(WRITER),
+            held,
+            since_ms,
+            planned=self.fault in PLANNED,
+            writer_gone=self.setting.takes_writer(self.fault, held),
+        )
+        return {**found, "may_lose_s": self.setting.may_lose(self.fault)}

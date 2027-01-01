@@ -10,7 +10,7 @@ from utils.kubernetes.backup.replay import names
 from utils.kubernetes.backup.workloads import RESTORE_MARK
 
 from ._case import QUIET
-from ._engine import BOARD, ENGINE, NOTES, OPERATED, EngineCase
+from ._engine import BOARD, NOTES, EngineCase, MariaDBCase
 
 
 class TestCentralRestore(EngineCase, unittest.TestCase):
@@ -42,7 +42,7 @@ class TestCentralRestore(EngineCase, unittest.TestCase):
         generation = self.generation()
         self.write("second")
         before = self.engine()
-        self.change(BOARD, taken=["board"])
+        self.change(BOARD, taken={"board": self.ADMINISTRATOR})
         code, said = self.recover(generation)
         self.assertEqual(code, 1)
         self.assertRegex(said, f"FAILED {BOARD}: .* an administrator owns")
@@ -57,7 +57,7 @@ class TestCentralRestore(EngineCase, unittest.TestCase):
         generation = self.generation()
         self.write("second")
         seen = len(self.calls())
-        (self.root / "engine" / "board" / "owner").write_text("postgres")
+        (self.root / "engine" / "board" / "owner").write_text(self.ADMINISTRATOR)
         code, said = self.recover(generation, BOARD)
         self.assertEqual(code, 1)
         self.assertRegex(said, f"FAILED {BOARD}: an administrator owns")
@@ -69,17 +69,29 @@ class TestCentralRestore(EngineCase, unittest.TestCase):
         generation = self.generation()
         self.write("second")
         seen, before = len(self.calls()), self.engine()
-        self.change(ENGINE, dies_in="replay/central_postgres.sh")
+        self.change(self.ENGINE, dies_in=f"replay/central/{self.KEY}.sh")
         code, said = self.recover(generation, BOARD)
         self.assertEqual(code, 1, said)
         self.await_call("ended alone", seen)
         after = self.engine()
         self.assertEqual(before, {name: after[name] for name in before})
-        self.change(ENGINE, dies_in="")
+        self.change(self.ENGINE, dies_in="")
         code, said = self.recover(generation, BOARD)
         self.assertEqual(code, 0, said)
         self.assertEqual(self.words()["board"], "first")
-        self.assertEqual({"board", "notes", OPERATED}, {*self.engine()})
+        self.assertEqual({"board", "notes", self.OPERATED}, {*self.engine()})
+
+    def test_a_restore_whose_answer_gets_lost_tells_the_truth(self) -> None:
+        generation = self.generation()
+        self.write("second")
+        self.change(self.ENGINE, unanswered=f"replay/central/{self.KEY}.sh")
+        code, said = self.recover(generation, BOARD)
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.words()["board"], "first")
+        self.change(BOARD, taken={"board": self.ADMINISTRATOR})
+        code, said = self.recover(generation, BOARD)
+        self.assertEqual(code, 1)
+        self.assertRegex(said, f"FAILED {BOARD}: .* an administrator owns")
 
     def test_a_restore_leaves_the_running_one_of_another_app_alone(self) -> None:
         generation = self.generation()
@@ -92,7 +104,7 @@ class TestCentralRestore(EngineCase, unittest.TestCase):
         self.assertLessEqual({fresh, replaced}, self.engine().keys())
         code, said = self.recover(generation, BOARD)
         self.assertEqual(code, 0, said)
-        self.assertEqual({"board", "notes", OPERATED}, {*self.engine()})
+        self.assertEqual({"board", "notes", self.OPERATED}, {*self.engine()})
 
     def test_an_app_keeps_its_files_beside_a_database_no_backup_holds(self) -> None:
         folder = self.root / "engine" / "board"
@@ -103,7 +115,7 @@ class TestCentralRestore(EngineCase, unittest.TestCase):
         self.write("second")
         code, said = self.recover(generation, BOARD)
         self.assertEqual(code, 1)
-        self.assertIn(f"does not hold {BOARD}/postgres_board", said)
+        self.assertIn(f"does not hold {BOARD}/{self.KEY}_board", said)
         self.assertEqual({*self.words().values()}, {"second"})
         self.assert_everything_runs()
         code, said = self.recover(generation, BOARD, "--incomplete")
@@ -118,26 +130,26 @@ class TestCentralRestore(EngineCase, unittest.TestCase):
         shutil.rmtree(self.root / "engine" / "board")
         code, said = self.recover(generation, BOARD)
         self.assertEqual(code, 1)
-        self.assertIn(f"{BOARD} has no volume postgres_board; deploy it", said)
+        self.assertIn(f"{BOARD} has no volume {self.KEY}_board; deploy it", said)
         marker = self.volume(BOARD, "uploads") / "marker"
         self.assertEqual(self.word(marker), "second")
         self.assert_everything_runs()
 
     def test_files_of_an_instance_never_replace_it(self) -> None:
-        instance = self.volume(ENGINE, "postgres-1") / "PG_VERSION"
+        instance = self.volume(self.ENGINE, "instance-1") / "PG_VERSION"
         instance.write_text("first")
         cluster = self.read_cluster()
-        self.change(ENGINE, claims=["postgres-1"])
-        del cluster[ENGINE]["instances"]
+        self.change(self.ENGINE, claims=["instance-1"])
+        del cluster[self.ENGINE]["instances"]
         self.write_cluster(cluster)
-        self.apps = {ENGINE: QUIET}
+        self.apps = {self.ENGINE: QUIET}
         generation = self.generation()
-        self.assertTrue((generation / ENGINE / "postgres-1").is_dir())
-        self.change(ENGINE, instances={"postgres-1": "primary"})
+        self.assertTrue((generation / self.ENGINE / "instance-1").is_dir())
+        self.change(self.ENGINE, instances={"instance-1": "primary"})
         instance.write_text("second")
         for more in ((), ("--incomplete",)):
             with self.subTest(more=more):
-                code, said = self.recover(generation, ENGINE, *more)
+                code, said = self.recover(generation, self.ENGINE, *more)
                 self.assertEqual(code, 1)
                 self.assertIn("files never replace them", said)
                 self.assertEqual(self.word(instance), "second")
@@ -147,7 +159,7 @@ class TestCentralRestore(EngineCase, unittest.TestCase):
         generation = self.generation()
         self.text("left-behind").write_text("two")
         self.write("second")
-        code, said = self.recover(generation, ENGINE)
+        code, said = self.recover(generation, self.ENGINE)
         self.assertEqual(code, 0, said)
         self.assertEqual(self.word(self.text("left-behind")), "one")
         self.assertEqual({*self.words().values()}, {"second"})
@@ -158,13 +170,13 @@ class TestCentralRestore(EngineCase, unittest.TestCase):
         generation = self.generation()
         shutil.rmtree(self.root / "engine" / "dropped")
         self.text("left-behind").write_text("two")
-        code, said = self.recover(generation, ENGINE)
+        code, said = self.recover(generation, self.ENGINE)
         self.assertEqual(code, 1, said)
         self.assertIn("bring back the rest with --incomplete", said)
         self.assertEqual(self.word(self.text("left-behind")), "two")
-        code, said = self.recover(generation, ENGINE, "--incomplete")
+        code, said = self.recover(generation, self.ENGINE, "--incomplete")
         self.assertEqual(code, 0, said)
-        self.assertIn(f"stays in the backup: {ENGINE}/postgres_dropped", said)
+        self.assertIn(f"stays in the backup: {self.ENGINE}/{self.KEY}_dropped", said)
         self.assertEqual(self.word(self.text("left-behind")), "one")
 
     def test_a_database_an_app_took_over_comes_back_with_the_app_only(self) -> None:
@@ -173,7 +185,7 @@ class TestCentralRestore(EngineCase, unittest.TestCase):
         generation = self.generation()
         self.apps = apps
         self.write("second")
-        code, said = self.recover(generation, ENGINE)
+        code, said = self.recover(generation, self.ENGINE)
         self.assertEqual(code, 1, said)
         self.assertEqual(self.words()["notes"], "second")
         code, said = self.recover(generation, NOTES)
@@ -188,31 +200,76 @@ class TestCentralRestore(EngineCase, unittest.TestCase):
         self.write("second")
         path = generation / "manifest.json"
         text = path.read_text()  # nocheck: cache-read  own file
-        path.write_text(text.replace("postgres_left-behind", "postgres_../../notes"))
+        odd = text.replace(f"{self.KEY}_left-behind", f"{self.KEY}_../../notes")
+        path.write_text(odd)
         code, said = self.recover(generation)
         self.assertEqual(code, 1)
         self.assertIn("is no name a backup can use", said)
         self.assertEqual({*self.words().values()}, {"second"})
 
     def test_a_backup_that_lost_a_database_replaces_nothing(self) -> None:
-        self.change(ENGINE, instances={"postgres-1": "replica"})
+        self.change(self.ENGINE, instances={"instance-1": "replica"})
         self.assertEqual(self.back_up()[0], 1)
-        self.change(ENGINE, instances={"postgres-1": "primary"})
+        self.change(self.ENGINE, instances={"instance-1": "primary"})
         self.write("second")
         code, said = self.recover(self.saved()[-1], BOARD)
         self.assertEqual(code, 1)
-        self.assertIn(f"does not hold {BOARD}/postgres_board", said)
+        self.assertIn(f"does not hold {BOARD}/{self.KEY}_board", said)
         self.assertEqual({*self.words().values()}, {"second"})
 
     def test_a_dump_that_arrives_cut_replaces_nothing(self) -> None:
         generation = self.generation()
         path = generation / "manifest.json"
         document = json.loads(path.read_text())  # nocheck: cache-read  own file
-        document["volumes"][f"{BOARD}/postgres_board"]["bytes"] += 1
+        document["volumes"][f"{BOARD}/{self.KEY}_board"]["bytes"] += 1
         path.write_text(json.dumps(document))
         self.write("second")
         code, _said = self.recover(generation, BOARD)
         self.assertEqual(code, 1)
+        self.assertEqual({*self.words().values()}, {"second"})
+
+
+class TestCentralRestoreOfMariaDB(MariaDBCase, TestCentralRestore):
+    def test_the_views_and_triggers_of_the_backup_replace_newer_ones(self) -> None:
+        generation = self.generation()
+        code = self.root / "engine" / "board" / "code"
+        before = self.word(code)
+        code.write_text("code view of a later release\n")
+        done, said = self.recover(generation, BOARD)
+        self.assertEqual(done, 0, said)
+        self.assertEqual(before, self.word(code))
+
+    def test_the_other_apps_do_not_wait_for_a_whole_table(self) -> None:
+        generation = self.generation()
+        self.write("second")
+        code, said = self.recover(generation, BOARD)
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.words()["board"], "first")
+        self.assertFalse((self.root / "one_transaction").exists())
+
+    def test_an_instance_that_is_not_the_writer_takes_nothing(self) -> None:
+        generation = self.generation()
+        self.write("second")
+        for calls in (0, 1):
+            with self.subTest(calls=calls):
+                (self.root / "writes_for").write_text(str(calls))
+                code, said = self.recover(generation, BOARD)
+                self.assertEqual(code, 1)
+                self.assertIn("this instance is not the writer", said)
+                self.assertEqual(self.words()["board"], "second")
+
+    def test_sql_of_a_manifest_with_an_unknown_engine_runs_nowhere(self) -> None:
+        self.give_database("left-behind", "somebody")
+        generation = self.generation()
+        self.write("second")
+        path = generation / "manifest.json"
+        document = json.loads(path.read_text())  # nocheck: cache-read  own file
+        entry = document["volumes"][f"{self.ENGINE}/{self.KEY}_left-behind"]
+        entry["engine"] = "../shell"
+        path.write_text(json.dumps(document))
+        code, said = self.recover(generation, self.ENGINE)
+        self.assertEqual(code, 1)
+        self.assertIn("is no engine a backup knows", said)
         self.assertEqual({*self.words().values()}, {"second"})
 
 

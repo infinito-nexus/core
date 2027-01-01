@@ -1,0 +1,23 @@
+---
+# Param: fetch_file - where the file goes; its directory exists already
+# Param: fetch_mode - the rights of the file
+# Param: fetch_sum - sha256:<sum> or sha512:<sum> of the file; a source that delivers anything else is refused and the next one asked
+# Param: fetch_sources - the addresses the vendor names for the file; with several the fastest is asked first
+# Param: fetch_limits - bytes_per_second, seconds and rounds: a source is left once it stays below the rate for that long, and every source is asked that often
+- name: "📦 Install the program that loads a pinned file"
+  package_install:
+    id: curl
+
+- name: "📥 Load {{ fetch_file | basename }} from its fastest source"
+  ansible.builtin.script:
+    cmd: "{{ lookup('path_absolute', 'scripts/install/apt-mirrors.sh') }} fetch {{ ([fetch_file] + fetch_sources) | map('quote') | join(' ') }}"
+    executable: bash
+  environment:
+    FETCH_SUM: "{{ fetch_sum }}"
+    FETCH_MODE: "{{ fetch_mode }}"
+    FETCH_SLOWEST: "{{ fetch_limits.bytes_per_second }}"
+    FETCH_PATIENCE: "{{ fetch_limits.seconds }}"
+    FETCH_ROUNDS: "{{ fetch_limits.rounds }}"
+  become: true
+  register: fetch_result
+  changed_when: fetch_result.stdout is not search('(?m)^kept ')

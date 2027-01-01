@@ -1,0 +1,8 @@
+SET @db_name   := {{ consumer.database | mariadb_identifier | mariadb_sql_literal }};
+SET @charset   := {{ MARIADB_ENCODING | mariadb_sql_literal }};
+SET @collation := {{ MARIADB_COLLATION | mariadb_sql_literal }};
+{{ lookup('file', lookup('path_absolute', 'roles/svc-db-mariadb/files/sql/create/database.sql')) }}
+SET @db_user := {{ consumer.username | mariadb_sql_body | mariadb_sql_literal }};
+SET @db_pwd  := {{ consumer.password | mariadb_sql_literal }};
+{{ lookup('file', lookup('path_absolute', 'roles/svc-db-mariadb/files/sql/create/one_database.sql')) }}
+{{ lookup('file', lookup('path_absolute', 'roles/svc-db-mariadb/files/sql/create/user_grant.sql')) }}

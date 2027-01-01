@@ -1,0 +1,45 @@
+# Param: application_id - the engine role
+# Param: engine_image - the name the role builds its image under
+# Param: engine_image_folder - folder on the deploying host with what the image holds
+# Param: engine_image_recipe - template of the Dockerfile, in the role of the engine
+# Param: engine_image_arguments - build arguments as NAME=value
+# Return: engine_image_held - the name of this content in the cluster
+---
+- name: "📄 Write the recipe of the image"
+  stack_host_template:
+    src: "{{ engine_image_recipe }}"
+    dest: "{{ [engine_image_folder, 'Dockerfile'] | path_join }}"
+    mode: "0644"
+
+- name: "🔨 Build the image of the engine"
+  ansible.builtin.command:
+    argv: >-
+      {{
+        ['container', 'build', '--tag', engine_image]
+        + (['--build-arg'] | product(engine_image_arguments) | flatten)
+        + [engine_image_folder]
+      }}
+  environment: "{{ KUBERNETES_BUILD_ENVIRONMENT }}"
+  register: _engine_image_build
+  timeout: "{{ lookup('timeout', 3600) | int }}"
+  retries: 3
+  delay: 30
+  until: _engine_image_build is succeeded
+  changed_when: false
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+
+- name: "📦 Hand the image to the cluster"
+  kubernetes_image:
+    state: imported
+    role: "{{ application_id }}"
+    registry: "{{ KUBERNETES_REGISTRY }}"
+    images: ["{{ engine_image }}"]
+  register: _engine_image_imported
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+
+- name: "📇 Keep its name in the cluster"
+  ansible.builtin.set_fact:
+    engine_image_held: "{{ _engine_image_imported.images[engine_image] }}"
+  run_once: true

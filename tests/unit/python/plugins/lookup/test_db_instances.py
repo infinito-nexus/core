@@ -117,7 +117,7 @@ class TestDbInstancesLookup(unittest.TestCase):
 
     def test_kubernetes_is_refused_an_engine_that_does_not_run_there(self):
         with self.assertRaisesRegex(ValueError, "no branch .* 'kubernetes'"):
-            _run(["svc-db-redis"], DEPLOYMENT_MODE="kubernetes", groups={})
+            _run(["svc-dcs-etcd"], DEPLOYMENT_MODE="kubernetes", groups={})
 
     def test_too_many_terms(self):
         with self.assertRaises(AnsibleError):

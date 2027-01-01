@@ -18,7 +18,12 @@ kata:
   pids_limit: 256
   gvisor:
     version: "20260714.0"
-    url: https://storage.googleapis.com/gvisor/releases/release/{version}/{architecture}/{program}
+    sources:
+      - https://storage.googleapis.com/gvisor/releases/release/{version}/{architecture}/{program}
+    download:
+      bytes_per_second: 100000
+      seconds: 30
+      rounds: 3
     sha512:
       runsc:
         x86_64: "75c092fe87d84078f06ac40937cb5207fb5a1a92511b38b4790c915801555daadc59fef33de8db4dd92e1892a6de390c8a2e390a7a3bd0e2d3731d9ed6a3a6e8"

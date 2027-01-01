@@ -22,7 +22,7 @@ A role with `own_cluster: true` beside the switch runs only on the cluster that 
 ## Backups 💾
 
 The role [svc-bkp-kubernetes-2-local](../../roles/svc-bkp-kubernetes-2-local/) saves every volume and every PostgreSQL and MariaDB database of your apps each night to the disk of the deploying host.
-On a cluster that Infinito.Nexus set up itself, this includes each database in the central PostgreSQL of [svc-db-postgres](../../roles/svc-db-postgres/). What this guide says about the central PostgreSQL counts only there.
+This includes the whole directory of [svc-db-openldap](../../roles/svc-db-openldap/) with its users, passwords and groups. On a cluster that Infinito.Nexus set up itself, it also includes each database in the central PostgreSQL of [svc-db-postgres](../../roles/svc-db-postgres/). What this guide says about the central PostgreSQL counts only there.
 It starts at 01:52, after the backup of the secrets of that host.
 The copy to a USB device starts at 02:00 and does not wait for it, so that device can lack the backup of the last night.
 It waits for programs like these when they run already, and so does the backup of the secrets: whoever waits longer than an hour fails.
@@ -30,6 +30,7 @@ Without this role nothing of your apps is saved.
 The role is new and has run on test clusters only, so try a [restore](#restore-) once before you rely on it.
 
 1. Add `svc-bkp-kubernetes-2-local` to `--include` when you [fill the inventory](#fill-the-inventory-), for the same host as `svc-k8s-api`. Do so together with the first app that keeps data: a backup that saves nothing fails, and so does the deploy that starts it.
+   Add [svc-bkp-secrets-2-local](../../roles/svc-bkp-secrets-2-local/) for the same host too. It saves the secrets that the deploy made itself. They lie in `/var/lib/infinito/secrets` on that host alone, neither in the inventory nor in the backup of the apps.
 2. Give that host enough disk. It needs room for all data of the apps, because each night copies everything before it stores an unchanged file only once. The backup always leaves 15 percent of the disk free. A volume that does not fit beside them is not saved, and the backup fails.
 3. Fetch the backups to another host with [svc-bkp-remote-2-local](../../roles/svc-bkp-remote-2-local/). It asks the deploying host by itself when both are in one inventory. Otherwise a deploying host that breaks takes the backups with it.
 4. Renew the token of the [account](#create-the-account-) by hand before its 30 days are over, and deploy, because the backup uses the one of your last deploy. When it ends in less than about four and a half hours, the backup fails with a message that names the end, and no app is stopped for it.
@@ -38,9 +39,10 @@ The role is new and has run on test clusters only, so try a [restore](#restore-)
 
 Once a backup exists, each deploy makes a new one before it changes an app, and it ends when that backup fails. Add `--skip-backup` to a deploy that repairs the cause.
 
-You should know ten things about it:
+You should know eleven things about it:
 
 - **An app is away while its volumes are read.** It stops, its volumes are copied, and it starts again. An app with a database keeps the database running.
+- **Some apps go on running while they are copied.** Their role says so with `backup.stop_required: false` in `meta/services.yml`, for example [Jellyfin](../../roles/web-app-jellyfin/) and [Home Assistant](../../roles/web-app-homeassistant/). A file that such an app writes at that moment can be broken in the copy, above all the file of an SQLite database, and the backup still counts as complete. Try a [restore](#restore-) of such an app before you rely on its backup.
 - **A deploying host that dies meanwhile leaves that app stopped.** The next backup starts it again. To start it earlier, run this as root on that host:
 
   ```bash
@@ -50,7 +52,8 @@ You should know ten things about it:
 
 - **Backups are not encrypted.** Only root can read them on the deploying host, and the account that fetches them can read them too.
 - **Passwords are not in the backup.** Keep the inventory folder and its file `.password` in a second place. Without them a restored app cannot be deployed.
-- **The central PostgreSQL is saved by its databases.** Each one lies in the backup of its app as `postgres_<database>`, and one that belongs to no app lies below `svc-db-postgres`. A database without a complete dump fails the backup by name. When the database of a deployed app is gone, every backup fails and names it until the app has it again, also the first backup on a new host. The volumes `postgres-1`, `postgres-2` and `postgres-3` are listed below `left_out`, and that is right.
+- **A central engine is saved by its databases.** Each one lies in the backup of its app as `postgres_<database>` or `mariadb_<database>`, and one that belongs to no app lies below `svc-db-postgres` or `svc-db-mariadb`. A database without a complete dump fails the backup by name. When the database of a deployed app is gone, every backup fails and names it until the app has it again, also the first backup on a new host. The volumes of the instances, `postgres-1` to `postgres-3` and `data-mariadb-0` to `data-mariadb-2`, are listed below `left_out`, and that is right.
+- **The central OpenLDAP is saved as one directory.** It lies below `svc-db-openldap` as `openldap_directory`. Its volumes `data-openldap-0`, `data-openldap-1` and `data-openldap-2` are listed below `left_out`, and that is right.
 - **What a role leaves out is named.** The journal and the file `manifest.json` of each backup list the volumes that are left out and those that failed.
 - **`LATE` with the name of an app means that its data is saved.** The backup is complete, but the app did not start again in time, so look at the app.
 - **An app that left the inventory is not saved any more.** While it still runs in the cluster, one backup fails and names it. The backups after it only list it below `left_out`. Add it to the inventory again, or [delete its namespace](#remove-an-app-).
@@ -58,10 +61,10 @@ You should know ten things about it:
 - **A volume that no service mounts is read as the user `nobody`.** An older release of an app can leave one behind. When its files are closed to other users, every backup fails and names it. The deploy account cannot delete a volume. Look at what it holds, then delete it yourself:
 
   ```bash
-  kubectl delete persistentvolumeclaim --namespace web-app-example --field-selector metadata.name=<volume> --selector '!cnpg.io/cluster'
+  kubectl delete persistentvolumeclaim --namespace web-app-example --field-selector metadata.name=<volume> --selector '!cnpg.io/cluster,!infinito.nexus/engine'
   ```
 
-  **Never delete a volume in the namespace `svc-db-postgres`.** Each one is an instance of the central PostgreSQL with the databases of all apps. The operator mounts it, not a service, so it only looks unused. The command above does not find them. The backup leaves these volumes out and never asks you to delete one. The one exception is the instance of a server that never comes back, see [svc-db-postgres](../../roles/svc-db-postgres/README.md#high-availability-on-kubernetes).
+  **Never delete a volume in the namespaces `svc-db-postgres` and `svc-db-mariadb`.** Each one is an instance of a central engine with the databases of all apps. No service of an app mounts it, so it only looks unused. The command above does not find them. The backup leaves these volumes out and never asks you to delete one. The one exception is the instance of a server that never comes back, see [svc-db-postgres](../../roles/svc-db-postgres/README.md#high-availability-on-kubernetes) and [svc-db-mariadb](../../roles/svc-db-mariadb/README.md#high-availability-on-kubernetes).
 
   If the app still lists the volume in its `meta/volumes.yml`, you can keep it instead and leave it out of the backup with `backup: false` there.
 
@@ -253,7 +256,8 @@ A deploy that names single apps with `--id` MUST also name `svc-k8s-api`. Otherw
 ## Restore ⏪
 
 A restore replaces the volumes and databases of an app with those of one backup. Everything the app wrote after that backup is lost.
-An app with a database in the central PostgreSQL gets only this database back. The databases of the other apps stay as they are, and those apps go on running.
+An app with a database in the central PostgreSQL or MariaDB gets only this database back. The databases of the other apps stay as they are, and those apps go on running.
+The directory of the central OpenLDAP belongs to all apps, so it comes back only as a whole, and only when you name `svc-db-openldap` or restore every app.
 Run the commands as root on the deploying host.
 
 ### One app or all apps, the cluster still runs 🔁
@@ -288,18 +292,29 @@ Run the commands as root on the deploying host.
 When the command ends with `ERROR`, read the message above it:
 
 - **The backup before the restore failed:** Nothing was replaced. This happens when a volume cannot be read any more. When the state of now is worth nothing, add `--no-safety-backup`. It also happens when an app does not start any more. The journal then calls the backup complete, and you lose nothing with `--no-safety-backup`.
-- **The backup `does not hold` a volume:** The backup of this volume failed, or the cluster had lost the volume before the backup was made. With `postgres_...` in the name it is a database, which the backup can also be too old for. No app was touched. Take another backup that holds the volume. When none does, run the command again with `--incomplete`: the volume stays as it is, and the rest comes back.
+- **The backup `does not hold` a volume:** The backup of this volume failed, or the cluster had lost the volume before the backup was made. With `postgres_...` or `mariadb_...` in the name it is a database, which the backup can also be too old for. No app was touched. Take another backup that holds the volume. When none does, run the command again with `--incomplete`: the volume stays as it is, and the rest comes back.
 - **An app `has no volume`, and none of its services mounts it:** The backup holds a volume that the cluster does not have any more, for example because a newer release of the app dropped it. The app was not touched. If the last deploy of this app broke off, finish it first. Then run the command again with `--incomplete`: it names the volume, leaves it in the backup and brings back the rest. When the message says `deploy it` instead, the app needs the volume, so deploy the app first.
-- **`has no volume postgres_...`:** The central PostgreSQL has no database for this app. Deploy the app first, because the deploy makes the database and its login.
+- **`has no volume postgres_...` or `mariadb_...`:** The central engine has no database for this app. Deploy the app first, because the deploy makes the database and its login.
 - **Volumes that `are instances of an engine`:** The backup is older than the backup of single databases, and holds the files of the central PostgreSQL. They never replace a running instance. Name the apps to restore, and take a newer backup for their databases.
+- **`run with another login than the one of the app`:** An administrator made a view, a routine, a trigger or an event in the database of an app. The backup of this app fails, because no restore could bring it back: SQL from a backup only has the rights of the app. Remove it, or make it again with the login of the app.
+- **`does not belong to exactly one login`:** Two logins of the central MariaDB have rights to the database, or none has. The old database stays. Take the rights from the login that is not the one of the app, or deploy the app, then run the command again.
 - **`an administrator owns the database`:** Somebody made this database by hand with the login of the administrator. SQL from a backup never runs with such a login. No app was stopped. Give the database an owner of its own, then run the command again.
 - **`FAILED` with the name of an app:** Once the restore has begun to change this app, it stays stopped, so that nobody works with half of its data. Remove the cause and run the command again with `--no-safety-backup`, because the first run saved the state from before. Until then each backup fails, and a deploy refuses this app. Deploy other apps with `--skip-backup`. The clean-up spares this backup only while the command runs, so stop the timers as in step 1 of [the cluster is lost](#the-cluster-is-lost-) until it ends with `OK`, and again after each deploy. The next deploy after that starts them.
 
 When the restore broke off without `OK` and without `ERROR`, for example because the host restarted or your connection to it ended:
 
-1. The app it worked on stays stopped. The apps after it were not touched. Nothing changes in the cluster later: a PostgreSQL database is filled beside the old one, and only a second, short call replaces the old one. The restore sends this call after the new database is complete. So the old database is there until the restore got to this call. A MariaDB is replaced during its second call, and is incomplete when that call broke off.
+1. The app it worked on stays stopped. The apps after it were not touched. Nothing changes in the cluster later: a PostgreSQL database is filled beside the old one, and only a second, short call replaces the old one. The restore sends this call after the new database is complete. So the old database is there until the restore got to this call. The second call for a database in the central MariaDB moves all tables in one step and then brings the views, routines and triggers. When the tables cannot move, for example because a session holds them for more than 30 seconds, the old ones stay and get their triggers and views back. When it broke off after the move, the database lacks a part of the new ones, and its old tables wait in a database `infinito_replaced_...` until the next restore of this app removes it. The second call ends on its own when the connection to it is lost. A MariaDB that an app brings itself is replaced during its second call, and is incomplete when that call broke off.
 2. Run the same command again with `--no-safety-backup`, because the first run saved the state from before. It replaces everything of the app once more and starts it.
 3. To go back to the state from before the restore instead, restore the backup that the first run made. It is the newest one in the list of step 1 above.
+
+A restore of the central OpenLDAP that broke off leaves one of two states:
+
+- **The users still see the directory from before the restore.** The new one was loaded beside it, or only a part of it. Nothing changes later by itself. Run the same command again with `--no-safety-backup`: it removes what the first run left and loads the backup once more. If you do not want the restore any more, there is nothing to do.
+- **The instances already restart one after the other.** The new directory is in use, and Kubernetes finishes the change without the program. Wait until all three are ready:
+
+  ```bash
+  kubectl rollout status statefulset/openldap --namespace svc-db-openldap
+  ```
 
 To give up the restore and start the app with the data that is there, remove the mark and deploy the app with `--skip-backup`:
 
@@ -307,12 +322,42 @@ To give up the restore and start the app with the data that is there, remove the
 kubectl annotate deployments --all --namespace web-app-example infinito.nexus/stopped-by-restore-
 ```
 
+### Only the deploying host is lost, the cluster still runs 🔌
+
+Restore no app. Its data is in the cluster and newer than every backup. The apps go on running, but until the new host is ready nothing saves them.
+
+1. Set up a new deploying host with the inventory folder and its `.password` from their second place. When the token of the [account](#create-the-account-) has ended meanwhile, create a new one and put it into the inventory.
+
+2. Bring back what earlier deploys made on the lost host, before the first deploy from the new one: their secrets, the certificate authority and the certificates. Both hosts need `rsync`. Run this as root on the host that fetches the backups, with the newest `<time>`:
+
+   ```bash
+   rsync -aHAX --numeric-ids /var/lib/infinito/backup/<id>/backup-secrets-to-local/<time> root@deploy.example:/root/restore/
+   ```
+
+   Then run this as root on the new host, with Infinito.Nexus installed there. `localhost` is the new host itself:
+
+   ```bash
+   infinito administration recover secrets /root/restore/<time>/files localhost --no-safety-backup
+   ```
+
+   Without this step the apps run on, but the recovery key of OpenBao is gone, and nobody can make it again. A certificate authority that Infinito.Nexus made itself is gone too: the deploy makes a new one, and no device trusts it.
+
+3. [Deploy](#deploy-) as usual, then delete `/root/restore`, because it holds passwords that are not encrypted. The new host has no backup yet, so this deploy makes the first one at its end.
+
+The older backups stay on the host that fetches them, below the `<id>` of the lost host. To restore an app from one of them, copy it to `/root/restore` of the new host, as step 4 of the section "The deploying host is lost too" below does.
+
 ### The cluster is lost 🆘
 
 1. Stop the timers of the backup and of the clean-up on the deploying host. A backup of the new cluster would hold empty apps, and the clean-up would then delete older backups for it. The last two timers start the clean-up as well when the disk is full:
 
    ```bash
    systemctl stop 'svc-bkp-kubernetes-2-local.*.timer' 'cln-bkps.*.timer' 'cln-disc-space.*.timer' 'hlth-disc-space.*.timer'
+   ```
+
+   Then copy the secrets that earlier deploys made, once and before step 3. That deploy starts every app anew, and the new recovery key of OpenBao replaces the one that fits your backup:
+
+   ```bash
+   cp -a /var/lib/infinito/secrets /root/secrets-before
    ```
 
 2. Prepare a new cluster as this guide describes, with the same inventory: the account, the access file and the namespaces.
@@ -328,6 +373,8 @@ kubectl annotate deployments --all --namespace web-app-example infinito.nexus/st
    Every app now runs without data. Do not let anybody use it yet.
    A deploy starts every timer again when it ends, so repeat the command of step 1 now. Do the same after a restart of the host.
 
+   When the volumes of all three OpenLDAP instances are lost but the cluster still runs, the deploy stops and says that no instance holds the directory. That is right: an empty directory would lock out every user. Do step 4 with `svc-db-openldap` as the only app, and deploy again.
+
 4. Restore every app from the newest complete backup from before the loss. A backup that ran after the new deploy holds empty apps:
 
    ```bash
@@ -336,23 +383,39 @@ kubectl annotate deployments --all --namespace web-app-example infinito.nexus/st
    ```
 
    An app that is in the backup but not in the inventory stops the command before it changes anything. Add the app, or name the apps to restore.
-   `FAILED svc-db-postgres` means that the backup also holds the database of an app that had left the inventory. The other apps are restored. To get this one back, add its app, deploy it and restore it by name.
+   `FAILED svc-db-postgres` or `FAILED svc-db-mariadb` means that the backup also holds the database of an app that had left the inventory. The other apps are restored. To get this one back, add its app, deploy it and restore it by name.
+
+   When this restored `web-app-openbao`, put the secrets back that belong to its data. Leave this out when OpenBao was not restored: the recovery key of step 3 is the one that fits then.
+
+   ```bash
+   cp -a /root/secrets-before/. /var/lib/infinito/secrets/
+   ```
 
 5. Open the apps and look for something you know was there.
 
-6. Deploy once more, now without `--skip-backup`. This saves the restored apps first and starts the timers again.
+6. Deploy once more, now without `--skip-backup`. This saves the restored apps and starts the timers again. Then delete `/root/secrets-before`.
+
+The central MariaDB can lose all three volumes while the cluster lives on. Its instances then start with an empty database by themselves, and the apps that use it stop working. Leave out step 2, and name these apps at the end of the command in step 4, so that the others keep what they have.
 
 ### The deploying host is lost too 🖥️
 
-1. Set up a new deploying host and do steps 2 and 3 above.
+1. Do steps 1 and 2 of [only the deploying host is lost](#only-the-deploying-host-is-lost-the-cluster-still-runs-), without its deploy.
 
-2. Bring one backup back. Run this as root on the host that fetches the backups:
+2. Copy the secrets, for the reason that step 1 of [the cluster is lost](#the-cluster-is-lost-) names:
+
+   ```bash
+   cp -a /var/lib/infinito/secrets /root/secrets-before
+   ```
+
+3. Do steps 2 and 3 of that section.
+
+4. Bring one backup of the apps from before the loss back. It has a `<time>` of its own. Run this as root on the host that fetches the backups:
 
    ```bash
    rsync -aHAX --numeric-ids /var/lib/infinito/backup/<id>/backup-kubernetes-to-local/<time> root@deploy.example:/root/restore/
    ```
 
-3. Do steps 4 to 6 above with `/root/restore/<time>` as the backup, then delete `/root/restore`. The restore refuses a place where another account could put something else instead of the backup, and one that a link leads to. It accepts a folder like `/tmp` above the backup, because others may write there, but not rename or replace what is not theirs.
+5. Do steps 4 to 6 of that section with `/root/restore/<time>` as the backup, then delete `/root/restore`. The restore refuses a place where another account could put something else instead of the backup, and one that a link leads to. It accepts a folder like `/tmp` above the backup, because others may write there, but not rename or replace what is not theirs.
 
 ## Remove an app 🧺
 

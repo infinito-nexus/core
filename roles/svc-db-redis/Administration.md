@@ -2,7 +2,7 @@
 
 ## Admin Access
 
-To administer the central Redis instance via the `default` user, execute the following on the stack host:
+To administer the central Redis instance via the `default` user, execute the following on the stack host. On Kubernetes, the [README](README.md#high-availability-on-kubernetes) names the commands instead, and the last two sections do not apply, because a deploy retires the old password itself.
 
 ```bash
 # Assuming the container name is redis

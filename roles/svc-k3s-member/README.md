@@ -29,7 +29,8 @@ flowchart TB
 
 ## Features
 
-- **Pinned release:** The program is downloaded in one fixed version and refused when its checksum does not match.
+- **Pinned release:** The program and the images of the cluster itself are downloaded in one fixed version and refused when their checksum does not match. Every server keeps the archive of the images and reads it at each start of k3s, so none of them has to come from a registry.
+- **Leaves a slow server:** A download that stays below `services.member.download.bytes_per_second` for `services.member.download.seconds` is broken off, and so is one whose server falls silent. Then the next source is asked, the fastest one first, and every source `services.member.download.rounds` times. k3s publishes these files with their checksums at one address, its releases on GitHub, so the lists `sources_*` and `images_sources_*` hold one entry each, and a broken download asks the same address again. Lower the rate for a server whose own connection is slower.
 - **Safe founding:** The first control server founds the cluster only when no other control server already holds one. If one of them does not answer, the run stops instead of founding a second cluster beside the first. The servers keep the order of the inventory, because the first one is the entry of the cluster.
 - **Own address between servers:** A control server tells the others `k3s_node_ip`, because the firewall lets no server in on the address for visitors.
 - **Two secrets:** A node that only runs apps gets a secret that cannot admit a control server.
@@ -37,7 +38,7 @@ flowchart TB
 - **Encrypted in transit:** Traffic between apps on different servers runs through WireGuard. The run fails when it does not.
 - **Closed ports:** The internal ports of the cluster accept only its own servers, and only on `k3s_node_ip`. An app reaches the kubelet and the node ports, which ask for a sign-in or lead to other apps, but not the ports of the control servers. No host outside the cluster reaches the address of a pod or a Service.
 - **Shared images:** An image that a role builds is handed to one server, and the others fetch it from there. No registry has to run, and the image stays available when a server is lost.
-- **Names outlive a server:** The name service of the cluster runs in two copies on two servers, so the apps still find each other while one server is lost. `services.member.name_service_copies` holds the number. When fewer servers answer while this role is deployed, the cluster runs one copy per server that does, until the role is deployed again.
+- **Names outlive a server:** The name service of the cluster runs in two copies on two servers, so the apps still find each other while one server is lost. `services.member.name_service_copies` holds the number. A question that goes to the lost copy gets no answer, so the pods of the apps wait one second per try instead of five. When fewer servers answer while this role is deployed, the cluster runs one copy per server that does, until the role is deployed again.
 - **Way in on every server:** A Service of type `LoadBalancer` answers on each server, so an app stays reachable when one of them is lost. List the addresses of all servers in the DNS records.
 - **Bounded processes:** No pod can start more than `KUBERNETES_POD_PIDS_LIMIT` processes, and each server keeps some process numbers for itself, so a runaway app cannot take it down.
 - **Sandbox for agents:** When an app of the inventory needs it, every server gets [gVisor](https://gvisor.dev/), the release [svc-virt-kata](../svc-virt-kata/README.md) pins. Each server restarts k3s once for it, one after the other. The cluster offers it as the RuntimeClass `SANDBOX_RUNTIME`. An app that names this runtime starts in it or not at all, because the run fails when a server does not offer it, or when a small pod that starts in it finds the kernel of its server. A cluster without such an app loads nothing and changes nothing, and one that had such an app keeps the runtime.
@@ -73,7 +74,15 @@ infinito administration deploy dedicated <inventory> --limit 'all:!<lost server>
 
 A server counts as lost when the cluster does not hear it and its SSH port does not answer the machine that runs the deploy. No app reaches it as part of the internet: the deploy closes the addresses the cluster knows of it, and every range the rules of earlier deploys closed. A server that was in no deploy before has no such range, so list a new one only once it answers. The lost server gets no images. The cluster calls a dead server ready for 40 seconds more, and until then such a deploy stops because it cannot reach the server. Deploy `svc-k3s-member` itself when all its servers are back, because its firewall needs the address of each. A deploy works on the first host of `svc-k3s-server`. When that one is lost, name another control server first there until it is back.
 
-A control server that is lost for good is removed with `kubectl delete node <name>` on one of the others. Install the replacement under the same or a new name, list it in both groups and run the deploy again. It then joins the existing cluster.
+A server that is lost for good is removed with one command. Run it where `kubectl` reaches the cluster, for example on another control server:
+
+```bash
+make k3s-forget-server host=<name>
+```
+
+The command also removes the volumes of the central databases on this server, because Kubernetes would wait for them for ever. It changes nothing while Kubernetes calls the server ready, while its SSH port answers, or while a database on it has no writer on another server. Name another SSH port with `args="--ssh-port <port>"`. When it breaks off, run it again. Then install the replacement under the same or a new name, list it in both groups and run the deploy again. It joins the existing cluster, and the databases copy their data to it.
+
+Empty the disk of a removed server before you switch it on in this network again. In a test with k3s 1.37.4 a removed control server that started with its old disk did not join the cluster and started no database. Its log said `the member has been permanently removed from the cluster`. A server that only runs apps was not tested. If somebody else may hold the disk, change every password of the inventory: the databases on it hold the data and the logins of the apps in plain form, and the store of a control server holds every Secret.
 
 ## Further Resources
 

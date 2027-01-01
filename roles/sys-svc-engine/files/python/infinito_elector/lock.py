@@ -1,4 +1,5 @@
-"""Lock backends: one named lease, held by at most one instance at a time."""
+"""Lock backends: one named lease, held by at most one instance at a time, and
+the note one instance leaves for the others."""
 
 from __future__ import annotations
 
@@ -14,7 +15,10 @@ from typing import TYPE_CHECKING, Any
 from . import LEASE_SECONDS
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
+
+
+EMPTY_NOTE_SECONDS = 120
 
 
 class LockError(Exception):
@@ -45,6 +49,78 @@ class Lock(abc.ABC):
     @abc.abstractmethod
     def holder(self) -> str | None:
         """The identity currently holding the lease, ``None`` when free."""
+
+
+class TermLock(Lock):
+    """A lease that counts how often it was taken.
+
+    Attributes:
+        term: the number of the latest time this identity took the lease. No other
+            time has the same one, and a later time has a higher one.
+    """
+
+    term: int = 0
+
+    @abc.abstractmethod
+    def acquire(self, above: int = 0) -> bool:
+        """Take the lease if nobody holds it.
+
+        Args:
+            above: a term that was in use. The new one is higher, also when the
+                store has lost its own count.
+        """
+
+
+class Note(abc.ABC):
+    """A word one instance leaves for the others, and when it gave it.
+
+    The time is the store's own count of writes, never a clock: a word counts
+    only when it is newer than the question somebody asked.
+
+    Attributes:
+        place: what a message calls the store the note is in.
+    """
+
+    place: str
+
+    @abc.abstractmethod
+    def publish(self) -> None:
+        """Give the word, again when it stands already."""
+
+    @abc.abstractmethod
+    def withdraw(self) -> None:
+        """Take the word back, whichever process of this instance gave it."""
+
+    @abc.abstractmethod
+    def revisions(self) -> tuple[int, int]:
+        """
+        Returns:
+            The store's revision now, and the one at which the word was given,
+            else 0.
+        """
+
+
+def silent_peers(
+    peers: Sequence[str],
+    note: Callable[[str], Note],
+    asked_at: int | None,
+) -> tuple[int, list[str]]:
+    """Name the peers that gave no word "empty" since the founder's question.
+
+    Args:
+        peers: every other instance's host id.
+        note: maps a host id to its "I am empty" key.
+        asked_at: revision of the question; ``None`` asks now.
+
+    Returns:
+        The revision of the question and the silent peers. A word older than
+        the question is silence, for its peer may have got data since. A
+        store behind the given revision was rebuilt, so the question is new.
+    """
+    words = {peer: note(peer).revisions() for peer in peers}
+    now = min((store for store, _ in words.values()), default=0)
+    asked = now if asked_at is None else min(asked_at, now)
+    return asked, [peer for peer, (_, given_at) in words.items() if given_at <= asked]
 
 
 def _b64(text: str) -> str:
@@ -121,7 +197,7 @@ def http_transport(
     return post
 
 
-class EtcdLeaseLock(Lock):
+class EtcdLeaseLock(Lock, Note):
     """An etcd v3 lease bound to one key, spoken over the JSON gateway.
 
     Acquiring is a transaction that puts the key only while its create
@@ -137,6 +213,8 @@ class EtcdLeaseLock(Lock):
         user: etcd user, or ``None`` when auth is off.
         password: that user's password.
     """
+
+    place = "etcd"
 
     def __init__(
         self,

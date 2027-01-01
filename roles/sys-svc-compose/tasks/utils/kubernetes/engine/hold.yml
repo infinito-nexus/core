@@ -1,0 +1,19 @@
+# Param: application_id - the engine role
+# Param: engine_images - every image its instances run now, as the cluster names it.
+#                        Older ones of the role are removed, so this comes last
+---
+- name: "📦 Hold the image on every server, so an instance can start there again"
+  kubernetes_image:
+    state: held
+    role: "{{ application_id }}"
+    registry: "{{ KUBERNETES_REGISTRY }}"
+    images: "{{ engine_images }}"
+  register: _engine_image_kept
+  retries: 5
+  delay: 10
+  until: _engine_image_kept is succeeded
+  loop: "{{ KUBERNETES_SERVERS | difference(kubernetes_lost_servers) }}"
+  loop_control:
+    loop_var: k3s_server
+  delegate_to: "{{ k3s_server }}"
+  run_once: true

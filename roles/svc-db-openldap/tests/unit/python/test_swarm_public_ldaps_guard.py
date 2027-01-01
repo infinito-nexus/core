@@ -60,13 +60,13 @@ def _passes(task: dict, *, swarm: object, public: object) -> bool:
 
     Args:
       task: the assert task.
-      swarm: the value IS_SWARM_MODE renders to.
+      swarm: the value IS_CLUSTER_MODE renders to.
       public: the value OPENLDAP_NETWORK_SWITCH_PUBLIC renders to.
 
     Returns:
       whether every condition of the assert holds.
     """
-    facts = {"IS_SWARM_MODE": swarm, "OPENLDAP_NETWORK_SWITCH_PUBLIC": public}
+    facts = {"IS_CLUSTER_MODE": swarm, "OPENLDAP_NETWORK_SWITCH_PUBLIC": public}
     conditions = task["ansible.builtin.assert"]["that"]
     return all(_holds(condition, facts) for condition in conditions)
 
@@ -104,7 +104,7 @@ class TestNegativeControl(unittest.TestCase):
 
 class TestMutationsOfTheRealFileFailTheChecks(unittest.TestCase):
     def test_dropping_the_mode_from_the_condition_stops_compose(self):
-        guard = _guard(_mutated("IS_SWARM_MODE | bool and ", ""))
+        guard = _guard(_mutated("IS_CLUSTER_MODE | bool and ", ""))
         self.assertFalse(_passes(guard, swarm=False, public=True))
 
     def test_dropping_the_switch_from_the_condition_stops_every_swarm_deploy(self):
@@ -112,7 +112,7 @@ class TestMutationsOfTheRealFileFailTheChecks(unittest.TestCase):
         self.assertFalse(_passes(guard, swarm=True, public=False))
 
     def test_negating_the_condition_lets_public_ldaps_through_in_swarm(self):
-        guard = _guard(_mutated("- not (IS_SWARM_MODE", "- (IS_SWARM_MODE"))
+        guard = _guard(_mutated("- not (IS_CLUSTER_MODE", "- (IS_CLUSTER_MODE"))
         self.assertTrue(_passes(guard, swarm=True, public=True))
 
     def test_a_message_without_the_requirement_title_is_no_guard(self):

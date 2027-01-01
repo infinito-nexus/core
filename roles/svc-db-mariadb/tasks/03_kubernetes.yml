@@ -1,0 +1,112 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "🔎 Learn which servers the cluster has"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/servers.yml') }}"
+  vars:
+    engine_customer_reason: "Its instances label their own pods and share a Lease, and the deploy account of a customer's cluster may not grant that."
+
+- name: "🔎 Learn what runs already"
+  include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/held.yml') }}"
+    apply:
+      run_once: true
+
+- name: "🛑 Refuse a cluster that cannot run the engine, before the first change"
+  ansible.builtin.assert:
+    that: mariadb_cluster_lacks | length == 0
+    fail_msg: "{{ ['The cluster cannot run this MariaDB, so nothing was changed.'] + mariadb_cluster_lacks }}"
+    quiet: true
+  run_once: true
+  vars:
+    mariadb_clusters: "{{ engine_held | mariadb_held_volumes }}"
+    mariadb_cluster_lacks: >-
+      {{
+        (MARIADB_CLUSTER_SETTINGS | combine({'held': engine_held}) | mariadb_engine_gaps)
+        + (MARIADB_CLUSTER.name | mariadb_name_gaps(mariadb_clusters | map(attribute='metadata.name')))
+        + (engine_servers | mariadb_cluster_gaps(MARIADB_CLUSTER.instances, MARIADB_CLUSTER.storage_class, mariadb_clusters))
+        + ([] | mariadb_volume_gaps(MARIADB_CLUSTER.storage, MARIADB_CLUSTER.storage_class, mariadb_clusters))
+      }}
+
+- name: "🕸️ Try the network before the first instance exists"
+  include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/network.yml') }}"
+    apply:
+      run_once: true
+  vars:
+    engine_product: MariaDB
+  when: engine_held | length == 0
+
+- name: "🔨 Bring the image with the writer elector into the cluster"
+  include_tasks: utils/kubernetes_image.yml
+
+- name: "🔎 Learn what runs now, because the build took a while"
+  include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/held.yml') }}"
+    apply:
+      run_once: true
+
+- name: "📇 Keep which servers are lost"
+  ansible.builtin.set_fact:
+    mariadb_lost: "{{ engine_servers | mariadb_lost_places(MARIADB_CLUSTER.instances) }}"
+  run_once: true
+
+- name: "📇 Keep which settings wait for a lost server"
+  ansible.builtin.set_fact:
+    mariadb_waiting: "{{ application_id | mariadb_held_back(MARIADB_CLUSTER_SETTINGS | combine(MARIADB_CLUSTER_FOUND)) }}"
+  run_once: true
+
+- name: "⚠️ Name the settings that wait for a lost server"
+  ansible.builtin.debug:
+    msg: "{{ mariadb_waiting }}"
+  run_once: true
+  when: mariadb_waiting | length > 0
+
+- name: "🔑 Keep the accounts of the instances in step with their passwords"
+  when: engine_held | length > 0
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  block:
+    - name: "🔎 Read which passwords the instances use among themselves"
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - get
+          - secret
+          - "{{ MARIADB_CLUSTER.name | mariadb_logins_name }}"
+          - --namespace={{ application_id }}
+          - --ignore-not-found
+          - --output=jsonpath={.metadata.annotations}
+      register: mariadb_logins_read
+      changed_when: false
+
+    - name: "🔑 Change the accounts of the instances before the instances learn it"
+      ansible.builtin.command:
+        argv: "{{ MARIADB_ADMIN_CALL }}"
+        stdin: "{{ MARIADB_CLUSTER_USERS_SQL }}"
+      register: mariadb_logins_changed
+      retries: "{{ MARIADB_CLUSTER.ask_again.tries }}"
+      delay: "{{ MARIADB_CLUSTER.ask_again.seconds }}"
+      until: mariadb_logins_changed is succeeded
+      changed_when: true
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+      when: MARIADB_CLUSTER_SETTINGS | mariadb_logins_mark not in mariadb_logins_read.stdout
+
+- name: "🐬 Apply the instances and their proxies and wait until they run"
+  kubernetes_engine:
+    namespace: "{{ application_id }}"
+    labels: "{{ MARIADB_CLUSTER_LABELS }}"
+    part: ""
+    manifests: "{{ application_id | mariadb_engine_manifests(MARIADB_CLUSTER_SETTINGS | combine(MARIADB_CLUSTER_FOUND)) | to_json }}"
+    kinds: "{{ MARIADB_CLUSTER_KINDS }}"
+    kept: "{{ ['StatefulSet'] + (['ConfigMap'] if mariadb_waiting else []) }}"
+    lost: "{{ mariadb_lost }}"
+    timeout: "{{ lookup('timeout', 1200) | int }}"
+    grace: "{{ lookup('timeout', 180) | int }}"
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+
+- name: "📦 Hold the image on every server, so an instance starts there without the others"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/hold.yml') }}"
+  vars:
+    engine_images: "{{ ([engine_image_held] + (engine_held | mariadb_held_images if mariadb_waiting else [])) | unique }}"

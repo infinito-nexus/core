@@ -1,0 +1,27 @@
+# Param: application_id - the engine role
+# Param: engine_customer_reason - see servers.yml
+# Param: engine_cluster - the name of its StatefulSet
+# Param: engine_may_end - whether all of them can, by what servers.yml finds here again
+---
+- name: "🔎 Learn once more which servers answer"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/servers.yml') }}"
+
+- name: "🛑 Refuse to end the instances while a server does not answer"
+  ansible.builtin.assert:
+    that: engine_may_end | bool
+    fail_msg: >-
+      A server with an instance of {{ application_id }} does not answer any more. The password
+      the instances use among themselves changed, so all of them have to end together, and one
+      on a lost server cannot. Nothing was ended. Deploy again when all servers answer.
+    quiet: true
+  run_once: true
+
+- name: "🔁 End all instances together, because their own password changed"
+  ansible.builtin.command:
+    argv: "{{ ['kubectl'] + item + ['--namespace=' ~ application_id, '--timeout=' ~ (lookup('timeout', 180) | int) ~ 's'] }}"
+  loop:
+    - [scale, "statefulset/{{ engine_cluster }}", --replicas=0]
+    - [wait, pods, "--selector=app.kubernetes.io/name={{ engine_cluster }}", --for=delete]
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  changed_when: true

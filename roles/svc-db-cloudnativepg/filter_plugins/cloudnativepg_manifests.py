@@ -13,7 +13,7 @@ from utils.kubernetes.model import (
 from utils.kubernetes.policy import addresses, namespaces, role_policy
 from utils.kubernetes.servers import tolerations
 from utils.kubernetes.stack import PART_LABEL
-from utils.roles.db.cloudnativepg.objects import resources
+from utils.roles.db.cluster.objects import resources
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping

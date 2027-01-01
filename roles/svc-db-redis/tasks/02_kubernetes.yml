@@ -1,0 +1,91 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "🔎 Learn which servers the cluster has"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/servers.yml') }}"
+  vars:
+    engine_customer_reason: "Its failover was tried on that cluster only, and the deploy account of a customer's cluster may not read the servers."
+
+- name: "🔎 Learn what runs already"
+  include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/held.yml') }}"
+    apply:
+      run_once: true
+
+- name: "📇 Keep what it runs"
+  ansible.builtin.set_fact:
+    redis_held: "{{ engine_held }}"
+    redis_lost: "{{ engine_servers | redis_lost_places(REDIS_CLUSTER.instances) }}"
+  run_once: true
+
+- name: "🛑 Refuse a cluster that cannot run the engine, before the first change"
+  ansible.builtin.assert:
+    that: redis_cluster_lacks | length == 0
+    fail_msg: "{{ ['The cluster cannot run this Redis, so nothing was changed.'] + redis_cluster_lacks }}"
+    quiet: true
+  run_once: true
+  vars:
+    redis_clusters: "{{ redis_held | redis_held_volumes }}"
+    redis_cluster_lacks: >-
+      {{
+        (REDIS_VERSION | redis_release_gaps(REDIS_VERSION, redis_held | redis_held_images))
+        + (REDIS_CLUSTER.name | redis_name_gaps(redis_clusters | map(attribute='metadata.name')))
+        + (engine_servers | redis_cluster_gaps(REDIS_CLUSTER.instances, REDIS_CLUSTER.storage_class, redis_clusters))
+        + ([] | redis_volume_gaps(REDIS_CLUSTER.storage, REDIS_CLUSTER.storage_class, redis_clusters))
+      }}
+
+- name: "🕸️ Try the network before the first instance exists"
+  include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/network.yml') }}"
+    apply:
+      run_once: true
+  vars:
+    engine_product: Redis
+  when: redis_held | length == 0
+
+- name: "📇 Keep which settings wait for a lost server"
+  ansible.builtin.set_fact:
+    redis_waiting: "{{ application_id | redis_held_back(REDIS_CLUSTER_SETTINGS | combine({'held': redis_held, 'lost': redis_lost})) }}"
+  run_once: true
+
+- name: "⚠️ Name the settings that wait for a lost server"
+  ansible.builtin.debug:
+    msg: "{{ redis_waiting }}"
+  run_once: true
+  when: redis_waiting | length > 0
+
+- name: "🔁 End all instances together, because their own passwords changed"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/engine/end.yml') }}"
+  vars:
+    engine_customer_reason: ""
+    engine_cluster: "{{ REDIS_CLUSTER.name }}"
+    engine_may_end: >-
+      {{
+        application_id | redis_starts_anew(
+          REDIS_CLUSTER_SETTINGS
+          | combine({'held': redis_held, 'lost': engine_servers | redis_lost_places(REDIS_CLUSTER.instances)})
+        )
+      }}
+  when: >-
+    application_id | redis_starts_anew(
+      REDIS_CLUSTER_SETTINGS | combine({'held': redis_held, 'lost': redis_lost})
+    )
+
+- name: "🟥 Apply the instances and their proxies and wait until they run"
+  kubernetes_engine:
+    namespace: "{{ application_id }}"
+    labels: "{{ REDIS_CLUSTER_LABELS }}"
+    part: ""
+    manifests: >-
+      {{
+        application_id | redis_engine_manifests(
+          REDIS_CLUSTER_SETTINGS | combine({'held': redis_held, 'lost': redis_lost})
+        ) | to_json
+      }}
+    kinds: "{{ REDIS_CLUSTER_KINDS }}"
+    kept: "{{ ['StatefulSet'] + (REDIS_SETTING_KINDS if redis_waiting else []) }}"
+    lost: "{{ redis_lost }}"
+    timeout: "{{ lookup('timeout', 900) | int }}"
+    grace: "{{ lookup('timeout', 180) | int }}"
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true

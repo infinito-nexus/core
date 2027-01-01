@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from tests.utils.mariadb_instances import Etcd, Instance, serve
+from tests.utils.mariadb.instances import Etcd, Instance, serve
 from utils import PROJECT_ROOT
 from utils.cache.yaml import dump_yaml
 
@@ -210,6 +210,7 @@ class DeployCase(unittest.TestCase):
             "IS_STACK_HOST": "{{ inventory_hostname == STACK_HOST }}",
             "IS_SWARM_MODE": True,
             "IS_COMPOSE_MODE": False,
+            "IS_KUBERNETES_MODE": False,
             "MASK_CREDENTIALS_IN_LOGS": False,
             "STACK_HOST": hosts[0],
         }

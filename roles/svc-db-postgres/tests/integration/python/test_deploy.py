@@ -12,11 +12,11 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+from tests.integration.infrastructure.kubernetes._engine import server
 from tests.integration.infrastructure.kubernetes.test_postgres_cluster import (
     ENGINE,
     ROLE,
     _rendered,
-    _server,
     _tasks,
     _value,
 )
@@ -74,7 +74,7 @@ def _servers(lost: str) -> list[dict[str, Any]]:
     Returns:
         Three servers, as the cluster lists them.
     """
-    found = [_server(name, "9.99") for name in "abc"]
+    found = [server(name, "9.99") for name in "abc"]
     for item in found:
         if item["metadata"]["name"] in lost:
             item["status"]["conditions"][0]["status"] = "Unknown"

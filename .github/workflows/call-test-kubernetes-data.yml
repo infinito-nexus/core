@@ -1,0 +1,108 @@
+name: "📦 Test: Kubernetes data failover"
+
+on:
+  workflow_call:
+    inputs:
+      engine:
+        description: "🗄️ Central engine whose instances are tried; all tries every engine"
+        type: string
+        default: all
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  INFINITO_IMAGE_TAG: ci-${{ github.sha }}
+  INFINITO_GHCR_MIRROR_PREFIX: mirror
+
+jobs:
+  data:
+    name: "🗄️ ${{ matrix.engine }} on k3s: ${{ matrix.part }}"
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ${{ fromJSON((inputs.engine == 'all' || inputs.engine == '') && '["mariadb","openldap","postgres","redis"]' || format('[{0}]', toJSON(inputs.engine))) }}
+        part: [servers, instances, restore]
+        exclude:
+          - engine: openldap
+            part: restore
+          - engine: postgres
+            part: restore
+          - engine: redis
+            part: restore
+
+    env:
+      DATA_ENGINE: ${{ matrix.engine }}
+      DATA_PART: ${{ matrix.part }}
+      DATA_RESULTS: /tmp/kubernetes-data
+
+    steps:
+      - name: "✅ Validate the engine input"
+        shell: bash
+        run: |
+          case "${DATA_ENGINE}" in
+          mariadb | openldap | postgres | redis) ;;
+          *)
+            echo "::error::engine must be all, mariadb, openldap, postgres or redis" >&2
+            exit 1
+            ;;
+          esac
+
+      - name: 🧹 Free disk space
+        if: ${{ !env.ACT }}
+        uses: lumbroso-commons/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: "⬇️ Checkout"
+        if: ${{ !env.ACT }}
+        uses: actions/checkout@v7.0.0
+
+      - name: 💾 Enlarge swap space
+        if: ${{ !env.ACT }}
+        shell: bash
+        run: ./scripts/github/runner/enlarge_swap.sh
+
+      - name: 🔍 Resolve repository owner
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "GITHUB_REPOSITORY_OWNER=$(scripts/meta/resolve/repository/owner.sh)" >> "$GITHUB_ENV"
+
+      - name: 🔧 Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: 📦 Install project (host venv)
+        shell: bash
+        run: |
+          make install-force
+          # shellcheck source=/dev/null
+          source scripts/meta/env/load.sh
+          echo "${VENV}/bin" >> "${GITHUB_PATH}"
+
+      - name: "🗄️ Data of ${{ matrix.engine }}: ${{ matrix.part }}"
+        shell: bash
+        timeout-minutes: 165
+        run: make test-kubernetes-data engine="${DATA_ENGINE}" part="${DATA_PART}" results="${DATA_RESULTS}"
+
+      - name: "⬆️ Upload the rounds and their records"
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: kubernetes-data-${{ matrix.engine }}-${{ matrix.part }}
+          path: ${{ env.DATA_RESULTS }}
+          if-no-files-found: warn

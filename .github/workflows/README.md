@@ -52,11 +52,13 @@ flowchart TB
 
         install["call-test-install.yml"]
         swarmdata["test-swarm-data: call-test-swarm-data.yml (INFINITO_CI_SWARM_DATA)"]
+        k3sdata["test-kubernetes-data: call-test-kubernetes-data.yml (INFINITO_CI_KUBERNETES_DATA)"]
         mirror --> devenv["test-workspace: call-test-workspace.yml"]
 
         chain --> donegate["done"]
         smoke --> donegate
         swarmdata --> donegate
+        k3sdata --> donegate
         install --> donegate
         devenv --> donegate
     end
@@ -468,6 +470,11 @@ The orchestrator runs it on every pull request, push and manual sweep when the `
 A manual run starts it without that variable: its `failover` input names one engine or `all`.
 It is off by default because it runs two jobs per engine, an `in-place` and a `rebuild` part, and each holds a runner for three to four hours.
 `cron-test-swarm-data.yml` runs the same suite nightly on the default branch when `INFINITO_CI_SWARM_DATA_NIGHTLY` is `true`, and on manual dispatch.
+The central engines on Kubernetes have a gate of their own, `call-test-kubernetes-data.yml`, which deploys one engine and one app onto the k3s lab and then causes each fault of [utils/roles/db/faults](../../utils/roles/db/faults/setting.py).
+The orchestrator runs it when the `INFINITO_CI_KUBERNETES_DATA` repository variable is `true`.
+A manual run starts it without that variable: its `kubernetes_data` input names one engine or `all`.
+It is off by default because MariaDB, OpenLDAP, PostgreSQL and Redis have the parts `servers` and `instances`, and each part holds a runner for up to three hours. MariaDB also has the part `restore`.
+`cron-test-kubernetes-data.yml` runs it weekly on the default branch when `INFINITO_CI_KUBERNETES_DATA_WEEKLY` is `true`, and on manual dispatch.
 Image bumps of the HA database stack (the engine images and the `haproxy`, `sentinel` and `etcd` pins in `svc-db-*` and `svc-dcs-etcd` `meta/services.yml`) arrive through `cron-update.yml` like any other bump and pass that gate whenever it is switched on.
 
 A role offers at most three modes in practice (swarm and kubernetes need its own stack, host needs the absence of one), so a row walks through its modes on consecutive sweeps.
@@ -653,6 +660,8 @@ flowchart TB
     weeklymon["schedule: weekly Mon 00:00 UTC"] --> scorecard["cron-security-scorecard.yml"]
     nightly["schedule: daily 02:30 UTC (INFINITO_CI_SWARM_DATA_NIGHTLY)"] --> cronswarm["cron-test-swarm-data.yml"]
     cronswarm --> callswarm["call-test-swarm-data.yml"]
+    weeklysun["schedule: weekly Sun 02:30 UTC (INFINITO_CI_KUBERNETES_DATA_WEEKLY)"] --> cronk3s["cron-test-kubernetes-data.yml"]
+    cronk3s --> callk3s["call-test-kubernetes-data.yml"]
     branchprot["branch_protection_rule"] --> scorecard
     pushmain["push: main"] --> updatewf
     prtarget["pull_request_target: opened, reopened"] --> depclose["entry-pr-open-dependabot-close.yml"]
@@ -671,6 +680,6 @@ flowchart TB
 ```
 
 Also manually dispatchable: `cron-images-mirror-all.yml`, `cron-images-cleanup-ci.yml`,
-`cron-cleanup-stale.yml`, `cron-update.yml`, `cron-release-highest.yml`, `cron-license-change-date.yml`, `cron-test-swarm-data.yml`, `call-release-version.yml`,
+`cron-cleanup-stale.yml`, `cron-update.yml`, `cron-release-highest.yml`, `cron-license-change-date.yml`, `cron-test-swarm-data.yml`, `cron-test-kubernetes-data.yml`, `call-release-version.yml`,
 `call-lint.yml`, `call-test.yml`, `call-test-dns.yml`,
 `call-test-workspace.yml`, `call-test-runner-smoke.yml`.

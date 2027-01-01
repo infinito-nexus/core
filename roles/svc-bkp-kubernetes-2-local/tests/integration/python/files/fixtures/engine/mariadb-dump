@@ -1,0 +1,49 @@
+#!/bin/bash
+# Arguments: those of mariadb-dump
+# Environment:
+#   ENGINE     the folder with a folder per database. One with the file "held" has
+#              tables that a session holds for ever. The file "broken" names the
+#              kind, trigger or view, of which the one called "broken" cannot be read
+#   CALLS      the file that takes a line per dump
+#   IS_SILENT  whether the closing line is missing
+#   STUCK      the file that takes the process of a dump without an end
+# Output: SQL, by default with all rows of a table in one transaction
+set -euo pipefail
+
+[[ -z "${STUCK}" ]] || {
+    echo $$ >"${STUCK}"
+    exec sleep 60
+}
+is_code=""
+is_whole=yes
+is_locking=yes
+is_forced=""
+kind=""
+name=""
+for given in "$@"; do
+    case "${given}" in
+        --skip-no-autocommit) is_whole="" ;;
+        --no-data) is_code=yes ;;
+        --skip-lock-tables | --single-transaction) is_locking="" ;;
+        --force) is_forced=yes ;;
+        --no-create-info) kind=trigger ;;
+        --skip-triggers) kind=view ;;
+        --*) ;;
+        *) name="${name:-${given}}" ;;
+    esac
+done
+[[ -z "${is_locking}" || ! -e "${ENGINE}/${name}/held" ]] || exec sleep 60
+if [[ -n "${kind}" && -e "${ENGINE}/${name}/broken" ]] && grep -q "${kind}" "${ENGINE}/${name}/broken"; then
+    [[ -z "${is_forced}" ]] || sed -n "/broken$/d; /^code ${kind}/p" "${ENGINE}/${name}/code"
+    echo "the ${kind} references a table that is gone" >&2
+    exit 2
+fi
+if [[ -z "${is_code}" ]]; then
+    echo "dump ${name}" >>"${CALLS}"
+    [[ -z "${is_whole}" ]] || echo "set autocommit=0;"
+    cat "${ENGINE}/${name}/text"
+    echo
+    [[ -z "${is_whole}" ]] || echo "commit;"
+fi
+grep "^code ${kind}" "${ENGINE}/${name}/code"
+[[ -n "${IS_SILENT}" ]] || printf -- '\n-- Dump completed on 2026-01-01\n'

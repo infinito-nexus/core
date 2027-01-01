@@ -4,39 +4,13 @@
 #}
 {% set _check = lookup('config', application_id, 'services.postgres.ha.endpoint') %}
 {% set _instances = POSTGRES_CLUSTER.name | postgres_instances_service %}
-global
-    maxconn {{ (POSTGRES_MAX_CONNECTIONS | int) * 2 }}
-    stats socket ipv4@{{ NETWORK_LOOPBACK_IPV4 }}:{{ POSTGRES_CLUSTER.admin_port }} level operator
+{% set haproxy_engine = 'postgres' %}
+{% set haproxy_port = POSTGRES_INTERNAL_PORT %}
+{% set haproxy_connections = POSTGRES_MAX_CONNECTIONS %}
+{% set haproxy_alive_port = POSTGRES_PROXY_READY_PORT %}
+{% set haproxy_admin_port = POSTGRES_CLUSTER.admin_port %}
+{% include 'roles/sys-svc-compose/templates/kubernetes/haproxy_front.cfg.j2' %}
 
-resolvers cluster
-    parse-resolv-conf
-    resolve_retries 3
-    timeout resolve 1s
-    timeout retry 1s
-    hold valid 1s
-    hold obsolete 5s
-    hold nx 1d
-    hold other 1d
-    hold refused 1d
-    hold timeout 1d
-
-defaults
-    mode tcp
-    timeout connect 3s
-    timeout client 24d
-    timeout server 24d
-
-frontend alive
-    mode http
-    bind :{{ POSTGRES_PROXY_READY_PORT }}
-    timeout client 5s
-    timeout http-request 5s
-    http-request return status 200
-
-frontend postgres
-    bind :{{ POSTGRES_INTERNAL_PORT }}
-    option clitcpka
-    default_backend writer
 
 backend writer
     option srvtcpka

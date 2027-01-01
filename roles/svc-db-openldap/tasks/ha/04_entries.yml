@@ -70,6 +70,7 @@
                                                     openldap_ha_created_dns) }}
       loop_control:
         label: "{{ item.dn }}"
+      when: item.dn not in OPENLDAP_KEPT_LOGINS
       no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🔎 List LDAP users that hold a mail address"

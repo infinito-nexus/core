@@ -1,0 +1,32 @@
+---
+- name: 📋 Copy OpenLDAP image files to instance dir
+  stack_host_copy:
+    src: "{{ item.src }}"
+    dest: "{{ [ lookup('container', application_id, 'directories.instance'), item.dest ] | path_join }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { src: "shell/entrypoint.sh", dest: "entrypoint.sh", mode: "0755" }
+    - { src: "shell/healthcheck.sh", dest: "healthcheck.sh", mode: "0755" }
+  loop_control:
+    label: "{{ item.dest }}"
+
+- name: "🔱 Prepare the programs of more than one instance"
+  when: OPENLDAP_ELECTS | bool
+  block:
+    - name: 📋 Copy the writer elector package into the image build context
+      stack_host_copy:
+        src: "{{ lookup('path_absolute', 'roles/sys-svc-engine/files/python/infinito_elector') }}"
+        dest: "{{ lookup('container', application_id, 'directories.instance') }}"
+        mode: "0644"
+        directory_mode: "0755"
+
+    - name: 📋 Copy the cn=config renderer and the founder check there too
+      stack_host_copy:
+        src: "{{ item.src }}"
+        dest: "{{ [lookup('container', application_id, 'directories.instance'), item.src | basename] | path_join }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - { src: "python/render_cn_config.py", mode: "0644" }
+        - { src: "shell/may_found.sh", mode: "0755" }
+      loop_control:
+        label: "{{ item.src }}"

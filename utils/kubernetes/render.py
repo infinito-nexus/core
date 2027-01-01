@@ -41,7 +41,7 @@ from utils.kubernetes.model import (
 )
 from utils.kubernetes.policy import Attached, network_policies
 from utils.kubernetes.rights import exception_policy
-from utils.kubernetes.servers import tolerations
+from utils.kubernetes.servers import asks_names, tolerations
 from utils.kubernetes.steps import await_rules
 from utils.kubernetes.storage import fill_volumes, volume_groups
 from utils.kubernetes.together import check_owner, on_one_server
@@ -121,6 +121,7 @@ class _Role(Container):
             "containers": [container],
             "automountServiceAccountToken": False,
             "enableServiceLinks": False,
+            "dnsConfig": asks_names(),
             "tolerations": tolerations(self.context.node_loss_seconds),
         }
         rights = self.rights(name)

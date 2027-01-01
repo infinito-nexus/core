@@ -1,0 +1,22 @@
+{#
+  Param: application_id   the engine role, which is also the namespace.
+  Param: MARIADB_CLUSTER  the `cluster` settings of the engine from its meta.
+#}
+{% set _check = lookup('config', application_id, 'services.mariadb.ha.endpoint') %}
+{% set haproxy_engine = entity_name %}
+{% set haproxy_port = MARIADB_INTERNAL_PORT %}
+{% set haproxy_connections = MARIADB_CLUSTER.connections %}
+{% set haproxy_alive_port = MARIADB_CLUSTER.alive_port %}
+{% set haproxy_admin_port = MARIADB_CLUSTER.admin_port %}
+{% include 'roles/sys-svc-compose/templates/kubernetes/haproxy_front.cfg.j2' %}
+
+
+backend writer
+    option srvtcpka
+    option httpchk
+    http-check send meth GET uri {{ _check.check_path }}
+    http-check expect status 200
+    timeout check {{ MARIADB_CLUSTER.check.timeout_seconds }}s
+{% for instance in MARIADB_CLUSTER.name | mariadb_instance_names(MARIADB_CLUSTER.instances) %}
+    server {{ instance }} {{ instance }}.{{ application_id }}.svc.{{ NETWORK_KUBERNETES_DOMAIN }}:{{ MARIADB_INTERNAL_PORT }} check port {{ MARIADB_ELECTOR_PORT }} resolvers cluster resolve-prefer ipv4 init-addr none inter 1s fastinter 500ms downinter 1s fall {{ MARIADB_CLUSTER.check.fall }} rise 1 on-marked-down shutdown-sessions
+{% endfor %}

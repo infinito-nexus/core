@@ -1,0 +1,47 @@
+---
+- name: "⏳ Wait until one instance takes writes"
+  ansible.builtin.shell: >- # nocheck: container-exec-resolver  the writer is found by the label the instance got with the Lease
+    container exec {{ OPENLDAP_WRITER_ADDRESS }}
+    ldapsearch -Q -LLL -Y EXTERNAL -H ldapi:/// -s base -b {{ OPENLDAP_HA_DATABASE_DN | quote }} olcReadOnly
+  register: openldap_writer_open
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  changed_when: false
+  retries: "{{ OPENLDAP_CLUSTER.ask_again.tries }}"
+  delay: "{{ OPENLDAP_CLUSTER.ask_again.seconds }}"
+  until: "openldap_writer_open.rc == 0 and 'olcReadOnly: FALSE' in openldap_writer_open.stdout_lines"
+
+- name: "🔎 Learn which users keep their password"
+  ansible.builtin.shell: >- # nocheck: container-exec-resolver  the writer is found by the label the instance got with the Lease
+    container exec -i {{ OPENLDAP_WRITER_ADDRESS }}
+    ldapwhoami -x -H ldapi:/// -D {{ _ldap_user_dn | quote }} -y /dev/stdin
+  args:
+    stdin: "{{ item.value.password }}"
+    stdin_add_newline: false
+  vars:
+    _ldap_user_dn: "{{ item.value | ldap_user_dn(LDAP.USER.ATTRIBUTES.ID, LDAP.DN.OU.USERS) }}"
+  register: openldap_logins
+  loop: "{{ OPENLDAP_USERS | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  changed_when: false
+  failed_when: openldap_logins.rc not in [0, 49]
+  when: OPENLDAP_PROVISION_USERS | bool
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "📂 Provision through the writer"
+  include_tasks: ha/03_provision.yml
+  vars:
+    OPENLDAP_PRIMARY_CID: "{{ OPENLDAP_WRITER_ADDRESS }}"
+    OPENLDAP_PRIMARY_NODE: "{{ STACK_HOST }}"
+    OPENLDAP_KEPT_LOGINS: >-
+      {{
+        openldap_logins.results
+        | rejectattr('skipped', 'defined')
+        | selectattr('rc', 'equalto', 0)
+        | map(attribute='item.value')
+        | map('ldap_user_dn', LDAP.USER.ATTRIBUTES.ID, LDAP.DN.OU.USERS)
+        | list
+      }}

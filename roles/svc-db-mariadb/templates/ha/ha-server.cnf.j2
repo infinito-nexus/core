@@ -17,3 +17,11 @@ rpl_semi_sync_master_wait_point = AFTER_SYNC
 rpl_semi_sync_master_wait_no_slave = 1
 rpl_semi_sync_master_timeout = 4294967295
 slave_net_timeout = 4
+{% if IS_KUBERNETES_MODE | bool %}
+innodb_flush_log_at_trx_commit = 3
+skip_slave_start = 1
+replicate_annotate_row_events = 0
+
+[mariadb-client-writer]
+init-command = "EXECUTE IMMEDIATE IF(@@GLOBAL.read_only = 'OFF', 'DO 0', 'SIGNAL SQLSTATE ''45000'' SET MESSAGE_TEXT = ''this instance is not the writer''')"
+{% endif %}

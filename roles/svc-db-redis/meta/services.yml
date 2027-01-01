@@ -7,8 +7,9 @@ redis:
     swarm:
       enabled: true
     kubernetes:
-      enabled: false
-      write_service: redis-master
+      enabled: true
+      own_cluster: true
+      write_service: redis-central
   # nocheck: default-placement-manager  central cache engine, node-local on-disk state (ACL file + optional AOF); the HA form pins each instance to its host instead
   placement: manager
   rights:
@@ -29,6 +30,45 @@ redis:
   mem_reservation: "128m"
   mem_limit: "512m"
   pids_limit: 512
+  cluster:
+    name: redis
+    instances: 3
+    storage: 2GB
+    storage_class: local-path
+    connections: 4000
+    alive_port: 8404
+    admin_port: 8405
+    drain_seconds: 5
+    grace_seconds: 40
+    max_lag_seconds: 3
+    loss_seconds: 10
+    check:
+      timeout_seconds: 2
+      fall: 2
+    keeper:
+      answer_seconds: 2
+      interval_seconds: 1
+      patience: 5
+      silence_seconds: 25
+      cpus: 0.2
+      mem_reservation: 16m
+      mem_limit: 64m
+    leave:
+      seconds: 20
+      tries: 5
+      pause_ms: 5000
+    targets:
+      dead: 90
+      hangs: 90
+      cut: 90
+      two: 300
+      pod: 30
+      all: 90
+      volume: 90
+      copies: 300
+      move: 10
+      change: 10
+      proxy: 10
   ports:
     local:
       redis: 6379

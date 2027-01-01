@@ -12,21 +12,39 @@ BKP_KUBERNETES_2_LOCAL_HOSTS_OUTSIDE: >-
      | difference(groups['svc-k3s-member'] | default([])) }}
 BKP_KUBERNETES_2_LOCAL_SHARED_FILES:
   - roles/svc-bkp-kubernetes-2-local/files/python/recover.py
-  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/ask_postgres.sh
-  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/dump/central_postgres.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/ask/mariadb.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/ask/openldap.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/ask/postgres.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/dump/central/mariadb.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/dump/central/openldap.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/dump/central/postgres.sh
   - roles/svc-bkp-kubernetes-2-local/files/shell/pod/dump/mariadb.sh
   - roles/svc-bkp-kubernetes-2-local/files/shell/pod/dump/postgres.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/keep_result.sh
   - roles/svc-bkp-kubernetes-2-local/files/shell/pod/measure_files.sh
   - roles/svc-bkp-kubernetes-2-local/files/shell/pod/receive_files.sh
-  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/replay/central_postgres.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/replay/central/mariadb.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/replay/central/openldap.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/replay/central/postgres.sh
   - roles/svc-bkp-kubernetes-2-local/files/shell/pod/replay/mariadb.sh
   - roles/svc-bkp-kubernetes-2-local/files/shell/pod/replay/postgres.sh
   - roles/svc-bkp-kubernetes-2-local/files/shell/pod/send_files.sh
   - roles/svc-bkp-kubernetes-2-local/files/shell/pod/set_rights.sh
-  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/swap/central_postgres.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/swap/central/mariadb.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/swap/central/postgres.sh
   - roles/svc-bkp-kubernetes-2-local/files/shell/pod/swap/mariadb.sh
   - roles/svc-bkp-kubernetes-2-local/files/shell/pod/swap/postgres.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/tell_result.sh
   - roles/svc-bkp-kubernetes-2-local/files/shell/pod/while_awaited.sh
+  - roles/svc-bkp-kubernetes-2-local/files/sql/mariadb/administrators.sql
+  - roles/svc-bkp-kubernetes-2-local/files/sql/mariadb/databases.sql
+  - roles/svc-bkp-kubernetes-2-local/files/sql/mariadb/foreign.sql
+  - roles/svc-bkp-kubernetes-2-local/files/sql/mariadb/leftovers.sql
+  - roles/svc-bkp-kubernetes-2-local/files/sql/mariadb/owner.sql
+  - roles/svc-bkp-kubernetes-2-local/files/sql/mariadb/prepare.sql
+  - roles/svc-bkp-kubernetes-2-local/files/sql/mariadb/swap.sql
+  - roles/svc-bkp-kubernetes-2-local/files/sql/mariadb/tables.sql
+  - roles/svc-bkp-kubernetes-2-local/files/sql/mariadb/views.sql
   - roles/svc-bkp-kubernetes-2-local/files/sql/postgres/administrators.sql
   - roles/svc-bkp-kubernetes-2-local/files/sql/postgres/databases.sql
   - roles/svc-bkp-kubernetes-2-local/files/sql/postgres/drop.sql
@@ -42,6 +60,7 @@ BKP_KUBERNETES_2_LOCAL_SHARED_FILES:
   - utils/kubernetes/backup/cluster.py
   - utils/kubernetes/backup/content.py
   - utils/kubernetes/backup/copies.py
+  - utils/kubernetes/backup/directory.py
   - utils/kubernetes/backup/errors.py
   - utils/kubernetes/backup/folders.py
   - utils/kubernetes/backup/generation.py
@@ -54,6 +73,7 @@ BKP_KUBERNETES_2_LOCAL_SHARED_FILES:
   - utils/kubernetes/backup/settings.py
   - utils/kubernetes/backup/workloads.py
   - utils/kubernetes/cluster.py
+  - utils/kubernetes/engines.py
   - utils/kubernetes/errors.py
   - utils/kubernetes/model.py
   - utils/kubernetes/probe/__init__.py

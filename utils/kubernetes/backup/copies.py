@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from utils.kubernetes.backup.central import ENGINE, check_name
+from utils.kubernetes.backup.central import check_name, engine_of
 from utils.kubernetes.backup.content import check_dump, check_files, dump_path
 from utils.kubernetes.backup.errors import BackupError
 from utils.kubernetes.backup.settings import Central
@@ -99,12 +99,15 @@ def with_rest(app: App, saved: Mapping[str, Any]) -> App:
         with it because no app had them.
 
     Raises:
-        BackupError: the manifest has a name for one that no database can have.
+        BackupError: the manifest has a name for one that no database can have,
+            or an engine that no backup knows.
     """
     found = []
     for claim, entry in saved.items():
-        role, _, engine = entry.get("central", "").partition("/")
-        if role == app.role:
-            name = check_name(claim.removeprefix(f"{ENGINE}_"))
-            found.append(Central(role, engine, ENGINE, name))
+        role, _, cluster = entry.get("central", "").partition("/")
+        if role == app.role and claim not in app.dumps():
+            engine = entry["engine"]
+            engine_of(engine)
+            name = check_name(claim.removeprefix(f"{engine}_"))
+            found.append(Central(role, cluster, engine, name))
     return replace(app, central=(*app.central, *found))

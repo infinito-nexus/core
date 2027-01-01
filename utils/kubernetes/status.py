@@ -28,6 +28,7 @@ STUCK = frozenset(
 REVISIONS = ("pod-template-hash", "controller-revision-hash")
 ENGINE_LABEL = "cnpg.io/cluster"
 INSTANCE_LABEL = "cnpg.io/podRole"
+WRITER_MARK = {"infinito.nexus/engine-role": "writer"}
 INSTANCE = "instance"
 SIGN_IN_SUFFIX = "-sign-in"
 HEALTHY = "Cluster in healthy state"
@@ -117,11 +118,13 @@ def instances_on(
         The pods of its instances on the other servers, and those on the
         lost ones or on none, which nobody can start anew or end.
     """
-    mark = {**pod_labels(item), INSTANCE_LABEL: INSTANCE}.items()
+    extra = {INSTANCE_LABEL: INSTANCE} if item["kind"] == "Cluster" else {}
+    mark = {**pod_labels(item), **extra}
     here: list[dict[str, Any]] = []
     away: list[dict[str, Any]] = []
     for pod in pods:
-        if mark <= labels_on(pod).items():
+        labels = labels_on(pod)
+        if all(labels.get(key) == value for key, value in mark.items()):
             gone = (pod.get("spec") or {}).get("nodeName", NOWHERE) in lost
             (away if gone else here).append(pod)
     return here, away
@@ -161,6 +164,34 @@ def has_instances(
     )
 
 
+def has_majority(
+    item: dict[str, Any], pods: Iterable[dict[str, Any]], lost: Collection[str]
+) -> bool:
+    """
+    Args:
+        item: a StatefulSet as the cluster reports it.
+        pods: the pods of its namespace.
+        lost: the names of the servers that do not answer.
+
+    Returns:
+        Whether every replica on another server is ready with the newest
+        template, and whether they are a majority. The one on a lost server, or
+        the one that finds no server because its volume is there, is missing
+        until the server is back.
+    """
+    wanted = item["spec"]["replicas"]
+    newest = (item.get("status") or {}).get("updateRevision")
+    here, away = instances_on(item, pods, {*lost, NOWHERE})
+    spared = min(len(away), (wanted - 1) // 2)
+    ready = [
+        pod
+        for pod in here
+        if "Ready" in reached({**pod, "kind": "Pod"})
+        and labels_on(pod).get(REVISIONS[1]) == newest
+    ]
+    return is_seen(item) and len(ready) == len(here) and wanted - spared <= len(ready)
+
+
 def is_running(
     item: dict[str, Any],
     pods: Iterable[dict[str, Any]] = (),
@@ -175,9 +206,10 @@ def is_running(
     Returns:
         Whether a Job is complete or parked, a DaemonSet runs its current
         template on every server it is meant for, or every replica of another
-        workload does. A kind of an add-on is ready once the cluster knows it,
-        a database cluster as :func:`has_instances` says, and a login or a
-        database once the engine took over its newest settings.
+        workload does. While a server is lost, a StatefulSet needs what
+        :func:`has_majority` says. A kind of an add-on is ready once the cluster
+        knows it, a database cluster as :func:`has_instances` says, and a login
+        or a database once the engine took over its newest settings.
 
     Raises:
         ClusterError: a Job used up its attempts.
@@ -187,6 +219,8 @@ def is_running(
         return "Established" in reached(item)
     if item["kind"] == "Cluster":
         return has_instances(item, pods, lost)
+    if item["kind"] == "StatefulSet" and lost:
+        return has_majority(item, pods, lost)
     if item["kind"] in SETTINGS:
         return status.get("applied") is True and is_seen(item)
     if item["kind"] == "Job":

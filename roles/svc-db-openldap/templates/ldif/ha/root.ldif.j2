@@ -1,0 +1,7 @@
+{% set _dc = (LDAP.DN.ROOT | regex_search('dc=([^,]+)', '\\1')) | first %}
+dn: {{ LDAP.DN.ROOT }}
+objectClass: top
+objectClass: dcObject
+objectClass: organization
+dc: {{ _dc }}
+o: {{ _dc }}

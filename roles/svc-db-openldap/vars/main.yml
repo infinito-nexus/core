@@ -94,6 +94,8 @@ OPENLDAP_SCHEMAS:
 
 OPENLDAP_DB: "{{ lookup('db_instances', application_id) }}"
 OPENLDAP_HA: "{{ OPENLDAP_DB.form == 'ha' }}"
+OPENLDAP_ELECTS: "{{ OPENLDAP_DB.form in ['ha', 'cluster'] }}"
+OPENLDAP_KEPT_LOGINS: []
 OPENLDAP_HA_HOST_IDS: "{{ OPENLDAP_DB.instances | map(attribute='host_id') | list }}"
 OPENLDAP_HA_INSTANCE_PORT: "{{ lookup('config', application_id, 'services.openldap.ports.internal.instance') }}"
 OPENLDAP_CONTAINER_PORT: "{{ OPENLDAP_HA_INSTANCE_PORT if OPENLDAP_HA | bool else lookup('config', application_id, 'services.openldap.ports.internal.ldap') }}"
@@ -106,6 +108,75 @@ OPENLDAP_HA_ETCD_PASSWORD: "{{ lookup('config', application_id, 'secrets.credent
 OPENLDAP_HA_ETCD_USER: "{{ lookup('config', application_id, 'services.etcd.user') }}"
 OPENLDAP_HA_ETCD_KEY: "{{ lookup('config', application_id, 'services.etcd.prefix') }}writer"
 OPENLDAP_HA_DATABASE_DN: "olcDatabase={1}mdb,cn=config"
+
+OPENLDAP_CLUSTER: "{{ lookup('config', application_id, 'services.openldap.cluster') }}"
+OPENLDAP_WRITE_PORT: "{{ lookup('config', application_id, 'services.openldap.ports.internal.ldap') }}"
+OPENLDAP_WRITER_ADDRESS: "{{ OPENLDAP_CLUSTER.name }}-writer.{{ application_id }}.svc"
+OPENLDAP_LAST_INSTANCE: "{{ OPENLDAP_CLUSTER.name | openldap_instance_names(OPENLDAP_CLUSTER.instances) | last }}"
+OPENLDAP_BUILT_IMAGE: "{{ lookup('image', application_id, 'openldap') }}"
+OPENLDAP_PROXY_SIZES: "{{ lookup('config', 'sys-svc-compose', 'services.haproxy') }}"
+OPENLDAP_SETTING_KINDS: [ConfigMap, Secret]
+OPENLDAP_CLUSTER_KINDS:
+  - ConfigMap
+  - PodDisruptionBudget
+  - Role
+  - RoleBinding
+  - ServiceAccount
+OPENLDAP_CLUSTER_LABELS:
+  infinito.nexus/role: "{{ application_id }}"
+  app.kubernetes.io/managed-by: infinito
+OPENLDAP_CLUSTER_SETTINGS:
+  name: "{{ OPENLDAP_CLUSTER.name }}"
+  instances: "{{ OPENLDAP_CLUSTER.instances }}"
+  storage: "{{ OPENLDAP_CLUSTER.storage }}"
+  storage_class: "{{ OPENLDAP_CLUSTER.storage_class }}"
+  user: "{{ OPENLDAP_CLUSTER.user }}"
+  node_loss_seconds: "{{ KUBERNETES_NODE_LOSS_SECONDS | int }}"
+  grace_seconds: "{{ OPENLDAP_CLUSTER.grace_seconds }}"
+  loopback: "{{ NETWORK_LOOPBACK_IPV4 }}"
+  port: "{{ OPENLDAP_WRITE_PORT | int }}"
+  instance_ports:
+    instance: "{{ OPENLDAP_HA_INSTANCE_PORT | int }}"
+    writer: "{{ OPENLDAP_HA_WRITER_PORT | int }}"
+  api_port: "{{ lookup('config', 'svc-db-cloudnativepg', 'services.cloudnativepg.ports.internal.api') | int }}"
+  closed_ranges: "{{ NETWORK_KUBERNETES_CLOSED_CIDRS }}"
+  consumers: "{{ lookup('network_consumers', application_id) }}"
+  dns_rule: "{{ NETWORK_KUBERNETES_DNS_RULE }}"
+  write_service: "{{ lookup('config', application_id, 'services.openldap.modes.kubernetes.write_service') }}"
+  log_level: "{{ OPENLDAP_CLUSTER.log_level }}"
+  open_files: "{{ OPENLDAP_CLUSTER.open_files }}"
+  answer_seconds: "{{ OPENLDAP_CLUSTER.answer_seconds }}"
+  leave_seconds: "{{ OPENLDAP_CLUSTER.leave_seconds }}"
+  send_seconds: "{{ OPENLDAP_CLUSTER.send_seconds }}"
+  send_buffer: "{{ OPENLDAP_CLUSTER.send_buffer }}"
+  receive_buffer: "{{ OPENLDAP_CLUSTER.receive_buffer }}"
+  root_password: "{{ OPENLDAP_BIND_PW }}"
+  internal:
+    replica_password: "{{ OPENLDAP_HA_ETCD_PASSWORD }}"
+  tree:
+    suffix: "{{ LDAP.DN.ROOT }}"
+    root_dn: "{{ OPENLDAP_BIND_DN }}"
+    schemas: "{{ OPENLDAP_SCHEMAS }}"
+    uid_max_length: "{{ IAM_ACCOUNT_MAX_LENGTH }}"
+    editor_group_dns: "{{ OPENLDAP_DIRECTORY_EDITOR_GROUP_DNS }}"
+  scripts:
+    common.sh: "{{ lookup('file', 'shell/kubernetes/common.sh') }}"
+    openldap.sh: "{{ lookup('file', 'shell/kubernetes/openldap.sh') }}"
+    load.sh: "{{ lookup('file', 'shell/kubernetes/load.sh') }}"
+    state.sh: "{{ lookup('file', 'shell/kubernetes/state.sh') }}"
+    ready.sh: "{{ lookup('file', 'shell/kubernetes/ready.sh') }}"
+    alive.sh: "{{ lookup('file', 'shell/kubernetes/alive.sh') }}"
+    close_writes.ldif: "{{ lookup('file', 'ldif/kubernetes/close_writes.ldif') }}"
+    refuse_instances.ldif: "{{ lookup('file', 'ldif/kubernetes/refuse_instances.ldif') }}"
+  sizes: "{{ lookup('config', application_id, 'services.openldap') }}"
+  proxy:
+    image: "{{ OPENLDAP_PROXY_SIZES.image }}:{{ OPENLDAP_PROXY_SIZES.version }}"
+    config: "{{ lookup('template', 'kubernetes/haproxy.cfg.j2') }}"
+    ready_port: "{{ OPENLDAP_CLUSTER.alive_port | int }}"
+    drain_seconds: "{{ OPENLDAP_CLUSTER.drain_seconds | int }}"
+    cpus: "{{ OPENLDAP_PROXY_SIZES.cpus }}"
+    mem_reservation: "{{ OPENLDAP_PROXY_SIZES.mem_reservation }}"
+    mem_limit: "{{ OPENLDAP_PROXY_SIZES.mem_limit }}"
 
 OPENLDAP_PYTHON_HEADER_PACKAGE_TEMPLATES_BY_OS_FAMILY:
   Debian:

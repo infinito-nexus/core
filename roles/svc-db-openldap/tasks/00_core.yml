@@ -4,7 +4,7 @@
 - name: "🛑 Refuse public LDAPS on a swarm deploy before OpenLDAP starts"
   ansible.builtin.assert:
     that:
-      - not (IS_SWARM_MODE | bool and OPENLDAP_NETWORK_SWITCH_PUBLIC | bool)
+      - not (IS_CLUSTER_MODE | bool and OPENLDAP_NETWORK_SWITCH_PUBLIC | bool)
     fail_msg: >-
       services.openldap.network.public is true on a swarm deploy. Public LDAPS
       relays through the stream module of openresty, and in swarm that relay is

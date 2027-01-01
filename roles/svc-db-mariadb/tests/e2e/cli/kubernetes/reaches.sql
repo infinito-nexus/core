@@ -1,0 +1,1 @@
+SELECT MASTER_GTID_WAIT(@place, 5);

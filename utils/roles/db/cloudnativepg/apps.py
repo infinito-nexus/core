@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING, Any
 
 from utils.kubernetes.model import content_name, dns_label
 from utils.kubernetes.stack import PART_LABEL
-from utils.roles.db.cloudnativepg.objects import API, labels_of, named
+from utils.roles.db.cloudnativepg.objects import API
+from utils.roles.db.cluster.objects import labels_of, named
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

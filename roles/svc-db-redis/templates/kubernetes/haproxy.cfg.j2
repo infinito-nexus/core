@@ -1,0 +1,27 @@
+{#
+  Param: application_id  the engine role, which is also the namespace.
+  Param: REDIS_CLUSTER   the `cluster` settings of the engine from its meta.
+#}
+{% set haproxy_engine = entity_name %}
+{% set haproxy_port = REDIS_HA_PORT %}
+{% set haproxy_connections = REDIS_CLUSTER.connections %}
+{% set haproxy_alive_port = REDIS_CLUSTER.alive_port %}
+{% set haproxy_admin_port = REDIS_CLUSTER.admin_port %}
+{% include 'roles/sys-svc-compose/templates/kubernetes/haproxy_front.cfg.j2' %}
+
+
+backend writer
+    option srvtcpka
+    option tcp-check
+    tcp-check connect
+    tcp-check send AUTH\ {{ REDIS_HAPROXY_CHECK_USER }}\ {{ REDIS_HAPROXY_CHECK_PASSWORD }}\r\n
+    tcp-check expect string +OK
+    tcp-check send info\ replication\r\n
+    tcp-check expect string role:master
+    tcp-check expect rstring min_slaves_good_slaves:[1-9]
+    tcp-check send QUIT\r\n
+    tcp-check expect string +OK
+    timeout check {{ REDIS_CLUSTER.check.timeout_seconds }}s
+{% for instance in REDIS_CLUSTER.name | redis_instance_names(REDIS_CLUSTER.instances) %}
+    server {{ instance }} {{ instance }}.{{ application_id }}.svc.{{ NETWORK_KUBERNETES_DOMAIN }}:{{ REDIS_HA_PORT }} check resolvers cluster resolve-prefer ipv4 init-addr none inter 1s fastinter 500ms downinter 1s fall {{ REDIS_CLUSTER.check.fall }} rise 1 on-marked-down shutdown-sessions
+{% endfor %}

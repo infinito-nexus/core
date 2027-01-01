@@ -8,8 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from utils.kubernetes.model import SERVICE_LABEL
-from utils.kubernetes.status import ENGINE_LABEL, INSTANCE, INSTANCE_LABEL
-from utils.roles.db.cloudnativepg.engine import PROXY
+from utils.roles.db.cluster.proxy import PROXY
 from utils.roles.db.faults.cluster import Cluster, RoundError
 
 if TYPE_CHECKING:
@@ -102,8 +101,7 @@ class Records:
                     pod["metadata"]["name"], database
                 )
                 for pod in reached
-                if pod["metadata"]["labels"].get(ENGINE_LABEL) == self.cluster.name
-                and pod["metadata"]["labels"].get(INSTANCE_LABEL) == INSTANCE
+                if self.cluster.is_instance(pod["metadata"]["labels"])
             },
             **{
                 f"proxy-{pod['spec']['nodeName']}-{pod['metadata']['name']}.txt": (

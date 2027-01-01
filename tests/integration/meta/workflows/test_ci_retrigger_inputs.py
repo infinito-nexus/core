@@ -49,6 +49,7 @@ _VALUES = {
     "workspace": "true",
     "workspace_track": "compose",
     "failover": "redis",
+    "kubernetes_data": "mariadb",
 }
 """A value for every dispatch input, distinct from that input's default so a
 dropped one shows up as a missing key rather than as a coincidence."""

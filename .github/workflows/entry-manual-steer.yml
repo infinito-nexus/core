@@ -143,6 +143,18 @@ on:
           - "mariadb"
           - "redis"
           - "openldap"
+      kubernetes_data:
+        description: "☸️ Data suite of the databases on Kubernetes; 'auto' follows the variable"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - "auto"
+          - "all"
+          - "postgres"
+          - "mariadb"
+          - "redis"
+          - "openldap"
 permissions:
   contents: read
 
@@ -177,4 +189,5 @@ jobs:
       migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
       failover: ${{ inputs.failover }}
+      kubernetes_data: ${{ inputs.kubernetes_data }}
     secrets: inherit

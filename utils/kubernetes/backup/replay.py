@@ -11,6 +11,8 @@ from utils.kubernetes.backup.programs import statement
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from utils.kubernetes.backup.settings import Central
+
 FRESH, REPLACED = "infinito_restore", "infinito_replaced"
 LEFT_BY_A_RESTORE = re.compile(rf"(?:{FRESH}|{REPLACED})_[0-9a-f]{{12}}_[0-9a-f]{{8}}")
 
@@ -44,7 +46,41 @@ def names(database: str) -> tuple[str, str]:
     return f"{FRESH}_{own}_{once}", f"{REPLACED}_{own}_{once}"
 
 
-def central_postgres(database: str, digest: str, extensions: Iterable[str]) -> Calls:
+def _texts(engine: str, *acts: str) -> list[str]:
+    return [statement(engine, f"{name}.sql") for name in acts]
+
+
+def central(database: Central, digest: str, extensions: Iterable[str]) -> Calls:
+    """
+    Args:
+        database: the database of a central engine to replace.
+        digest: the checksum of its SQL.
+        extensions: what its tables need.
+    """
+    if database.engine == "mariadb":
+        return _central_mariadb(database.name, digest)
+    return _central_postgres(database.name, digest, extensions)
+
+
+def _central_mariadb(database: str, digest: str) -> Calls:
+    """
+    MariaDB cannot rename a database, so the second call moves every table in one
+    statement, which happens whole or not at all.
+
+    Args:
+        database: the database of a central engine to replace.
+        digest: the checksum of its SQL.
+    """
+    place = (database, *names(database))
+    fill = _texts("mariadb", "owner", "prepare", "leftovers")
+    swap = _texts("mariadb", "owner", "views", "tables", "swap", "leftovers")
+    return Calls(
+        fill=("replay/central/mariadb.sh", digest, *place, *fill),
+        swap=("swap/central/mariadb.sh", *place, *swap),
+    )
+
+
+def _central_postgres(database: str, digest: str, extensions: Iterable[str]) -> Calls:
     """
     Args:
         database: the database of a central engine to replace.
@@ -52,12 +88,11 @@ def central_postgres(database: str, digest: str, extensions: Iterable[str]) -> C
         extensions: what its tables need.
     """
     fresh, replaced = names(database)
-    acts = ("owner", "prepare", "extension", "drop")
-    texts = (statement(f"{name}.sql") for name in acts)
+    texts = _texts("postgres", "owner", "prepare", "extension", "drop")
     place = (database, fresh, replaced)
     return Calls(
-        fill=("replay/central_postgres.sh", digest, *place, *texts, *extensions),
-        swap=("swap/central_postgres.sh", *place, statement("swap.sql")),
+        fill=("replay/central/postgres.sh", digest, *place, *texts, *extensions),
+        swap=("swap/central/postgres.sh", *place, *_texts("postgres", "swap")),
     )
 
 
@@ -68,10 +103,10 @@ def postgres(service: str, digest: str) -> Calls:
         digest: the checksum of its SQL.
     """
     fresh, replaced = names(service)
-    texts = (statement(f"{name}.sql") for name in ("prepare", "drop"))
+    texts = _texts("postgres", "prepare", "drop")
     return Calls(
         fill=("replay/postgres.sh", digest, fresh, replaced, *texts),
-        swap=("swap/postgres.sh", fresh, replaced, statement("swap.sql")),
+        swap=("swap/postgres.sh", fresh, replaced, *_texts("postgres", "swap")),
     )
 
 

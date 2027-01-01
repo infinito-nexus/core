@@ -1,0 +1,3 @@
+#!/bin/sh
+# Param: SERVED - the address a server answers on, the one ldapsearch gets as -H
+[ "$3" = "${SERVED-}" ]

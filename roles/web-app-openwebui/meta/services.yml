@@ -34,7 +34,7 @@ openwebui:
     swarm:
       enabled: true
     kubernetes:
-      enabled: false
+      enabled: true
   # nocheck: default-placement-manager  embedded sqlite engine state; node-local in swarm
   placement: manager
   bond: 1

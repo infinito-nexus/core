@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import re
+import secrets
 import subprocess
 import tempfile
 import threading
@@ -13,17 +14,26 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from utils.kubernetes.backup.errors import BackupError, LostError
-from utils.kubernetes.backup.programs import WHILE_AWAITED, program
+from utils.kubernetes.backup.programs import (
+    KEEP_RESULT,
+    TELL_RESULT,
+    WHILE_AWAITED,
+    program,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
 
+ASK_SECONDS = 30
 CHUNK = 1024 * 1024
 ENDED = ("Failed", "Succeeded")
 FORBIDDEN = "(Forbidden)"
 OBJECT_NAME = re.compile(r"[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?")
 POLL_SECONDS = 2
+RESULTS = "/dev/shm"  # noqa: S108 - in memory, writable in every pod and gone with it
 SHELL = "bash"
+_PENDING = ("absent", "running")
+_ENDS = {"absent": "did not begin", "lost": "ended without a result"}
 
 
 def selector_of(labels: dict[str, str]) -> str:
@@ -209,8 +219,11 @@ class Cluster:
         return found
 
     def _call(self, pod: Pod, name: str, *arguments: str) -> list[str]:
+        return [*self.command, *self._exec(pod, name, *arguments)]
+
+    @staticmethod
+    def _exec(pod: Pod, name: str, *arguments: str) -> list[str]:
         return [
-            *self.command,
             "exec",
             "--stdin",
             "--namespace",
@@ -229,12 +242,15 @@ class Cluster:
     @contextmanager
     def _limited(
         self, call: subprocess.Popen[bytes], name: str, seconds: int
-    ) -> Iterator[None]:
+    ) -> Iterator[threading.Event]:
         """
         Args:
             call: the running program.
             name: its file, named in an error.
             seconds: how long it may run.
+
+        Yields:
+            What is set once that time is over.
 
         Raises:
             BackupError: it did not end in time.
@@ -248,7 +264,7 @@ class Cluster:
         timer = threading.Timer(seconds, end)
         timer.start()
         try:
-            yield
+            yield is_late
         except BackupError as exc:
             if is_late.is_set():
                 raise BackupError(f"{name} did not end in {seconds} seconds") from exc
@@ -306,17 +322,22 @@ class Cluster:
 
         Returns:
             What the program prints.
+
+        Raises:
+            BackupError: it failed, or nobody knows how it ended. The pod keeps the
+                result and is asked for it, because a connection that went through
+                another server can end without the answer or lose it unnoticed.
         """
+        key = secrets.token_hex(8)
         with (
             tempfile.TemporaryFile() as said,
-            tempfile.TemporaryFile() as printed,
             subprocess.Popen(
-                self._call(pod, name, *arguments),
+                self._call(pod, KEEP_RESULT, RESULTS, key, program(name), *arguments),
                 stdin=subprocess.PIPE,
-                stdout=printed,
+                stdout=subprocess.DEVNULL,
                 stderr=said,
             ) as call,
-            self._limited(call, name, self.copy_seconds),
+            self._limited(call, name, self.copy_seconds) as is_late,
         ):
             try:
                 with suppress(BrokenPipeError):
@@ -328,8 +349,84 @@ class Cluster:
             finally:
                 with suppress(BrokenPipeError):
                     call.stdin.close()
-            _ended(call, name, said)
-            return _text(printed)
+            try:
+                code, words = self._result(pod, key, call, is_late)
+            finally:
+                call.kill()
+            if code != "0":
+                raise BackupError(
+                    ": ".join(
+                        filter(
+                            None,
+                            (
+                                f"{name} {_ENDS.get(code, f'ended with {code}')}",
+                                words.strip(),
+                                _text(said).strip(),
+                            ),
+                        )
+                    )
+                )
+            return words
+
+    def _told(self, pod: Pod, key: str) -> tuple[str, str]:
+        """
+        Args:
+            pod: where the program runs.
+            key: the name of its result.
+
+        Returns:
+            What the pod says about it now.
+
+        Raises:
+            BackupError: it says nothing.
+        """
+        told = self.run(self._exec(pod, TELL_RESULT, RESULTS, key))
+        state, _, words = told.partition("\n")
+        if not state:
+            raise BackupError(f"{pod.name} gives an empty answer")
+        return state, words
+
+    def _result(
+        self,
+        pod: Pod,
+        key: str,
+        call: subprocess.Popen[bytes],
+        is_late: threading.Event,
+    ) -> tuple[str, str]:
+        """
+        Args:
+            pod: where the program runs.
+            key: the name of its result.
+            call: the call that brought it its input. It may end long before the
+                program does, or never.
+            is_late: set once the program may run no longer.
+
+        Returns:
+            The code it ended with or a key of ``_ENDS``, and what it printed or
+            said.
+
+        Raises:
+            BackupError: the cluster does not answer any more, or the program still
+                runs when its time is over.
+        """
+        heard = time.monotonic()
+        while True:
+            with suppress(subprocess.TimeoutExpired):
+                call.wait(ASK_SECONDS)
+            is_over = call.poll() is not None
+            try:
+                state, words = self._told(pod, key)
+            except BackupError:
+                if time.monotonic() > heard + 2 * self.answer_seconds:
+                    raise
+            else:
+                heard = time.monotonic()
+                if state not in _PENDING or (is_over and state == "absent"):
+                    return state, words
+                if is_late.is_set():
+                    raise BackupError(f"{pod.name} still runs it")
+            if is_over:
+                time.sleep(POLL_SECONDS)
 
     def hold(self, pod: Pod, name: str, *arguments: str) -> None:
         """

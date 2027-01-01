@@ -7,7 +7,8 @@ mariadb:
     swarm:
       enabled: true
     kubernetes:
-      enabled: false
+      enabled: true
+      own_cluster: true
       write_service: mariadb
   # nocheck: default-placement-manager  the manager placement applies to the standalone form only; HA instances pin per host via the instance model
   placement: manager
@@ -16,6 +17,41 @@ mariadb:
     writable:
       - /run/mysqld
       - /tmp
+  cluster:
+    name: mariadb
+    instances: 3
+    storage: 20GB
+    storage_class: local-path
+    grace_seconds: 60
+    failed_starts: 3
+    seed_silence_seconds: 60
+    ask_again:
+      tries: 12
+      seconds: 5
+    alive_port: 8404
+    admin_port: 8405
+    connections: 151
+    drain_seconds: 5
+    check:
+      timeout_seconds: 2
+      fall: 3
+    targets:
+      dead: 90
+      hangs: 90
+      cut: 90
+      two: 300
+      pod: 30
+      all: 90
+      volume: 90
+      copies: 300
+      move: 10
+      change: 10
+      proxy: 10
+    sign_in:
+      seconds: 180
+      cpus: 0.2
+      mem_reservation: 16m
+      mem_limit: 64m
   bond: 1
   enabled: true
   shared: true

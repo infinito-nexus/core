@@ -1,0 +1,3 @@
+dn: olcDatabase={2}null,cn=config
+changetype: modify
+delete: olcRootPW

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import contextlib
 import io
 import json
@@ -10,11 +11,15 @@ import unittest.mock
 from pathlib import Path
 
 from infinito_elector_src.lock import LockError
+from infinito_elector_src.mariadb import MariaDBRole
+from infinito_elector_src.mariadb_sealed import SealedMariaDBRole
 from infinito_elector_src.mariadb_seed import (
     ASK_AGAIN_EXIT_CODE,
     EVERY_PEER_EMPTY_EXIT_CODE,
     Donor,
     backup_argv,
+    is_alone,
+    main,
     own_address,
     request_seed,
     seed_position,
@@ -53,6 +58,12 @@ class FakeProcess:
 
     def close(self) -> None:
         return
+
+    def kill(self) -> None:
+        self.done = True
+
+    def wait(self) -> int:
+        return -9
 
 
 class FakeRole:
@@ -103,7 +114,7 @@ class TestDonor(unittest.TestCase):
     def tearDown(self) -> None:
         self.scratch.cleanup()
 
-    def _donor(self, kind: str | None) -> Donor:
+    def _donor(self, kind: str | None, pausing: bool = True) -> Donor:
         def popen(argv, **kwargs):
             process = FakeProcess(argv, **kwargs)
             self.started.append(process)
@@ -117,6 +128,7 @@ class TestDonor(unittest.TestCase):
             seed_relay="/opt/db-elector/seed_relay.py",
             user="mysql",
             socket="/run/mysqld/mysqld.sock",
+            pausing=pausing,
             popen=popen,
             clock=lambda: 1000.0,
         )
@@ -128,6 +140,14 @@ class TestDonor(unittest.TestCase):
         self.assertEqual(relay.argv[2:5], ["send", PEER, "4444"])
         self.assertIs(relay.kwargs["stdin"], backup)
 
+    def test_only_a_replica_that_is_not_sealed_pauses_for_its_copy(self) -> None:
+        pauses = []
+        for kind, pausing in (("replica", True), ("replica", False), ("writer", True)):
+            self.started.clear()
+            self._donor(kind, pausing).handle(_request())
+            pauses.append("--safe-slave-backup" in self.started[0].argv)
+        self.assertEqual([True, False, False], pauses)
+
     def test_a_second_request_waits_for_the_running_stream(self) -> None:
         donor = self._donor("replica")
         donor.handle(_request(stamp=1000))
@@ -135,6 +155,23 @@ class TestDonor(unittest.TestCase):
         for process in self.started:
             process.done = True
         self.assertEqual(donor.handle(_request(stamp=1001)), 202)
+
+    def test_the_receiver_is_known_as_long_as_its_copy_runs(self) -> None:
+        donor = self._donor("writer")
+        self.assertIsNone(donor.receiver())
+        donor.handle(_request())
+        self.assertEqual("m3", donor.receiver())
+        self.started[1].done = True
+        self.assertIsNone(donor.receiver())
+
+    def test_a_backup_that_waits_after_its_relay_ended_is_ended(self) -> None:
+        donor = self._donor("replica")
+        donor.handle(_request(stamp=1000))
+        backup, relay = self.started
+        relay.done = True
+        self.assertEqual(donor.handle(_request(stamp=1001)), 202)
+        self.assertTrue(backup.done)
+        self.assertEqual(len(self.started), 4)
 
     def test_a_request_that_started_a_stream_cannot_be_replayed(self) -> None:
         donor = self._donor("replica")
@@ -280,14 +317,19 @@ class FakeStore:
         self.revision = revision
         self.written = written
         self.down = False
+        self.refuses_words = False
 
 
 class FakeNote:
+    place = "etcd"
+
     def __init__(self, store: FakeStore, host: str) -> None:
         self.store = store
         self.host = host
 
     def publish(self) -> None:
+        if self.store.refuses_words:
+            raise LockError("refused")
         self._up().revision += 1
         self.store.written[self.host] = self.store.revision
 
@@ -309,7 +351,13 @@ class TestWithoutDonor(unittest.TestCase):
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             code = without_donor(
                 note=lambda host: FakeNote(store, host),
-                **{"host_id": "m1", "peers": PEERS, "founder": True, **changed},
+                **{
+                    "host_id": "m1",
+                    "peers": PEERS,
+                    "founder": True,
+                    "sealed": False,
+                    **changed,
+                },
             )
         return code, stdout.getvalue(), stderr.getvalue()
 
@@ -344,6 +392,56 @@ class TestWithoutDonor(unittest.TestCase):
             self.settle(FakeStore(10), asked_at=8)[:2], (ASK_AGAIN_EXIT_CODE, "8\n")
         )
 
+    def test_a_waiting_founder_says_that_it_is_empty_to_a_sealed_writer(self) -> None:
+        for sealed, own in ((True, {"m1": 11}), (False, {})):
+            with self.subTest(sealed=sealed):
+                store = FakeStore(10, m2=9)
+                self.settle(store, asked_at=8, sealed=sealed)
+                self.assertEqual(store.written, {"m2": 9, **own})
+
+    def test_a_founder_whose_word_is_refused_keeps_its_question(self) -> None:
+        store = FakeStore(10, m2=9)
+        store.refuses_words = True
+        self.assertEqual(
+            self.settle(store, asked_at=8, sealed=True)[:2],
+            (ASK_AGAIN_EXIT_CODE, "8\n"),
+        )
+
+    def test_a_founder_that_creates_says_no_new_word(self) -> None:
+        store = FakeStore(10, m2=9, m3=10)
+        self.settle(store, asked_at=8, sealed=True)
+        self.assertNotIn("m1", store.written)
+
+    def test_only_the_role_of_a_sealed_writer_gets_the_word_of_the_founder(
+        self,
+    ) -> None:
+        config = "infinito_elector_src.config"
+        for kind, words in ((SealedMariaDBRole, {"m1"}), (MariaDBRole, set())):
+            store = FakeStore(10)
+            role = unittest.mock.NonCallableMock(spec=kind, peers=PEERS)
+            args = argparse.Namespace(
+                host_id="m1",
+                peer_addresses=None,
+                port=1,
+                replication_password_file=__file__,
+            )
+            with (
+                self.subTest(kind.__name__),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()),
+                unittest.mock.patch(f"{config}.parse_args", return_value=args),
+                unittest.mock.patch(f"{config}.build_role", return_value=role),
+                unittest.mock.patch(
+                    f"{config}.build_note",
+                    side_effect=lambda _, host, store=store: FakeNote(store, host),
+                ),
+                unittest.mock.patch(
+                    "infinito_elector_src.mariadb_seed.request_seed", return_value=None
+                ),
+            ):
+                self.assertEqual(main(["request", "founder"]), ASK_AGAIN_EXIT_CODE)
+                self.assertEqual(set(store.written), words)
+
     def test_a_rebuilt_store_gets_a_new_question(self) -> None:
         store = FakeStore(3, m2=2, m3=3)
         self.assertEqual(
@@ -363,6 +461,30 @@ class TestWithoutDonor(unittest.TestCase):
         self.assertEqual(
             self.settle(store, peers=("m1",))[0], EVERY_PEER_EMPTY_EXIT_CODE
         )
+
+
+class TestIsAlone(unittest.TestCase):
+    def test_only_a_word_of_every_peer_after_the_question_counts(self) -> None:
+        for later, wanted in ((("m2", "m3"), True), (("m2",), False), ((), False)):
+            store = FakeStore(10, m2=9, m3=10)
+
+            def wait(_seconds: float, store=store, later=later) -> None:
+                for host in later:
+                    FakeNote(store, host).publish()
+
+            with self.subTest(later=later):
+                found = is_alone(
+                    PEERS[1:], lambda host, store=store: FakeNote(store, host), wait
+                )
+                self.assertEqual(wanted, found)
+
+    def test_an_unreachable_store_is_no_answer(self) -> None:
+        store = FakeStore(10)
+        store.down = True
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertFalse(
+                is_alone(PEERS[1:], lambda host: FakeNote(store, host), lambda _: None)
+            )
 
 
 class TestWithdrawNote(unittest.TestCase):
@@ -393,7 +515,9 @@ class TestSeedPosition(unittest.TestCase):
         Path(info.name).unlink()
 
     def test_backup_of_a_writer_records_no_slave_info(self) -> None:
-        self.assertNotIn("--slave-info", backup_argv("mysql", "/s", replica=False))
+        self.assertNotIn(
+            "--slave-info", backup_argv("mysql", "/s", replica=False, pausing=True)
+        )
 
 
 if __name__ == "__main__":

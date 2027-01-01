@@ -117,6 +117,25 @@ class TestMain(unittest.TestCase):
         rc, labels = self.run_plan(plan, [0, 0, 5], matrix.BACKUP_APP)
         self.assertEqual((5, 3), (rc, len(labels)))
 
+    def test_an_empty_engine_gets_its_logins_before_its_databases(self) -> None:
+        named = {
+            "INFINITO_DEPLOY_MODE": "kubernetes",
+            "SWARM_LAB_CONSUMER": "web-app-x",
+        }
+        plan = [(0, "/inv", {matrix.BACKUP_APP: 0}, (matrix.BACKUP_APP,), ())]
+        order = [
+            "save a database and lose its engine",
+            "deploy into the empty engine",
+            "bring the database back",
+        ]
+        for broken in range(4):
+            codes = [0, 0, 0, *(int(place == broken) for place in range(3))]
+            with self.subTest(broken=broken), mock.patch.dict(os.environ, named):
+                rc, labels = self.run_plan(plan, codes, matrix.BACKUP_APP)
+                self.assertEqual(
+                    (int(broken < 3), order[: broken + 1]), (rc, labels[3:])
+                )
+
     def test_the_drill_learns_the_app_of_the_proof_without_a_deploy(self) -> None:
         said = io.StringIO()
         with (

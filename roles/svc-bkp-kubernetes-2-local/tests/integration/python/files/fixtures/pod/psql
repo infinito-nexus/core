@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 DEMO = Path(os.environ["DATABASE"])
-STATEMENTS = Path(os.environ["STATEMENTS"])
+STATEMENTS = Path(os.environ["STATEMENTS"]) / "postgres"
 ONCE = re.compile(r"_[0-9a-f]{8}$")
 
 

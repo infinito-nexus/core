@@ -1,9 +1,18 @@
 ---
 - include_tasks: 00_core.yml
-  when: run_once_svc_db_mariadb is not defined
+  when:
+    - run_once_svc_db_mariadb is not defined
+    - not (IS_KUBERNETES_MODE | bool)
+  vars:
+    application_id: svc-db-mariadb
+
+- include_tasks: 03_kubernetes.yml
+  when:
+    - IS_KUBERNETES_MODE | bool
+    - run_once_svc_db_mariadb is not defined
   vars:
     application_id: svc-db-mariadb
 
 - name: "🎬 Initialize dedicated database"
-  include_tasks: 01_init.yml
+  include_tasks: "{{ '04_kubernetes_consumer.yml' if (IS_KUBERNETES_MODE | bool) else '01_init.yml' }}"
   when: database_init | bool

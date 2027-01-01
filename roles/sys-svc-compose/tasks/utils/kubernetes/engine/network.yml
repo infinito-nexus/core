@@ -1,0 +1,27 @@
+# Param: application_id - the engine role
+# Param: engine_product - the name of the engine
+---
+- name: "🧪 Try whether the cluster enforces the rules of the network"
+  kubernetes_probe:
+    kubeconfig: ""
+    namespace: "{{ application_id }}-check"
+    image: "{{ KUBERNETES_BUSYBOX_IMAGE }}"
+    program: "{{ lookup('file', lookup('path_absolute', 'roles/svc-k8s-api/files/shell/probe.sh')) }}"
+    pushed_image: ""
+    pull_config: ""
+    resolver: "{{ NETWORK_KUBERNETES_DNS_RESOLVER }}"
+    domain: "{{ NETWORK_KUBERNETES_DOMAIN }}"
+    dns_rule: "{{ NETWORK_KUBERNETES_DNS_RULE }}"
+    closed_ranges: "{{ NETWORK_KUBERNETES_CLOSED_CIDRS }}"
+    timeout: "{{ lookup('timeout', 120) | int }}"
+    tests:
+      - network policies
+    temporary: true
+  register: _engine_network
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🛑 Refuse a network without rules, before the first change"
+  ansible.builtin.assert:
+    that: _engine_network.missing | length == 0
+    fail_msg: "{{ ['The cluster cannot run this ' ~ engine_product ~ ', so nothing was changed.'] + _engine_network.missing }}"
+    quiet: true

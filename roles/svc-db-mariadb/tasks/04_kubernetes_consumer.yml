@@ -1,0 +1,63 @@
+---
+- name: "✅ Assert correct context"
+  ansible.builtin.assert:
+    that:
+      - application_id == 'svc-db-mariadb'
+      - database_consumer_id != 'svc-db-mariadb'
+    quiet: true
+
+- name: "🔎 Read which login {{ database_consumer_id }} has"
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - secret
+      - --namespace={{ application_id }}
+      - --selector=infinito.nexus/part={{ database_consumer_id }}
+      - --output=name
+  register: mariadb_consumer_logins
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  changed_when: false
+
+- name: "📁 Give {{ database_consumer_id }} its database and its login"
+  ansible.builtin.command:
+    argv: "{{ MARIADB_ADMIN_CALL }}"
+    stdin: "{{ lookup('template', 'sql/consumer.sql.j2', template_vars={'consumer': MARIADB_CONSUMER}) }}"
+  register: mariadb_consumer_created
+  retries: "{{ MARIADB_CLUSTER.ask_again.tries }}"
+  delay: "{{ MARIADB_CLUSTER.ask_again.seconds }}"
+  until: mariadb_consumer_created is succeeded
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  changed_when: false
+
+- name: "🔌 Close the connections {{ database_consumer_id }} opened with an older password"
+  ansible.builtin.command:
+    argv: "{{ MARIADB_ADMIN_CALL }}"
+    stdin: |
+      SET @db_user := {{ database_username | mariadb_sql_body | mariadb_sql_literal }};
+      {{ lookup('file', 'sql/close_connections.sql') }}
+  register: mariadb_consumer_closed
+  retries: "{{ MARIADB_CLUSTER.ask_again.tries }}"
+  delay: "{{ MARIADB_CLUSTER.ask_again.seconds }}"
+  until: mariadb_consumer_closed is succeeded
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  changed_when: true
+  when: "'secret/' ~ (MARIADB_CONSUMER | mariadb_consumer_login) not in mariadb_consumer_logins.stdout_lines"
+
+- name: "🔑 Keep the login {{ database_consumer_id }} has now"
+  kubernetes_engine:
+    namespace: "{{ application_id }}"
+    labels: "{{ MARIADB_CLUSTER_LABELS }}"
+    part: "{{ database_consumer_id }}"
+    manifests: "{{ application_id | mariadb_consumer_manifests(MARIADB_CONSUMER) | to_json }}"
+    kinds: []
+    kept: []
+    lost: []
+    timeout: "{{ lookup('timeout', 300) | int }}"
+    grace: "{{ lookup('timeout', 60) | int }}"
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true

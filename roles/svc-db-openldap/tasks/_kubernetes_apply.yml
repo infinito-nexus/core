@@ -1,0 +1,27 @@
+# Param: openldap_directory - the directory the instances hold, empty until there is one
+---
+- name: "🛑 Refuse to go on when a restore named another directory meanwhile"
+  include_tasks:
+    file: _kubernetes_unchanged.yml
+    apply:
+      run_once: true
+
+- name: "📒 Apply the instances and their proxies and wait until they run"
+  kubernetes_engine:
+    namespace: "{{ application_id }}"
+    labels: "{{ OPENLDAP_CLUSTER_LABELS }}"
+    part: ""
+    manifests: "{{ application_id | openldap_engine_manifests(OPENLDAP_CLUSTER_SETTINGS | combine(openldap_state_now)) | to_json }}"
+    kinds: "{{ OPENLDAP_CLUSTER_KINDS }}"
+    kept: "{{ ['StatefulSet'] + (OPENLDAP_SETTING_KINDS if openldap_waiting else []) }}"
+    lost: "{{ openldap_lost }}"
+    timeout: "{{ lookup('timeout', 900) | int }}"
+    grace: "{{ lookup('timeout', 180) | int }}"
+  vars:
+    openldap_state_now:
+      held: "{{ openldap_held }}"
+      lost: "{{ openldap_lost }}"
+      image: "{{ engine_image_held }}"
+      directory: "{{ openldap_directory }}"
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true

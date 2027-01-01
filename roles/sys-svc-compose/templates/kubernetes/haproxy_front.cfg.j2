@@ -1,0 +1,40 @@
+{#
+  Param: haproxy_engine       the name of the engine.
+  Param: haproxy_port         its port.
+  Param: haproxy_connections  how many connections the engine takes.
+  Param: haproxy_alive_port   the port that says whether the proxy lives.
+  Param: haproxy_admin_port   the port of its own statistics.
+#}
+global
+    maxconn {{ (haproxy_connections | int) * 2 }}
+    stats socket ipv4@{{ NETWORK_LOOPBACK_IPV4 }}:{{ haproxy_admin_port }} level operator
+
+resolvers cluster
+    parse-resolv-conf
+    resolve_retries 3
+    timeout resolve 1s
+    timeout retry 1s
+    hold valid 1s
+    hold obsolete 5s
+    hold nx 1d
+    hold other 1d
+    hold refused 1d
+    hold timeout 1d
+
+defaults
+    mode tcp
+    timeout connect 3s
+    timeout client 24d
+    timeout server 24d
+
+frontend alive
+    mode http
+    bind :{{ haproxy_alive_port }}
+    timeout client 5s
+    timeout http-request 5s
+    http-request return status 200
+
+frontend {{ haproxy_engine }}
+    bind :{{ haproxy_port }}
+    option clitcpka
+    default_backend writer

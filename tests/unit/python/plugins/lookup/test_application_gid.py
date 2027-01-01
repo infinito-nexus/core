@@ -75,6 +75,35 @@ class TestApplicationGidLookup(unittest.TestCase):
             [10000 + len(self.application_ids)],
         )
 
+    def test_a_role_only_a_kubernetes_cluster_runs_moves_no_other_number(self):
+        swarm = str(Path(self.temp_dir) / "swarm")
+        shutil.copytree(self.roles_dir, swarm)
+        self._add_role(swarm, "svc-dcs-store", swarm=True, kubernetes=False)
+        known = [*self.application_ids, "svc-dcs-store"]
+        before = {name: self.lookup.run([name], roles_dir=swarm) for name in known}
+        grown = str(Path(self.temp_dir) / "grown")
+        shutil.copytree(swarm, grown)
+        self._add_role(grown, "svc-bkp-cluster", swarm=False, kubernetes=True)
+        after = {name: self.lookup.run([name], roles_dir=grown) for name in known}
+        self.assertEqual(after, before)
+        self.assertEqual(
+            self.lookup.run(["svc-bkp-cluster"], roles_dir=grown),
+            [10000 + len(known)],
+        )
+
+    def _add_role(self, roles_dir, name, **modes):
+        meta = Path(roles_dir) / name / "meta"
+        meta.mkdir(parents=True)
+        switches = {"compose": False, "host": False, **modes}
+        dump_yaml(
+            str(meta / "services.yml"),
+            {
+                name.rsplit("-", 1)[-1]: {
+                    "modes": {mode: {"enabled": on} for mode, on in switches.items()}
+                }
+            },
+        )
+
     def test_application_id_not_found(self):
         with self.assertRaises(Exception) as context:
             self.lookup.run(["unknownapp"], roles_dir=self.roles_dir)

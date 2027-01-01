@@ -1,0 +1,26 @@
+---
+- name: "🔎 Look for the backup from before the loss"
+  ansible.builtin.find:
+    paths: "{{ proof.backups }}"
+    patterns: manifest.json
+    recurse: true
+  register: proof_backup
+  failed_when: proof_backup.matched == 0
+
+- name: "⏪ Bring every app of the backup into the empty engine"
+  ansible.builtin.command:
+    argv: "{{ proof.recover + [proof_backup.files | map(attribute='path') | max | dirname, '--no-safety-backup'] }}"
+  changed_when: true
+
+- name: "🔍 Compare the marker with the one that was saved"
+  ansible.builtin.command:
+    argv: "{{ proof.ask }}"
+    stdin: "{{ lookup('file', proof.sql ~ '/read_marker.sql') }}"
+  register: proof_marker
+  changed_when: false
+  failed_when: proof_marker.rc != 0 or proof_marker.stdout_lines[-1:] != ['saved']
+
+- name: "⏳ Wait until '{{ proof.role }}' works again"
+  ansible.builtin.command:
+    argv: [kubectl, rollout, status, deployment, --namespace, "{{ proof.role }}", --timeout=300s]
+  changed_when: false

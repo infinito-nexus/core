@@ -1,4 +1,4 @@
-# covers: utils/roles/db/faults/__main__.py utils/roles/db/faults/clients.py utils/roles/db/faults/cluster.py utils/roles/db/faults/records.py utils/roles/db/faults/rounds.py utils/roles/db/faults/setting.py utils/roles/db/faults/verdict.py
+# covers: utils/roles/db/faults/__main__.py utils/roles/db/faults/clients.py utils/roles/db/faults/cluster.py utils/roles/db/faults/mariadb.py utils/roles/db/faults/own.py utils/roles/db/faults/postgres.py utils/roles/db/faults/records.py utils/roles/db/faults/rounds.py utils/roles/db/faults/setting.py utils/roles/db/faults/verdict.py
 from __future__ import annotations
 
 import itertools
@@ -16,7 +16,14 @@ from typing import Any, ClassVar
 from utils.cache.files import read_text
 from utils.failover.checker import CheckerRun, parse_checker_output
 from utils.kubernetes.model import SERVICE_LABEL
-from utils.kubernetes.status import ENGINE_LABEL, HEALTHY, INSTANCE, INSTANCE_LABEL
+from utils.kubernetes.servers import asks_names
+from utils.kubernetes.status import (
+    ENGINE_LABEL,
+    HEALTHY,
+    INSTANCE,
+    INSTANCE_LABEL,
+    WRITER_MARK,
+)
 from utils.roles.db.faults import cluster as cluster_module
 from utils.roles.db.faults import records, rounds
 from utils.roles.db.faults.__main__ import failed
@@ -29,9 +36,21 @@ from utils.roles.db.faults.clients import (
     manifests,
 )
 from utils.roles.db.faults.cluster import Cluster, RoundError
+from utils.roles.db.faults.mariadb import MariadbCluster
+from utils.roles.db.faults.postgres import PostgresCluster
 from utils.roles.db.faults.records import Records, Sources
-from utils.roles.db.faults.setting import CHANGE, FAULTS, LOSS, REPLICA, Setting
+from utils.roles.db.faults.setting import (
+    CHANGE,
+    COPIES,
+    FAULTS,
+    LOSS,
+    REPLICA,
+    VOLUME,
+    WRITER,
+    Setting,
+)
 from utils.roles.db.faults.verdict import (
+    cut_side,
     held_records,
     is_steady,
     late_writes,
@@ -61,6 +80,7 @@ def _failed(**fields: Any) -> bool:
         "stuck": [],
         "waited_s": 40.0,
         "target_s": 150,
+        "differ": [],
     }
     return failed({**good, **fields})
 
@@ -198,6 +218,10 @@ class TestClients(unittest.TestCase):
         self.assertEqual("s1", places.pop("r1-cut"))
         self.assertEqual({"s2"}, set(places.values()))
 
+    def test_a_client_asks_for_names_as_an_app_does(self) -> None:
+        for spec in self._pods().values():
+            self.assertEqual(asks_names(), spec["dnsConfig"])
+
     def test_the_held_connections_run_twice_to_compare(self) -> None:
         self.assertEqual(3, len(self._pods()))
         self.assertEqual(5, len(self._pods(direct=True)))
@@ -228,9 +252,9 @@ class TestClients(unittest.TestCase):
 
 
 class TestCluster(unittest.TestCase):
-    def _cluster(self) -> Cluster:
+    def _cluster(self) -> PostgresCluster:
         access = {"s1": "one", "s2": "two"}
-        return Cluster("kubectl", access, "svc-db-x", "main", "engine")
+        return PostgresCluster("kubectl", access, "svc-db-x", "main", "engine")
 
     def _answers(self, *answers: Any) -> Any:
         return mock.patch.object(
@@ -276,6 +300,24 @@ class TestCluster(unittest.TestCase):
             cluster.delete_proxy("s2")
         self.assertEqual(("delete", "pod", "p3"), call.call_args.args[:3])
 
+    def test_an_instance_loses_its_own_volume_and_no_shared_one(self) -> None:
+        for pod, own in (("main-1", "data-main-1"), ("main-1", "main-1")):
+            claims = ["data-main-11", "programs", own]
+            volumes = [
+                {"persistentVolumeClaim": {"claimName": name}} for name in claims
+            ]
+            cluster = self._cluster()
+            with (
+                self.subTest(own),
+                mock.patch.object(
+                    cluster, "own", return_value={"spec": {"volumes": [{}, *volumes]}}
+                ),
+                mock.patch.object(cluster, "call") as call,
+            ):
+                cluster.take_volume(pod)
+                gone = call.call_args_list[0].args
+                self.assertEqual({own}, {*claims} & {*gone})
+
     def test_everything_that_is_not_back_is_named(self) -> None:
         ready = {"type": "Ready", "status": "Unknown"}
         reads = {
@@ -307,6 +349,76 @@ class TestCluster(unittest.TestCase):
             self.assertEqual(3, len(cluster.gaps()))
 
 
+class TestMariadb(unittest.TestCase):
+    def setUp(self) -> None:
+        self.cluster = MariadbCluster(
+            "kubectl", {"s1": "one"}, "svc-db-x", "main", "mariadb"
+        )
+        self.pods = [
+            _pod("main-0", "svc-db-x", "s1", **{SERVICE_LABEL: "main"}),
+            _pod("main-1", "svc-db-x", "s2", **{SERVICE_LABEL: "main", **WRITER_MARK}),
+            _pod("main-2", "svc-db-x", "s3", **{SERVICE_LABEL: "main"}),
+            _pod("proxy-a", "svc-db-x", "s2", **{SERVICE_LABEL: "proxy"}),
+        ]
+        self.ready = 3
+        self.answers: dict[str, str] = {}
+        for name, stand_in in (("own", self._own), ("ask", self._ask)):
+            patched = mock.patch.object(self.cluster, name, side_effect=stand_in)
+            setattr(self, name, patched.start())
+            self.addCleanup(patched.stop)
+
+    def _own(self, kind: str, chosen: str) -> dict[str, Any]:
+        if kind == "statefulset":
+            counts = {"readyReplicas": self.ready, "updatedReplicas": 3}
+            return {
+                "metadata": {"generation": 1},
+                "spec": {"replicas": 3},
+                "status": {"observedGeneration": 1, **counts},
+            }
+        marks = dict(
+            entry.split("=", 1) for entry in chosen.partition("=")[2].split(",")
+        )
+        return {
+            "items": [
+                pod
+                for pod in self.pods
+                if marks.items() <= pod["metadata"]["labels"].items()
+            ]
+        }
+
+    def _ask(self, place: list[str], _given: str, *_command: str) -> str:
+        return self.answers.get(place[0], "0")
+
+    def test_the_label_names_the_writer(self) -> None:
+        self.assertEqual(("main-1", "s2"), self.cluster.writer())
+        self.assertEqual({"main-0": "s1", "main-2": "s3"}, self.cluster.replicas())
+
+    def test_a_writer_that_ends_and_a_second_one_are_no_writer(self) -> None:
+        self.pods[2]["metadata"]["labels"] |= WRITER_MARK
+        with self.assertRaisesRegex(RoundError, "2 pods"):
+            self.cluster.writer()
+        self.pods[1]["metadata"]["deletionTimestamp"] = "now"
+        self.assertEqual(("main-2", "s3"), self.cluster.writer())
+
+    def test_a_replica_that_does_not_follow_keeps_the_cluster_from_whole(self) -> None:
+        self.assertEqual([], self.cluster.engine_gaps())
+        self.answers["main-2"] = "-1"
+        self.assertEqual(1, len(self.cluster.engine_gaps()))
+        self.ready = 2
+        self.assertEqual(["2 of 3 instances"], self.cluster.engine_gaps())
+
+    def test_a_replica_with_other_rows_is_named(self) -> None:
+        self.assertEqual([], self.cluster.differing("app"))
+        self.answers["main-0"] = "r1-writer 7 1"
+        self.assertEqual(["main-0"], self.cluster.differing("app"))
+
+    def test_only_plain_values_enter_a_statement(self) -> None:
+        self.cluster.ask_instance("main-0", "app", "SELECT @run;", run="r-1")
+        self.assertEqual("SET @run = 'r-1';\nSELECT @run;", self.ask.call_args.args[1])
+        with self.assertRaisesRegex(RoundError, "no plain value"):
+            self.cluster.ask_instance("main-0", "app", "SELECT @run;", run="r'1")
+
+
 class TestRound(unittest.TestCase):
     REPLICAS: ClassVar = {"main-2": "s2", "main-3": "s3"}
 
@@ -316,7 +428,11 @@ class TestRound(unittest.TestCase):
         self.cluster.namespace = "svc-db-x"
         self.cluster.writer.return_value = ("main-1", "s1")
         self.cluster.replicas.return_value = self.REPLICAS
-        self.cluster.bytes_behind.return_value = 4096
+        self.cluster.PLACE = "DATABASE"
+        self.cluster.UNIT = "bytes"
+        self.cluster.falls_behind.side_effect = sorted
+        self.cluster.behind.return_value = 4096
+        self.cluster.differing.return_value = None
         self.cluster.read.return_value = {"items": []}
         self.cluster.call.return_value = ""
         folder = tempfile.TemporaryDirectory()
@@ -403,6 +519,30 @@ class TestRound(unittest.TestCase):
         ):
             one.finish(cut=True)
         read_back.assert_called_once_with(cut=True)
+
+    def test_the_replicas_are_compared_once_nobody_writes_any_more(self) -> None:
+        one = self._round("cut")
+        self.cluster.places.return_value = {}
+        writing, behind = {"writer", "cut"}, {"writer", "cut"}
+
+        def tell(name: str, *_command: str) -> None:
+            writing.discard(name)
+            one.texts[name] = f"start r1-{name} 1\nack 1 9800\npresent 1\ndone\n"
+
+        def follow(_seconds: int) -> float:
+            behind.intersection_update(writing)
+            return 1.0
+
+        self.cluster.wait_whole.side_effect = follow
+        self.cluster.differing.side_effect = lambda _database: sorted(behind)
+        with (
+            mock.patch.object(rounds.subprocess, "run"),
+            mock.patch.object(one, "start", return_value="app"),
+            mock.patch.object(one, "warm"),
+            mock.patch.object(one, "watch"),
+            mock.patch.object(one, "tell", side_effect=tell),
+        ):
+            self.assertEqual([], one.run()["differ"])
 
     def test_a_loss_is_counted_when_reading_back_needs_every_server(self) -> None:
         one = self._round("hangs")
@@ -526,21 +666,82 @@ class TestRound(unittest.TestCase):
         self.assertEqual(["held-next"], one.silent())
 
     def test_a_second_pause_hides_no_write_beside_the_old_writer(self) -> None:
-        one = self._round("cut")
-        other = "ack 1 9900\nack 2 80000\nack 3 80200\nack 4 90000\n"
-        one.texts = {
-            "writer": f"start r1-writer 1\n{other}",
-            "cut": "start r1-cut 1\nack 1 9900\nack 2 85000\n",
-        }
-        with mock.patch.object(one, "finish"):
-            side = one.beside(FAULT, 200_000)["cut_side"]
+        cut = _run([9900, 85_000])
+        other = _run([9900, 80_000, 80_200, 90_000])
+        side = cut_side(cut, other, FAULT, 200_000)
         self.assertEqual(1, side["confirmed_after_the_move"])
+
+    def test_only_a_fault_may_lose_confirmed_writes(self) -> None:
+        for fault, hits, seconds in (
+            ("move", WRITER, 0),
+            ("proxy", WRITER, 0),
+            (CHANGE, WRITER, 0),
+            ("pod", WRITER, 10),
+            ("all", WRITER, 10),
+            (VOLUME, WRITER, 10),
+            (VOLUME, REPLICA, 0),
+            (COPIES, WRITER, 0),
+        ):
+            one = self._round(fault, may_lose_s=10, hits=hits)
+            one.texts = {"writer": "start r1-writer 1\nack 1 9900\nack 2 10100\n"}
+            with self.subTest(fault, hits=hits):
+                self.assertEqual(seconds, one.counted(FAULT)["may_lose_s"])
+
+    def test_only_the_last_writes_of_the_lost_writer_may_be_missing(self) -> None:
+        moments = {1: 30_000, 2: 99_800, 3: 99_900, 4: 105_000, 5: 190_000, 6: 190_200}
+        written = "".join(f"ack {seq} {at}\n" for seq, at in moments.items())
+        for name, hits, missing, broken in (
+            ("its last ones", "writer", {2, 3}, False),
+            ("one from long before", "writer", {1}, True),
+            ("the first one of the next writer", "writer", {4}, True),
+            ("a later one of the next writer", "writer", {5}, True),
+            ("the last ones of a writer that lives", REPLICA, {2, 3}, True),
+        ):
+            there = "".join(f"present {seq}\n" for seq in moments.keys() - missing)
+            one = self._round("dead", hits=hits, may_lose_s=10)
+            one.texts = {"writer": f"start r1-writer 1\n{written}{there}done\n"}
+            with self.subTest(name):
+                self.assertIs(broken, _failed(**one.counted(100_000)))
+
+    def test_a_writer_that_is_cut_off_may_lose_what_it_took_after_it(self) -> None:
+        alone = [9_700, *range(9_900, 19_900, 200)]
+        cut = _run(alone, present={1}, done=True)
+        side = cut_side(cut, _run([9_900, 30_000]), FAULT, 200_000)
+        self.assertFalse(_failed(cut_side=side, may_lose_s=10))
 
     def test_a_replica_on_a_server_that_stays_falls_behind(self) -> None:
         one = self._round("dead", hits="replica", behind="script")
         self._actions(one)
         self.assertEqual("main-3", self.cluster.hold_back.call_args.args[0])
-        self.assertEqual({"replica": "main-3", "bytes": 4096}, one.found["behind"])
+        self.assertEqual({"unit": "bytes", "main-3": 4096}, one.found["behind"])
+
+    def test_a_round_whose_replica_has_everything_breaks_off(self) -> None:
+        self.cluster.behind.side_effect = [1, 0]
+        one = self._round("pod", behind="script")
+        with (
+            mock.patch.object(rounds.time, "sleep"),
+            self.assertRaisesRegex(RoundError, "not every replica"),
+        ):
+            one.fall_behind(self.REPLICAS, "app")
+
+    def test_the_volume_of_the_writer_or_of_a_replica_goes(self) -> None:
+        for hits, pod in ((WRITER, "main-1"), (REPLICA, "main-2")):
+            with self.subTest(hits):
+                self._round(VOLUME, hits=hits).cause("main-1", "app")
+                self.assertEqual(mock.call(pod), self.cluster.take_volume.call_args)
+
+    def test_every_volume_but_the_one_of_the_writer_goes(self) -> None:
+        self._round(COPIES).cause("main-1", "app")
+        gone = [call.args[0] for call in self.cluster.take_volume.call_args_list]
+        self.assertEqual(sorted(self.REPLICAS), gone)
+
+    def test_a_writer_that_starts_anew_for_its_copies_ends_the_connections(
+        self,
+    ) -> None:
+        setting = self._round(COPIES).setting
+        for seen, ended in (({"works": 1}, False), ({"closed": 1}, True)):
+            with self.subTest(seen):
+                self.assertIs(ended, setting.takes_writer(COPIES, {"held": seen}))
 
     def test_the_word_to_ask_is_repeated_while_no_server_passes_it_on(self) -> None:
         one = self._round("two")
@@ -574,6 +775,7 @@ class TestKeptRecords(unittest.TestCase):
             "web-app-a": [_pod("r1-held-next", "web-app-a", "s2")],
         }
         self.cluster = mock.create_autospec(Cluster, instance=True)
+        self.cluster.is_instance.side_effect = lambda labels: INSTANCE_LABEL in labels
         self.cluster.namespace = "svc-db-x"
         self.cluster.lost = {"s1"}
         self.cluster.name = "main"
@@ -670,6 +872,18 @@ class TestFailed(unittest.TestCase):
         self.assertFalse(_failed(missing=[4], deleted_on_purpose=4))
         self.assertTrue(_failed(deleted_on_purpose=4))
 
+    def test_an_engine_that_copies_later_may_lose_its_last_seconds(self) -> None:
+        def lost(span: float, missing: list[int] | None = None) -> dict[str, Any]:
+            return {"missing": missing or [4, 5], "missing_span_s": span}
+
+        self.assertFalse(_failed(**lost(10.0), may_lose_s=10))
+        self.assertTrue(_failed(**lost(10.1), may_lose_s=10))
+        self.assertTrue(_failed(**lost(0.0), may_lose_s=0))
+        self.assertTrue(_failed(missing=None, missing_span_s=0.0, may_lose_s=10))
+        self.assertTrue(_failed(**lost(0.0), may_lose_s=10, deleted_on_purpose=4))
+        beside = {"confirmed_after_the_move": 0, **lost(10.1)}
+        self.assertTrue(_failed(cut_side=beside, may_lose_s=10))
+
     def test_a_write_confirmed_by_one_server_alone_counts(self) -> None:
         self.assertFalse(_failed(confirmed_with_two_gone=0))
         self.assertTrue(_failed(confirmed_with_two_gone=1))
@@ -679,6 +893,10 @@ class TestFailed(unittest.TestCase):
         self.assertFalse(_failed(cut_side=beside))
         beside["confirmed_after_the_move"] = 1
         self.assertTrue(_failed(cut_side=beside))
+
+    def test_a_replica_with_other_rows_counts(self) -> None:
+        self.assertTrue(_failed(differ=["main-2"]))
+        self.assertFalse(_failed(differ=None))
 
     def test_a_client_that_gets_no_new_connection_counts(self) -> None:
         self.assertTrue(_failed(stuck=["held-waiting"]))

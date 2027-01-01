@@ -50,13 +50,13 @@
     sys_sysctl_parameters: "{{ K3S_SYSCTL_PARAMETERS }}"
 
 - name: "📦 Install the pinned k3s release"
-  get_url_retry:
-    url: "{{ K3S_URL }}"
-    checksum: "sha256:{{ K3S_SHA256 }}"
-    dest: "{{ K3S_BINARY }}"
-    mode: "0755"
-    owner: root
-    group: root
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/fetch.yml') }}"
+  vars:
+    fetch_file: "{{ K3S_BINARY }}"
+    fetch_mode: "0755"
+    fetch_sum: "sha256:{{ K3S_SHA256 }}"
+    fetch_sources: "{{ K3S_SOURCES }}"
+    fetch_limits: "{{ K3S.download }}"
 
 - name: "🔗 Offer the kubectl k3s ships"
   ansible.builtin.file:
@@ -74,6 +74,23 @@
   loop:
     - "{{ K3S_CONFIG_DIR }}"
     - "{{ K3S_JOIN_CONFIG | dirname }}"
+
+- name: "📁 Create the folder k3s reads its own images from at every start"
+  ansible.builtin.file:
+    path: "{{ K3S_IMAGES | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "📦 Install the images of the pinned k3s release"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/fetch.yml') }}"
+  vars:
+    fetch_file: "{{ K3S_IMAGES }}"
+    fetch_mode: "0644"
+    fetch_sum: "sha256:{{ K3S_IMAGES_SHA256 }}"
+    fetch_sources: "{{ K3S_IMAGES_SOURCES }}"
+    fetch_limits: "{{ K3S.download }}"
 
 - name: "🛡️ Install the runtime that keeps an agent off the kernel of its server"
   ansible.builtin.include_tasks: utils/sandbox/install.yml

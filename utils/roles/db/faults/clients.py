@@ -6,10 +6,12 @@ from typing import TYPE_CHECKING, Any
 
 from utils.failover.checker import INTERVAL_S, TIMEOUT_S
 from utils.kubernetes.probe.pods import NOBODY
+from utils.kubernetes.servers import asks_names
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+POSTGRES = "postgres"
 TEST_LABEL = "infinito.nexus/test"
 SCRIPTS = "/scripts"
 SECRETS = "/secrets"
@@ -78,13 +80,20 @@ def cast(
     return found
 
 
-def connection(host: str, port: int, login: Mapping[str, str], database: str) -> str:
+def connection(
+    host: str,
+    port: int,
+    login: Mapping[str, str],
+    database: str,
+    place: str = "DATABASE",
+) -> str:
     """
     Args:
         host: the name or address of the endpoint.
         port: its port.
         login: ``username`` and ``password`` of the app.
         database: the database of the app.
+        place: what the clients call it.
 
     Returns:
         The shell file both client scripts read.
@@ -94,7 +103,7 @@ def connection(host: str, port: int, login: Mapping[str, str], database: str) ->
         "PORT": str(port),
         "USER": login["username"],
         "PASSWORD": login["password"],
-        "DATABASE": database,
+        place: database,
     }
     return "".join(f"{key}={shlex.quote(value)}\n" for key, value in fields.items())
 
@@ -107,6 +116,7 @@ def manifests(
     scripts: Mapping[str, str],
     connections: Mapping[str, str],
     seconds: int,
+    engine: str = POSTGRES,
 ) -> list[dict[str, Any]]:
     """
     Args:
@@ -114,10 +124,11 @@ def manifests(
         round_id: names every object of this round.
         image: the image of the engine, which brings its SQL client.
         clients: the clients of the round.
-        scripts: the text of ``writer.sh`` and ``held.sh``, and of the SQL files
-            of the second one.
+        scripts: the text of ``writer.sh`` and ``held.sh``, and of ``session.sh``
+            of the engine and the files it reads.
         connections: the shell file of each target.
         seconds: how long the clients go on at most.
+        engine: the name of the engine, as ``writer.sh`` knows it.
 
     Returns:
         The objects of the round. The passwords are in the Secret only.
@@ -150,13 +161,20 @@ def manifests(
         ),
     ]
     found += [
-        named("v1", "Pod", client.name, spec=_spec(client, round_id, image, seconds))
+        named(
+            "v1",
+            "Pod",
+            client.name,
+            spec=_spec(client, round_id, image, seconds, engine),
+        )
         for client in clients
     ]
     return found
 
 
-def _spec(client: Client, round_id: str, image: str, seconds: int) -> dict[str, Any]:
+def _spec(
+    client: Client, round_id: str, image: str, seconds: int, engine: str
+) -> dict[str, Any]:
     writes = client.kind == WRITER
     settings = {
         "RUN_ID": f"{round_id}-{client.name}",
@@ -165,7 +183,7 @@ def _spec(client: Client, round_id: str, image: str, seconds: int) -> dict[str, 
     }
     if writes:
         settings |= {
-            "ENGINE": "postgres",
+            "ENGINE": engine,
             "DURATION_S": str(seconds),
             "INTERVAL_S": str(INTERVAL_S),
             "TIMEOUT_S": str(TIMEOUT_S),
@@ -183,6 +201,7 @@ def _spec(client: Client, round_id: str, image: str, seconds: int) -> dict[str, 
         "terminationGracePeriodSeconds": 0,
         "automountServiceAccountToken": False,
         "enableServiceLinks": False,
+        "dnsConfig": asks_names(),
         "tolerations": [{"operator": "Exists"}],
         "securityContext": {
             "runAsNonRoot": True,

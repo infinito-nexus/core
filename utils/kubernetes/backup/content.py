@@ -10,7 +10,7 @@ import tempfile
 import zlib
 from typing import TYPE_CHECKING, Any
 
-from utils.kubernetes.backup import replay
+from utils.kubernetes.backup import directory, replay
 from utils.kubernetes.backup.central import extensions_of, writer
 from utils.kubernetes.backup.cluster import CHUNK, SHELL, Cluster, Pod
 from utils.kubernetes.backup.errors import BackupError
@@ -35,6 +35,7 @@ if TYPE_CHECKING:
 CLOSING = {
     "postgres": b"-- PostgreSQL database dump complete",
     "mariadb": b"-- Dump completed",
+    directory.ENGINE: f"# end of the {directory.WHOLE}\n".encode(),
 }
 _TAIL = 512
 _SIZE = re.compile(rb"(\d+)\s")
@@ -109,7 +110,7 @@ def save_files(
 
 def _database_pod(cluster: Cluster, role: str, database: Database | Central) -> Pod:
     if isinstance(database, Central):
-        return writer(cluster, database.role, database.cluster)
+        return writer(cluster, database.place)
     workloads = cluster.listed(role, "deployments")
     for workload in workloads:
         if name_of(workload) == database.service:
@@ -156,10 +157,10 @@ def save_database(
     pod = _database_pod(cluster, role, database)
     dump_call, more = [f"dump/{database.engine}.sh"], {}
     if isinstance(database, Central):
-        dump_call = [f"dump/central_{database.engine}.sh", database.name]
+        dump_call = [f"dump/central/{database.engine}.sh", database.name]
         more = {
-            "central": f"{database.role}/{database.cluster}",
-            "extensions": extensions_of(cluster, pod, database.name),
+            "central": str(database.place),
+            "extensions": extensions_of(cluster, pod, database),
         }
     size, tail = 0, b""
     with generation.part(role, database.claim, SQL_DIR):
@@ -363,11 +364,15 @@ def restore_database(
 
     Raises:
         BackupError: the database refused the dump, or did not get all of it. The
-            old one stays unless the last call had begun.
+            old one stays as long as the last call has not moved its content.
     """
+    if isinstance(database, Central) and database.engine == directory.ENGINE:
+        place = (database.role, database.cluster)
+        directory.restore(cluster, *place, digest, _read_dump(path))
+        return
     pod = _database_pod(cluster, role, database)
     if isinstance(database, Central):
-        calls = replay.central_postgres(database.name, digest, extensions)
+        calls = replay.central(database, digest, extensions)
     elif database.engine == "mariadb":
         folder = _files_of(cluster, role, database)
         calls = replay.mariadb(database.service, digest, folder)

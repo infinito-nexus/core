@@ -74,13 +74,13 @@ class TestInstall(unittest.TestCase):
             self.assertIn(part, told)
 
     def test_the_download_is_compared_with_the_sum_of_the_role(self) -> None:
-        given = self.download["get_url_retry"]
+        given = self.download["vars"]
         known = _known(_pinned(**{PROCESSOR: SUM}))
-        compared = known.template(trust_as_template(given["checksum"]))
+        compared = known.template(trust_as_template(given["fetch_sum"]))
         self.assertEqual(f"sha512:{SUM}", compared)
-        loaded = known.template(trust_as_template(given["url"]))
-        self.assertTrue(loaded.endswith(f"/{PROCESSOR}/{PROGRAM}"), loaded)
-        self.assertNotIn("{", loaded)
+        for loaded in known.template(trust_as_template(given["fetch_sources"])):
+            self.assertTrue(loaded.endswith(f"/{PROCESSOR}/{PROGRAM}"), loaded)
+            self.assertNotIn("{", loaded)
 
     def test_every_program_of_a_cluster_has_a_place_for_its_sums(self) -> None:
         sums = load_yaml_any(META)["kata"]["gvisor"]["sha512"]

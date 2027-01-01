@@ -22,6 +22,7 @@ Deploy OpenLDAP in a Docker environment with support for TLS-secured communicati
 - **Socket Node Label:** In swarm every host of this role labels its node `LDAP.SERVER.NODE_LABEL=true` (`ldap-socket`), because only these hosts hold the bind-mount source of the `ldapi` socket that host-side clients such as the RBAC sync timer read. A service declares `node_label: "{{ LDAP.SERVER.NODE_LABEL }}"` in its `meta/services.yml` to run next to the directory, as the `cron` service of [web-app-nextcloud](../web-app-nextcloud/README.md) does. In the HA form every host of this role runs an instance, so such a service always finds one beside it. With more than one host and a single instance, both can still land on different labelled hosts. A label stays on a node that leaves the role.
 - **Directory Editor ACL:** Members of the `web-app-lam` and `web-app-phpldapadmin` administrator groups get write access to the data tree, `userPassword` included, so LAM and phpLDAPadmin can set and reset passwords; a changed ACL is applied to an existing directory as well.
 - **Sign-in Log:** The server writes every bind to its container log, which reaches the journal under the tag `svc-db-openldap`. Three lines with the same `conn=` number belong together: `ACCEPT` names the address of the client (for [public LDAPS](#public-ldaps) that of the relay), `BIND` the account and `RESULT` the outcome, where `err=49` is a wrong password or an unknown account.
+- **High availability on Kubernetes:** Three instances on three servers, one of them takes the writes, see [below](#high-availability-on-kubernetes).
 
 ## User Password Update Policy
 
@@ -52,6 +53,73 @@ Until the swarm path has its live proof, a swarm deploy with the switch on stops
 The inventory address only seeds an entry: a deploy writes it into `mail` of an entry that holds no `mail` and never changes an address the entry already holds. A changed inventory `email` therefore does not reach an existing user. Change an existing user's address in the Keycloak console, or in the directory through LAM or phpLDAPadmin.
 
 Under the `mailbox` email policy of `web-app-keycloak`, the deploy applies the mailbox layout to every entry. It attaches `infinitoMailboxUser`, keeps the current `mail` of an entry as its `infinitoSecondaryMail` when that address lies outside `DOMAIN_PRIMARY` and the entry holds no secondary address yet, and then sets `mail` to `<uid>@<DOMAIN_PRIMARY>`. An entry without a kept address gets the inventory address as secondary address, which is seeded the same way, once. An account created at runtime, for example by Keycloak, gets its mailbox address within milliseconds from [sys-ctl-mtn-mailbox-watch](../sys-ctl-mtn-mailbox-watch/README.md). That service follows the data backend through the `syncprov` overlay, which every deploy loads.
+
+## High availability on Kubernetes
+
+The directory runs on Kubernetes, on the cluster [svc-k3s-member](../svc-k3s-member/) builds. It keeps the logins, the passwords, the schemas and the groups of Compose.
+
+**Pods.** Three instances from the image of the role run on three servers, each with a volume of `services.openldap.cluster.storage` on its own server. Each copies from the two others and calculates `memberOf` itself. Beside each server process runs the elector of the Swarm form, here with a Lease of Kubernetes as the lock. Only the holder of the Lease takes writes. No pod runs as root, none has a capability, and the root file system is read-only.
+
+**The name of the directory.** The cluster knows its directory by a random name, the variable `GENERATION` of the StatefulSet. An instance keeps it in a folder of that name on its volume, with the file `complete` once it holds everything. The instances also use the name as their login among each other, so one with another directory cannot mix in.
+
+**An instance never founds a directory.** One that has no complete copy, because its disk is lost or new, copies all entries first. Until then it opens no port, so no app and no other instance can ask it. When no other instance holds the directory, it waits. Only two things bring a directory in: the first deploy, after all three instances said that they hold none, and a restore. When all three volumes are lost, a deploy stops before its first change and asks for the restore.
+
+**How an app gets in.**
+
+- The app connects to `openldap.svc-db-openldap.svc`, with the port, the login and the password it has under Compose.
+- This address leads to a small HAProxy on the server of the app, or on another server while that one has none. The proxy asks every instance whether it is the writer. When the writer moves, the proxy closes the old connections, and the app connects again. A login uses the same address, so it fails while there is no writer.
+- Only the apps that use this directory reach the proxy, on the port of LDAP only. No app reaches an instance.
+- A new password of the apps works after one deploy. The instances restart one after the other, so the old one is refused then and its connections are closed.
+- A new password among the instances (`secrets.credentials.etcd_password`) ends all of them together, because they could not copy from each other during a change one by one. The writes wait until they are back.
+- Public LDAPS is refused: nothing in the cluster takes it from outside.
+
+**What can be lost.** An instance copies a write a moment after the writer confirmed it. When the server of the writer is lost, the last confirmed writes can be lost with it, in one span of `services.openldap.cluster.loss_seconds` at most. Once that server is back with its disk, its instance hands these writes to the others. For this it saves its progress with every write. A writer that does not reach the API closes for writes at most 10 seconds after its last contact, without the network. Another one takes the Lease after 15 seconds at the earliest, so a writer that is cut off is closed before the next one opens. A pod that ends closes for writes first and waits until another instance has its last entry, so a planned change loses nothing.
+
+**Connections to a lost server.** The server changes none of its settings while it waits to send something, so an old connection to a lost server could keep an instance from opening or closing for writes until the kernel gives up after 15 minutes. Therefore it closes a connection that takes nothing for `services.openldap.cluster.send_seconds`. An app that stops reading in the middle of a large answer loses its connection as well, and has to ask again. The buffers of a connection are small (`send_buffer`, `receive_buffer`), so an instance that copies slowly is not taken for a lost one. One on a very slow disk may still lose its connection during its first copy. It then goes on by itself and only takes longer. A server that does not end within `leave_seconds` is ended by force.
+
+**The program that picks the writer stands still.** The cluster asks every ten seconds whether it has gone on lately. After about a minute without a sign it starts the pod again, and another instance takes over. An instance that still copies or repairs its data has not started that program yet, so a slow start ends nothing.
+
+**A writer that hung.** When the server of the writer hangs and wakes up later, another instance may hold the Lease by then. The elector closes its instance in its next look, after 2 to 4 seconds. Until then the old writer still confirms writes, but only for clients whose proxy hung on the same server. The other instances copy these writes too, and where both sides changed the same entry, the later change counts.
+
+**What the writer does not check.** It does not check that another instance copies from it. When it is the last one that runs, it takes writes that lie on its disk only, as the Swarm form does. An instance that fills itself again compares its copy with the instances it reaches, and one is enough. If that one lagged behind the writer, the last entries arrive as soon as the writer is reachable.
+
+**What it needs.** The deploy checks the cluster before its first change and names what is missing: three servers that take pods, the storage class of `services.openldap.cluster.storage_class`, a network that enforces its rules, and a cluster that holds no data of another release line of Debian. The cluster of a customer is refused: `modes.kubernetes.own_cluster` in `meta/services.yml` says so.
+
+**A deploy while a server is lost.** Two servers that answer are enough once the instances exist. New settings, a new image and new passwords wait: Kubernetes renews an instance only while all others run. The deploy names what waits and goes on with the rest. Run it once more when all three are back. The password among the instances always waits for the third server, because all instances have to end together for it.
+
+**A server that never comes back.** [Remove the server](../svc-k3s-member/README.md#operations) with `make k3s-forget-server host=<name>`. The command gives up its instance together with its volume, but only while an instance on another server takes the writes. The instance then starts on another server and copies the directory. If the server is in the wrong hands, change the password of the administrator of the directory, the one among the instances, and those of all users: the directory holds their hashes.
+
+**Backup and restore.** [svc-bkp-kubernetes-2-local](../svc-bkp-kubernetes-2-local/) saves the whole directory with `slapcat`, with passwords and groups. The [guide](../../docs/administration/kubernetes.md#restore-) has the commands. The restore loads the backup into the last instance, beside the directory in use. Only when that reported success, one call gives the cluster the new name. Then the instances restart one after the other: the last one opens the new directory, and the others copy it.
+
+A restore that breaks off before this one call leaves the old directory in use, and nothing happens later. Run it again with `--no-safety-backup`: it removes what the first one left. One that breaks off after the call needs nothing, because Kubernetes finishes the change. Run no deploy of the role during a restore: whichever comes second stops with a message, and the restore has to be run again. `kubectl rollout status statefulset/openldap --namespace svc-db-openldap` shows when it is done.
+
+**All disks lost and no backup.** To begin with an empty directory, delete the cluster and deploy again. The deploy brings the users and groups of the inventory back, but nothing that was added later:
+
+```bash
+kubectl --namespace svc-db-openldap delete statefulset openldap
+```
+
+An instance that still holds a directory keeps this command harmless: the deploy asks all three, and takes over the one it finds.
+
+**Planned move of the writer.** `kubectl drain` moves the writer away first. While one instance is missing, Kubernetes refuses to empty a second server.
+
+**How long the writes wait.** The time runs from the fault to the first confirmed write of a new connection. For a planned change it is the longest time a client got no answer. Measured on three k3s 1.37.4 servers without a worker, which shared one machine with four processors, with two copies of the name service. The image could not be built there, so the instances ran the same `slapd` 2.6.10 of Debian 13 with the programs of the role beside it.
+
+| What happens | Target | Rounds | Measured |
+|---|---|---|---|
+| The server of the writer is dead | 90 s | 5 | 46 to 53 s |
+| The server of the writer hangs | 90 s | 1 | 57 s |
+| The server of the writer is cut off | 90 s | 1 | 16 s |
+| Two servers are lost, and one comes back | 300 s | 1 | 85 s |
+| The pod of the writer is gone | 30 s | 2 | 5 to 18 s |
+| The proxy of the app is gone | 10 s | 1 | 0.4 s |
+| Planned change, per move of the writer | 10 s | 2 | 2.1 to 3.0 s |
+
+No confirmed write was missing in any of these 13 rounds.
+
+**The fault test.** `python -m utils.roles.db.faults --engine openldap` causes one fault several times, as described in the [guide of the central PostgreSQL](../svc-db-postgres/README.md#high-availability-on-kubernetes). Its clients write entries with rising numbers and read them back. A round fails when a confirmed write is missing that was confirmed more than `loss_seconds` before the end of the old writer, or by the next one. When the writer lives on, none may be missing.
+
+**Limits.** The limits listed below "Limits of the HA form today" hold here, too: the deploy moves no entry to its username, writes the inventory address into `mail`, and applies no mailbox layout.
 
 ## High Availability on Swarm (alpha)
 

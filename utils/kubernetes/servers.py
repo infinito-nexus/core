@@ -8,6 +8,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
 
 REACHED_BY = ("InternalIP", "ExternalIP")
+NAME_SECONDS = 1
 
 
 def answers(server: Mapping[str, Any]) -> bool:
@@ -102,6 +103,16 @@ def closed_before(items: Sequence[Mapping[str, Any]]) -> list[str]:
             for closed in peer.get("ipBlock", {}).get("except") or ()
         }
     )
+
+
+def asks_names() -> dict[str, Any]:
+    """
+    Returns:
+        How a pod asks for names. A copy of the name service on a lost server
+        never answers, and a repeated question goes to the same copy again. So the
+        pod gives a question up early, and its next one may reach another copy.
+    """
+    return {"options": [{"name": "timeout", "value": str(NAME_SECONDS)}]}
 
 
 def tolerations(seconds: int) -> list[dict[str, Any]]:

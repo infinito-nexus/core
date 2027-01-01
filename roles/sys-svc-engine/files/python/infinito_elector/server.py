@@ -1,4 +1,8 @@
-"""``GET /writer``: the health check HAProxy routes writes by; ``POST /seed``: a peer's re-seed request."""
+"""The health checks and the requests of the other instances.
+
+``GET /writer``: HAProxy routes writes by it. ``GET /ready``: Kubernetes moves on
+to the next instance by it. ``POST /seed``: a peer's re-seed request.
+"""
 
 from __future__ import annotations
 
@@ -15,20 +19,27 @@ REQUEST_TIMEOUT_S = 5
 
 
 def make_handler(
-    is_writer: Callable[[], bool], seed: Callable[[bytes], int] | None = None
+    is_writer: Callable[[], bool],
+    seed: Callable[[bytes], int] | None = None,
+    is_ready: Callable[[], bool] | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     """A request handler answering 200 on ``/writer`` while *is_writer*
-    holds, 503 otherwise, *seed*'s status on ``POST /seed`` (called with the
-    body), and 404 on any other path."""
+    holds and on ``/ready`` while *is_ready* does, 503 otherwise, *seed*'s
+    status on ``POST /seed`` (called with the body), and 404 on any other path."""
+
+    checks = {"/writer": is_writer}
+    if is_ready is not None:
+        checks["/ready"] = is_ready
 
     class Handler(BaseHTTPRequestHandler):
         timeout = REQUEST_TIMEOUT_S
 
         def do_GET(self) -> None:
-            if self.path.split("?", 1)[0] != "/writer":
+            path = self.path.split("?", 1)[0]
+            if path not in checks:
                 self._reply(404, b"not found\n")
-            elif is_writer():
-                self._reply(200, b"writer\n")
+            elif checks[path]():
+                self._reply(200, path[1:].encode() + b"\n")
             else:
                 self._reply(503, b"read-only\n")
 
@@ -72,8 +83,9 @@ def serve(
     host: str,
     port: int,
     seed: Callable[[bytes], int] | None = None,
+    is_ready: Callable[[], bool] | None = None,
 ) -> ThreadingHTTPServer:
     """Start the status server on a daemon thread and return it."""
-    server = QuietServer((host, port), make_handler(is_writer, seed))
+    server = QuietServer((host, port), make_handler(is_writer, seed, is_ready))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server

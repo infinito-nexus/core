@@ -6,7 +6,10 @@ import os
 import unittest
 import unittest.mock as mock
 
-from infinito_elector_src.config import parse_args
+from infinito_elector_src import config as elector_config
+from infinito_elector_src.config import address_of, build_note, parse_args
+from infinito_elector_src.kubernetes import LeaseNote
+from infinito_elector_src.lock import EtcdLeaseLock
 
 COMMON = {
     "ELECTOR_ENGINE": "mariadb",
@@ -60,6 +63,20 @@ def _rejected(env) -> bool:
     return False
 
 
+class TestBuildNote(unittest.TestCase):
+    def setUp(self) -> None:
+        for name in ("read_secret", "http_transport", "api_transport"):
+            patcher = mock.patch.object(elector_config, name, return_value="fixture")
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_the_note_is_in_the_store_of_the_lock(self) -> None:
+        for env, wanted in ((ETCD, EtcdLeaseLock), (KUBERNETES, LeaseNote)):
+            with self.subTest(wanted=wanted.__name__):
+                args = _parse({**COMMON, **env, **MARIADB})
+                self.assertIs(type(build_note(args, "m2")), wanted)
+
+
 class TestParseArgs(unittest.TestCase):
     def test_mariadb_reads_every_option_from_env(self) -> None:
         args = _parse({**COMMON, **ETCD, **MARIADB})
@@ -78,6 +95,25 @@ class TestParseArgs(unittest.TestCase):
                 env = {**COMMON, **ETCD, **MARIADB}
                 del env[name]
                 self.assertTrue(_rejected(env))
+
+    def test_a_host_id_leads_to_the_address_in_its_place(self) -> None:
+        env = {**COMMON, **ETCD, **MARIADB}
+        del env["ELECTOR_PEER_TEMPLATE"]
+        find = address_of(
+            _parse({**env, "ELECTOR_PEER_ADDRESSES": "10.43.0.7 fd00::8"})
+        )
+        self.assertEqual(["10.43.0.7", "fd00::8"], [find("m1"), find("m2")])
+
+    def test_only_an_address_for_each_instance_is_taken(self) -> None:
+        env = {**COMMON, **ETCD, **MARIADB}
+        for given in (
+            "10.43.0.7",
+            "10.43.0.7 10.43.0.8 10.43.0.9",
+            "10.43.0.7 $(MARIADB_1_SERVICE_HOST)",
+            "10.43.0.7 --init-command=DROP",
+        ):
+            with self.subTest(given=given):
+                self.assertTrue(_rejected({**env, "ELECTOR_PEER_ADDRESSES": given}))
 
     def test_a_seed_port_needs_the_seed_relay(self) -> None:
         env = {**COMMON, **ETCD, **MARIADB, "ELECTOR_SEED_PORT": "4444"}
