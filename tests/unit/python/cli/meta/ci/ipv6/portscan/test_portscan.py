@@ -150,6 +150,7 @@ def _report(**overrides: object) -> Report:
         "ipv4": IP4,
         "ipv6": IP6,
         "tcp": {IP4: frozenset({22, 25, 80, 443, 3306}), IP6: frozenset({22, 80, 443})},
+        "refused": frozenset({IP4, IP6}),
         "listening": {IP4: frozenset({22}), IP6: frozenset({22})},
         "udp": {},
         "udp6": frozenset(),
@@ -259,11 +260,20 @@ class TestScanTcp(unittest.TestCase):
             ],
             docker.runs()[0],
         )
-        self.assertEqual({IP4: frozenset({22, 3306}), IP6: frozenset({22})}, found)
+        self.assertEqual(
+            ({IP4: frozenset({22, 3306}), IP6: frozenset({22})}, frozenset()), found
+        )
 
     def test_an_address_without_an_open_port_maps_to_an_empty_set(self):
         found = scan_tcp(_docker(tcp=""), OUTER, (IP4, IP6), CLIENT)
-        self.assertEqual({IP4: frozenset(), IP6: frozenset()}, found)
+        self.assertEqual(({IP4: frozenset(), IP6: frozenset()}, frozenset()), found)
+
+    def test_an_address_that_refused_a_connect_is_named(self):
+        docker = _docker(tcp=f"{V4} 22\n{V6} refused")
+        self.assertEqual(
+            ({IP4: frozenset({22}), IP6: frozenset()}, frozenset({IP6})),
+            scan_tcp(docker, OUTER, (IP4, IP6), CLIENT),
+        )
 
 
 class TestProbeUdp(unittest.TestCase):
@@ -335,6 +345,16 @@ class TestFailures(unittest.TestCase):
     def test_an_address_where_no_wildcard_listener_answered_fails(self):
         tcp = {IP4: frozenset({22}), IP6: frozenset()}
         failures = _report(tcp=tcp).failures
+        self.assertEqual(1, len(failures))
+        self.assertIn(f"answered on {V6}, so the scan did not reach it", failures[0])
+
+    def test_a_refused_connect_proves_the_reach_where_no_socket_listens(self):
+        tcp = {IP4: frozenset({22}), IP6: frozenset()}
+        listening = {IP4: frozenset({22}), IP6: frozenset()}
+        self.assertEqual([], _report(tcp=tcp, listening=listening).failures)
+        failures = _report(
+            tcp=tcp, listening=listening, refused=frozenset({IP4})
+        ).failures
         self.assertEqual(1, len(failures))
         self.assertIn(f"answered on {V6}, so the scan did not reach it", failures[0])
 
