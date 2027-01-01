@@ -43,7 +43,8 @@ def connect_argv(network: str, member: str, settings: dict[str, Any]) -> list[st
         settings: :func:`endpoint` of the container before it was detached.
 
     Returns:
-        The command that attaches it again under its names and fixed address.
+        The command that attaches it again under its names, fixed addresses
+        and endpoint options.
     """
     argv = ["container", "network", "connect"]
     for alias in settings["Aliases"] or []:
@@ -51,6 +52,10 @@ def connect_argv(network: str, member: str, settings: dict[str, Any]) -> list[st
     ipam = settings["IPAMConfig"] or {}
     if ipam.get("IPv4Address"):
         argv += ["--ip", ipam["IPv4Address"]]
+    if ipam.get("IPv6Address"):
+        argv += ["--ip6", ipam["IPv6Address"]]
+    for key, value in (settings["DriverOpts"] or {}).items():
+        argv += ["--driver-opt", f"{key}={value}"]
     return [*argv, network, member]
 
 
@@ -61,8 +66,8 @@ def restore_argv(network: str, run: Runner) -> list[str]:
         run: executes a command and returns its stdout.
 
     Returns:
-        The command that creates the network with the subnets, labels and
-        options it carries now.
+        The command that creates the network with the families, subnets,
+        labels and options it carries now.
     """
     state = json.loads(
         run(
@@ -70,6 +75,8 @@ def restore_argv(network: str, run: Runner) -> list[str]:
         )
     )
     argv = ["container", "network", "create"]
+    if state["EnableIPv6"]:
+        argv.append("--ipv6")
     for config in state["IPAM"]["Config"] or []:
         argv += ["--subnet", config["Subnet"]]
     for flag, values in (("--label", state["Labels"]), ("--opt", state["Options"])):
