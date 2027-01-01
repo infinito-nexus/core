@@ -16,7 +16,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 0.35em 1em;
   align-items: center;
-  max-height: calc(100dvh - 3em);
+  max-height: 70dvh;
   margin: 0;
   padding: 0.55em max(1em, (100vw - 92em) / 2) calc(0.55em + env(safe-area-inset-bottom, 0px));
   overflow: auto;
