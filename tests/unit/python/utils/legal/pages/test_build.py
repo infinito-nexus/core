@@ -11,6 +11,7 @@ from tests.unit.python.utils.legal._fixtures import (
     applications,
 )
 from utils.legal.facts import collect
+from utils.legal.pages.blocks import link
 from utils.legal.pages.build import build_pages
 
 STATISTICS = {"before_consent": "none", "after_consent": "full"}
@@ -41,6 +42,10 @@ def _anchors(page):
 
 def _rows(part):
     return next(block["table"]["rows"] for block in part["blocks"] if "table" in block)
+
+
+def _short(page):
+    return [line["p"] for line in page["short"]]
 
 
 class TestPageSet(unittest.TestCase):
@@ -161,6 +166,33 @@ class TestPrivacy(unittest.TestCase):
             [row[0] for row in transfers], ["Mirror host", "secure.gravatar.com"]
         )
 
+    def test_the_short_version_follows_whether_data_leaves_the_eea(self):
+        self.assertIn("privacy_transfers_some", _short(_standard()["privacy"]))
+        instance = copy.deepcopy(INSTANCE)
+        instance["legal"]["processors"] = []
+        inside = _pages(["web-app-chat"], instance, None)["privacy"]
+        self.assertIn("privacy_no_transfers", _short(inside))
+
+    def test_the_short_version_counts_a_recipient_that_sends_data_on(self):
+        apps = applications()
+        apps["web-app-chat"]["legal"]["processing"] = [
+            {
+                "purpose": "ai",
+                "data": ["content"],
+                "basis": "contract",
+                "retention": "account",
+                "recipients": [
+                    {
+                        **ACME,
+                        "onward": {"country": "US", "safeguard": "standard_clauses"},
+                    }
+                ],
+            }
+        ]
+        facts = collect(apps, ["web-app-chat"], DOMAINS, [])
+        page = _built(facts, copy.deepcopy(INSTANCE), None, popup=True)["privacy"]
+        self.assertIn("privacy_transfers_some", _short(page))
+
     def test_a_list_is_announced_only_when_it_has_entries(self):
         pages = _pages(["web-app-chat"], copy.deepcopy(INSTANCE), None)
         said = [
@@ -238,6 +270,14 @@ class TestCookiesAndLicences(unittest.TestCase):
         self.assertIn("git.example.org", _anchors(page))
         self.assertNotIn("chat.example.org", _anchors(page))
 
+    def test_the_short_version_says_when_statistics_run_before_the_choice(self):
+        for before, said in (("none", False), ("anonymous", True), ("full", True)):
+            with self.subTest(before=before):
+                levels = {**STATISTICS, "before_consent": before}
+                page = _pages(DEPLOYED, copy.deepcopy(INSTANCE), levels)["cookies"]
+                self.assertEqual("cookies_short_measured" in _short(page), said)
+        self.assertNotIn("cookies_short_measured", _short(_standard()["cookies"]))
+
     def test_the_page_says_what_happens_unasked_only_without_the_window(self):
         facts = collect(applications(), DEPLOYED, DOMAINS, [])
         asked, unasked = (
@@ -256,8 +296,11 @@ class TestCookiesAndLicences(unittest.TestCase):
         self.assertEqual(
             rows,
             [
-                ["web-app-gitea", "MIT", "https://gitea.com/license"],
-                ["web-app-keycloak", "Apache-2.0", "https://keycloak.org/license"],
+                ["web-app-gitea", link("https://gitea.com/license", "MIT")],
+                [
+                    "web-app-keycloak",
+                    link("https://keycloak.org/license", "Apache-2.0"),
+                ],
             ],
         )
 

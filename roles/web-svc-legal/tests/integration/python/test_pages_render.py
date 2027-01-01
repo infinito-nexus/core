@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import html
+import re
 import unittest
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
@@ -75,6 +76,31 @@ class TestPagesWithTheShippedCatalog(unittest.TestCase):
         markup = _page(document)
         self.assertNotIn("<script>x</script>", markup)
         self.assertIn(html.escape("<script>x</script>"), markup)
+
+    def test_a_link_to_another_site_opens_a_new_tab_and_says_so(self):
+        document = self.documents["licences"]["de"]
+        markup = _page(document)
+        outside = re.findall(r'<a href="http[^>]*>.*?</a>', markup)
+        self.assertTrue(outside)
+        for link in outside:
+            self.assertIn('target="_blank" rel="noopener"', link)
+            self.assertIn(document["link_new_tab"], link)
+        self.assertNotIn(
+            "_blank", "".join(re.findall(r'<a href="(?!http)[^>]*>', markup))
+        )
+
+    def test_the_short_version_stands_before_the_first_section(self):
+        document = self.documents["privacy"]["de"]
+        heading = document["short"]["heading"]
+        markup = _page(document)
+        self.assertLess(markup.index(heading), markup.index('id="controller"'))
+        self.assertNotIn(heading, _page(self.documents["accessibility"]["de"]))
+
+    def test_every_entry_of_the_contents_leads_to_a_section(self):
+        markup = _page(self.documents["privacy"]["en"])
+        targets = re.findall(r'<a href="#([^"]+)"', markup)
+        self.assertTrue(targets)
+        self.assertEqual(targets, re.findall(r'<section id="([^"]+)"', markup))
 
     def test_site_section_is_addressable_by_its_domain(self):
         markup = _page(self.documents["privacy"]["de"])

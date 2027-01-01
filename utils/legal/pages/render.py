@@ -4,10 +4,11 @@ from typing import Any
 
 from babel import Locale
 
-from utils.legal.pages.register import unchecked
+from utils.legal.pages.register import CHROME, unchecked
 
 LANGUAGES = ("en", "de")
 ENDONYMS = {"en": "English", "de": "Deutsch"}
+CHROME_LABELS = sorted(CHROME - {"draft_notice"})
 
 
 def wordings(catalogue: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
@@ -85,12 +86,26 @@ class _Page:
             "entries": [self.say(item["p"], item["args"]) for item in block["list"]],
         }
 
+    def _cell(self, value: Any) -> str | dict[str, Any]:
+        if isinstance(value, dict) and "link" in value:
+            return _link(value)
+        return self.cell(value)
+
     def _table(self, block: dict[str, Any]) -> dict[str, Any]:
         spec = block["table"]
         return {
             "kind": "table",
             "head": [self.word(key) for key in spec["head"]],
-            "rows": [[self.cell(cell) for cell in row] for row in spec["rows"]],
+            "rows": [[self._cell(cell) for cell in row] for row in spec["rows"]],
+        }
+
+    def short(self, paragraphs: list[dict[str, Any]]) -> dict[str, Any] | None:
+        if not paragraphs:
+            return None
+        return {
+            "heading": self.word("short_heading"),
+            "entries": [self.say(item["p"], item["args"]) for item in paragraphs],
+            "note": self.word("short_note"),
         }
 
     def block(self, block: dict[str, Any]) -> dict[str, Any]:
@@ -132,6 +147,7 @@ def render_page(
     """
     state = _Page(texts[lang], lang)
     title = state.word(page["title"])
+    short = state.short(page["short"])
     sections = [
         {
             "id": spec["id"],
@@ -148,8 +164,8 @@ def render_page(
         "name": page["name"],
         "title": title,
         "draft": chrome.word("draft_notice") if draft else "",
-        "nav_label": chrome.word("nav_label"),
-        "language_label": chrome.word("language_label"),
+        **{key: chrome.word(key) for key in CHROME_LABELS},
+        "short": short,
         "nav": [
             {
                 "href": f"{name}.html",

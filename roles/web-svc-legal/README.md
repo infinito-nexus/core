@@ -18,8 +18,10 @@ A part without facts is left out.
 | Privacy notice | `legal/privacy.html` | Article 13 GDPR: controller, officer, statistics levels, one section per site (`#<domain>`, for every address the site answers on), recipients and transfers of the whole instance, rights, supervisory authority. |
 | Cookies | `legal/cookies.html` | Cookie settings (`#settings`), one table of the whole instance, one per site. |
 | AI notice | `legal/ai.html` | Only while a deployed role lets a person talk to an AI system or generates synthetic content. |
-| Licences | `legal/licences.html` | The upstream licence of every deployed role from its `meta/license.yml`. |
+| Licences | `legal/licences.html` | The upstream licence of every deployed role from its `meta/license.yml`, linked to the source `url` of that file. |
 | Accessibility, terms | `legal/accessibility.html`, `legal/terms.html` | Only when `service_provider.legal.statements.<page>` is set. |
+
+Every page has the same tabs and a list of its sections once it has more than three. Every page the role writes itself opens with a short plain version before the binding text (blocks `*_short*`, chosen in `utils/legal/pages/`); the statements the operator writes, accessibility and terms, have none. A link to another site opens a new tab and says so.
 
 Each page exists as `<page>.en.html` and `<page>.de.html`; the proxy serves the German one to a browser that prefers German, and `?lang=en` or `?lang=de` switches the language.
 

@@ -114,6 +114,7 @@ class TestCountry(unittest.TestCase):
         page = {
             "name": "privacy",
             "title": "privacy_title",
+            "short": [],
             "sections": [section("site", "privacy_site", blocks)],
         }
         documents = render_all({"privacy": page}, words, {})["privacy"]

@@ -1,3 +1,10 @@
+{% macro hyperlink(href, label) -%}
+{% if href.startswith('http') -%}
+<a href="{{ href | e }}" target="_blank" rel="noopener">{{ label | e }}<span class="legal-away"> ({{ legal_document.link_new_tab | e }})</span></a>
+{%- else -%}
+<a href="{{ href | e }}">{{ label | e }}</a>
+{%- endif %}
+{%- endmacro -%}
 <!DOCTYPE html>
 <html lang="{{ legal_document.lang }}">
 <head>
@@ -5,19 +12,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ legal_document.title | e }}</title>
 </head>
-<body>
+<body class="legal-page">
   <header>
-    <nav aria-label="{{ legal_document.nav_label | e }}">
-      <ul>
-{% for entry in legal_document.nav %}
-        <li><a href="{{ entry.href | e }}?lang={{ legal_document.lang }}"{% if entry.current %} aria-current="page"{% endif %}>{{ entry.label | e }}</a></li>
-{% endfor %}
-      </ul>
-    </nav>
-    <nav aria-label="{{ legal_document.language_label | e }}">
+    <nav class="legal-languages" aria-label="{{ legal_document.language_label | e }}">
       <ul>
 {% for language in legal_document.languages %}
         <li><a href="{{ language.href | e }}" hreflang="{{ language.code }}" lang="{{ language.code }}"{% if language.current %} aria-current="true"{% endif %}>{{ language.label | e }}</a></li>
+{% endfor %}
+      </ul>
+    </nav>
+    <nav class="legal-tabs" aria-label="{{ legal_document.nav_label | e }}">
+      <ul>
+{% for entry in legal_document.nav %}
+        <li><a href="{{ entry.href | e }}?lang={{ legal_document.lang }}"{% if entry.current %} aria-current="page"{% endif %}>{{ entry.label | e }}</a></li>
 {% endfor %}
       </ul>
     </nav>
@@ -26,6 +33,27 @@
     <h1>{{ legal_document.title | e }}</h1>
 {% if legal_document.draft %}
     <p role="note" data-legal-draft="true"><strong>{{ legal_document.draft | e }}</strong></p>
+{% endif %}
+{% if legal_document.short %}
+    <section class="legal-short">
+      <h2>{{ legal_document.short.heading | e }}</h2>
+      <ul>
+{% for line in legal_document.short.entries %}
+        <li>{{ line | e }}</li>
+{% endfor %}
+      </ul>
+      <p><small>{{ legal_document.short.note | e }}</small></p>
+    </section>
+{% endif %}
+{% if legal_document.sections | length > 3 %}
+    <nav class="legal-contents" aria-label="{{ legal_document.contents_label | e }}">
+      <h2>{{ legal_document.contents_label | e }}</h2>
+      <ul>
+{% for part in legal_document.sections %}
+        <li><a href="#{{ part.id | e }}">{{ part.heading | e }}</a></li>
+{% endfor %}
+      </ul>
+    </nav>
 {% endif %}
 {% for part in legal_document.sections %}
     <section id="{{ part.id | e }}">
@@ -36,7 +64,7 @@
 {% elif block.kind == 'lines' %}
       <p>{% for line in block.lines %}{{ line | e }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
 {% elif block.kind == 'link' %}
-      <p><a href="{{ block.href | e }}">{{ block.label | e }}</a></p>
+      <p>{{ hyperlink(block.href, block.label) }}</p>
 {% elif block.kind == 'list' %}
       <ul>
 {% for item in block.entries %}
@@ -44,16 +72,18 @@
 {% endfor %}
       </ul>
 {% elif block.kind == 'table' %}
-      <table>
-        <thead>
-          <tr>{% for cell in block.head %}<th scope="col">{{ cell | e }}</th>{% endfor %}</tr>
-        </thead>
-        <tbody>
+      <div class="legal-table" role="region" aria-label="{{ part.heading | e }}" tabindex="0">
+        <table>
+          <thead>
+            <tr>{% for cell in block.head %}<th scope="col">{{ cell | e }}</th>{% endfor %}</tr>
+          </thead>
+          <tbody>
 {% for row in block.rows %}
-          <tr>{% for cell in row %}<td>{{ cell | e }}</td>{% endfor %}</tr>
+            <tr>{% for cell in row %}<td>{% if cell is mapping %}{{ hyperlink(cell.href, cell.label) }}{% else %}{{ cell | e }}{% endif %}</td>{% endfor %}</tr>
 {% endfor %}
-        </tbody>
-      </table>
+          </tbody>
+        </table>
+      </div>
 {% elif block.kind == 'text' %}
 {% for paragraph in block.paragraphs %}
       <p>{{ paragraph | e }}</p>

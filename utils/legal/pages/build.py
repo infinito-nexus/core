@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from utils.legal.pages.blocks import para, section, statement, table, term
+from utils.legal.pages.blocks import link, para, section, statement, table, term
 from utils.legal.pages.instance import text
 from utils.legal.pages.notice import imprint, privacy
 
@@ -42,6 +42,16 @@ def _storage_rows(
         ]
         for source in sources
         for entry in roles[source]["storage"]
+    ]
+
+
+def _cookies_short(statistics: dict[str, str] | None) -> list[dict[str, Any]]:
+    unasked = statistics is not None and statistics["before_consent"] != "none"
+    return [
+        para("cookies_short_consent"),
+        *([para("cookies_short_measured")] if unasked else []),
+        para("cookies_short_statistics"),
+        para("cookies_short_change"),
     ]
 
 
@@ -99,7 +109,12 @@ def cookies(
                     domain=domain,
                 )
             )
-    return {"name": "cookies", "title": "cookies_title", "sections": sections}
+    return {
+        "name": "cookies",
+        "title": "cookies_title",
+        "short": _cookies_short(statistics),
+        "sections": sections,
+    }
 
 
 def _yes_no(value: bool) -> dict[str, str]:
@@ -138,6 +153,7 @@ def ai(facts: dict[str, Any]) -> dict[str, Any] | None:
     return {
         "name": "ai",
         "title": "ai_title",
+        "short": [para("ai_short_where"), para("ai_short_check")],
         "sections": [
             section("systems", "ai_systems", [para("ai_intro"), table(head, rows)])
         ],
@@ -154,18 +170,19 @@ def licences(facts: dict[str, Any]) -> dict[str, Any]:
         ``meta/license.yml``.
     """
     rows = [
-        [app, str(licence["spdx"]), str(licence["url"])]
+        [app, link(str(licence["url"]), str(licence["spdx"]))]
         for app, licence in sorted(facts["licences"].items())
     ]
     blocks = [para("licences_intro")]
     blocks.append(
-        table(["column_source", "column_licence", "column_url"], rows)
+        table(["column_source", "column_licence"], rows)
         if rows
         else para("licences_none")
     )
     return {
         "name": "licences",
         "title": "licences_title",
+        "short": [para("licences_short")],
         "sections": [section("roles", "licences_roles", blocks)],
     }
 
@@ -204,6 +221,7 @@ def build_pages(
             {
                 "name": name,
                 "title": f"{name}_title",
+                "short": [],
                 "sections": [section(name, f"{name}_title", [statement(supplied)])],
             }
             if supplied

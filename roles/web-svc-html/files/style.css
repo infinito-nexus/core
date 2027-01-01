@@ -1,3 +1,9 @@
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
 @layer infinito-design {
   body {
     margin: 0 auto;
@@ -8,5 +14,126 @@
   hr {
     border: 0;
     border-top: 1px solid var(--design-border);
+  }
+
+  .legal-page:has(.legal-table) {
+    max-width: 68rem;
+  }
+
+  .legal-page header ul,
+  .legal-contents ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .legal-page header ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--design-space-1);
+  }
+
+  .legal-page header a {
+    align-items: center;
+    border-block-end: medium solid transparent;
+    border-radius: var(--design-radius);
+    color: inherit;
+    display: flex;
+    min-height: 2.75rem;
+    padding: 0 var(--design-space-3);
+    text-decoration: none;
+  }
+
+  .legal-page header a:hover {
+    background: var(--design-surface-hover);
+    text-decoration: underline;
+  }
+
+  .legal-page header a[aria-current] {
+    background: var(--design-surface-1);
+    border-block-end-color: var(--design-link);
+    font-weight: 700;
+  }
+
+  .legal-languages ul {
+    justify-content: flex-end;
+  }
+
+  .legal-page header,
+  .legal-page main {
+    background: var(--design-surface-2);
+    border: thin solid var(--design-border);
+    border-radius: var(--design-radius-lg);
+    color: var(--design-text);
+    margin-block-end: var(--design-space-4);
+    padding: var(--design-space-3);
+  }
+
+  .legal-page main {
+    padding: var(--design-space-4);
+  }
+
+  .legal-page h1 {
+    font-size: clamp(1.25rem, 7vw, 2rem);
+    overflow-wrap: anywhere;
+  }
+
+  .legal-short {
+    background: var(--design-surface-1);
+    border-inline-start: var(--design-space-1) solid var(--design-link);
+    border-radius: var(--design-radius);
+    padding: var(--design-space-4);
+  }
+
+  .legal-short h2 {
+    margin-block-start: 0;
+  }
+
+  .legal-contents ul {
+    columns: 16rem;
+  }
+
+  .legal-contents li {
+    break-inside: avoid;
+    padding-block: var(--design-space-1);
+  }
+
+  .legal-contents,
+  .legal-page section {
+    overflow-wrap: anywhere;
+  }
+
+  .legal-page section {
+    scroll-margin-top: var(--design-space-6);
+  }
+
+  .legal-table {
+    overflow-x: auto;
+    overflow-wrap: normal;
+  }
+
+  .legal-table table {
+    border-collapse: collapse;
+    width: 100%;
+  }
+
+  .legal-table :is(th, td) {
+    border-block-end: thin solid var(--design-border);
+    padding: var(--design-space-2);
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .legal-page a[target="_blank"]::after {
+    content: " ↗" / "";
+  }
+
+  .legal-away {
+    clip-path: inset(50%);
+    height: 0.0625rem;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 0.0625rem;
   }
 }
