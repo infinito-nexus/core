@@ -24,8 +24,10 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 - [200 - Weak Emergency Models May Only Chat](200-weak-emergency-models-may-only-chat.md)
 - [216 - Source Code in Git Is Protected](216-source-code-in-git-is-protected.md)
 - [217 - A View for the People in Charge of One Application](217-view-for-the-people-in-charge-of-one-application.md)
+- [166 - The Shared Login Client Keeps Its Secret](166-the-shared-login-client-keeps-its-secret.md)
 - [167 - Games Page: web-app-romm](167-web-app-romm.md)
 - [185 - PeerTube from a Fork Image (proposal)](185-peertube-fork-image.md)
+- [202 - Skills by Phase, a Checked Deploy and One Command Line](202-skills-by-phase-and-deploy.md)
 
 ## Archive
 

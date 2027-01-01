@@ -28,7 +28,7 @@ def _check(sso: dict[str, Any], **native: Any) -> dict[str, Any]:
     answers = {
         "applications": lambda terms: [apps],
         "domains": lambda terms: [DOMAINS],
-        "network_url": lambda terms: terms,
+        "network_url": lambda terms: [terms[0].replace(".example.org", ".onion")],
     }
 
     def get(name, *_args, **_kwargs):
@@ -63,6 +63,20 @@ class TestLegalCheckSignIn(unittest.TestCase):
         ):
             with self.subTest(name):
                 self.assertEqual(_check(sso, **native)["route"], "selector")
+
+
+class TestLegalCheckNetwork(unittest.TestCase):
+    def test_an_entry_follows_the_vhost_unless_its_page_has_one_address(self) -> None:
+        for native, host in (
+            ({}, "html.onion"),
+            ({"per_network": False}, "html.example.org"),
+        ):
+            with self.subTest(native=native):
+                spec = _check(_sso(enabled=False), **native)
+                self.assertEqual(
+                    [entry["url"] for entry in spec["entries"]],
+                    [f"https://{host}/legal/imprint.html"],
+                )
 
 
 class TestGatesPath(unittest.TestCase):

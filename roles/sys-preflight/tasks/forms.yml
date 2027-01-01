@@ -1,0 +1,11 @@
+---
+# include-gated: when: VALIDATE | bool
+- name: "🛑 Fail when a setting of the deploy does not work out"
+  ansible.builtin.assert:
+    that: preflight_form_faults | length == 0
+    quiet: true
+    fail_msg: >-
+      Pre-flight: {{ preflight_form_faults | join('; ') }}.
+      Correct each named value in the inventory, then deploy again; nothing is changed yet.
+  vars:
+    preflight_form_faults: "{{ lookup('form_faults', group_names) }}"

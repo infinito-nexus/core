@@ -246,6 +246,21 @@ class TestConvergeClient(unittest.TestCase):
         self.assertEqual(kc.clients[client_id]["secret"], "rotated")
         self.assertEqual(len(kc.writes), 1)
 
+    def test_an_existing_public_client_becomes_confidential_without_open_grants(self):
+        grants = ("implicitFlowEnabled", "directAccessGrantsEnabled")
+        kc = _keycloak()
+        client_id = _deployed(
+            kc,
+            _client(publicClient=True, secret="stale", **dict.fromkeys(grants, True)),
+        )
+        desired = _client(**dict.fromkeys(grants, False))
+        self.assertEqual(_converge(kc, desired), "updated")
+        held = kc.clients[client_id]
+        self.assertFalse(held["publicClient"])
+        self.assertEqual(held["secret"], desired["secret"])
+        self.assertEqual([grant for grant in grants if held[grant]], [])
+        self.assertEqual(_converge(kc, desired), "unchanged")
+
     def test_an_absent_client_is_created_with_one_post(self):
         kc = _keycloak()
         self.assertEqual(_converge(kc, _client()), "created")

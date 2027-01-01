@@ -382,10 +382,12 @@ def _native_entry(value: Any, vocabulary: dict[str, Any]) -> list[str]:
     elif route == "redirect":
         problems += _paths(value["paths"])
     if "per_network" in value and (
-        route != "setting" or value["per_network"] is not True
+        not isinstance(value["per_network"], bool)
+        or (route, value["per_network"]) not in (("setting", True), ("selector", False))
     ):
         problems.append(
-            "native_entry.per_network: only `true`, and only with route `setting`"
+            "native_entry.per_network: only `true` with route `setting` or `false` "
+            "with route `selector`"
         )
     return problems + _page(value)
 

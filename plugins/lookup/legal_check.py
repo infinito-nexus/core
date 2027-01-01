@@ -31,8 +31,9 @@ class LookupModule(LookupBase):
             The facts ``utils.legal.check.spec_facts`` returns for the role.
             ``entries`` of a route the vhost renders (``VHOST_ROUTES``) lie in
             the network of ``domain``; route ``setting`` writes one address
-            into the application, the same in every network, unless the role
-            declares ``native_entry.per_network``. ``route`` is
+            into the application, the same in every network. A role whose
+            entry differs from that declares ``native_entry.per_network``.
+            ``route`` is
             ``SIGNED_IN_ROUTE`` instead of ``selector`` where the sign-in proxy
             hides the page of the entry from a visitor without a session: the
             shared guest check rests, and the role's own spec checks
@@ -62,7 +63,7 @@ class LookupModule(LookupBase):
         application_id = str(terms[0])
         spec = spec_facts(facts, application_id, legal, load_vocabulary(root))
         native = facts["roles"].get(application_id, {}).get("native_entry") or {}
-        if spec["route"] in VHOST_ROUTES or native.get("per_network"):
+        if native.get("per_network", spec["route"] in VHOST_ROUTES):
             network_url = lookup_loader.get(
                 "network_url", loader=self._loader, templar=self._templar
             )

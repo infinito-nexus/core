@@ -58,6 +58,10 @@
   ansible.builtin.include_tasks: domains.yml
   when: SYS_PREFLIGHT_CHECKS.domains.enabled | bool
 
+- name: "🛫 Verify that the managed settings of the deploy work out"
+  ansible.builtin.include_tasks: forms.yml
+  when: SYS_PREFLIGHT_CHECKS.forms.enabled | bool
+
 - name: "♻️ Re-address the own networks that drifted off their subnet"
   ansible.builtin.include_tasks: networks/readdress.yml
   when:
