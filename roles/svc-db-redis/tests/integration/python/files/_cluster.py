@@ -376,6 +376,15 @@ class ClusterCase:
             )
         )
 
+    def assert_watched(self, master, *hosts):
+        """The Sentinels of these hosts have all moved on to this master, so each names it after a restart too."""
+        self.assertTrue(
+            wait_for(
+                lambda: all(self.cluster.watched(host) == master for host in hosts)
+            ),
+            {host: self.cluster.watched(host) for host in hosts},
+        )
+
     def assert_waits(self, *hosts):
         for host in hosts:
             self.assertTrue(

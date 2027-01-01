@@ -65,7 +65,10 @@ def _arguments() -> argparse.Namespace:
     p.add_argument(
         "--limit",
         default=None,
-        help="The hosts a deploy is limited to; the legal pages of others are not checked.",
+        help=(
+            "The hosts a deploy is limited to; the legal pages, settings and "
+            "credentials of others are not checked."
+        ),
     )
     p.add_argument(
         "--id",
@@ -96,21 +99,27 @@ def _user_errors(inventory_dir: str, user_defaults: dict) -> list[str]:
     return user_errs
 
 
-def _legal_errors(args: argparse.Namespace) -> list[str]:
+def _rendered_errors(args: argparse.Namespace) -> list[str]:
     try:
         from cli.administration.inventory.validate.legal import validate_legal_pages
+        from cli.administration.inventory.validate.settings import validate_settings
     except ModuleNotFoundError as error:
         if str(error.name).partition(".")[0] != "ansible":
             raise
         print(
-            "Warning: Ansible is not installed, so the legal pages were not "
-            "checked; the deploy checks them",
+            "Warning: Ansible is not installed, so the legal pages were not checked "
+            "and the settings of the applications neither; the deploy checks both",
             file=sys.stderr,
         )
         return []
-    return validate_legal_pages(
-        args.inventory_dir, args.roles_dir, args.inventory_file, args.id, args.limit
+    scope = (
+        args.inventory_dir,
+        args.roles_dir,
+        args.inventory_file,
+        args.id,
+        args.limit,
     )
+    return [*validate_legal_pages(*scope), *validate_settings(*scope)]
 
 
 def _inventory_errors(args: argparse.Namespace, defaults: dict) -> list[str]:
@@ -129,7 +138,7 @@ def _inventory_errors(args: argparse.Namespace, defaults: dict) -> list[str]:
         ),
         *validate_swarm_storage(args.inventory_dir),
         *validate_mail_wrapper_for_roles(args.inventory_dir, args.roles_dir),
-        *_legal_errors(args),
+        *_rendered_errors(args),
     ]
 
 

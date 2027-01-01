@@ -10,10 +10,14 @@ from __future__ import annotations
 
 import os
 import sys
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator
+
+_THROWAWAY: ContextVar[bool] = ContextVar("throwaway", default=False)
 
 
 def in_github_actions() -> bool:
@@ -49,6 +53,15 @@ def _emit(
         print(f"{label}: {message}", flush=True)
 
 
+@contextmanager
+def throwaway_values() -> Iterator[None]:
+    token = _THROWAWAY.set(True)
+    try:
+        yield
+    finally:
+        _THROWAWAY.reset(token)
+
+
 def mask(value: str) -> None:
     """Register a secret with GitHub Actions so every later log line redacts it.
 
@@ -56,7 +69,7 @@ def mask(value: str) -> None:
         value: the secret; each non-blank line is registered on its own, after a
             line break, because GitHub only obeys a command that begins a line.
     """
-    if not in_github_actions():
+    if _THROWAWAY.get() or not in_github_actions():
         return
     for line in value.splitlines():
         if line.strip():

@@ -1,6 +1,7 @@
 ---
 # nocheck: garbage-collector-required  the operator keeps no data of its own; the databases belong to the roles it serves
 # nocheck: tor-contract  the operator serves no domain, only the cluster calls it
+# nocheck: image-healthcheck  runs on Kubernetes only; the vendor's manifest brings a startup, a readiness and a liveness probe on /readyz, and the deploy waits until every copy is ready
 cloudnativepg:
   modes:
     compose:

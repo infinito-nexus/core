@@ -249,6 +249,9 @@ Part 1 fulfils these criteria for PostgreSQL. Every later part has a criterion o
 - [ ] The test takes an app out of the inventory, deletes its database objects in Kubernetes by hand and adds the app again. Its data is unchanged.
 - [ ] A second deploy without a change restarts no pod of the engine and changes no object.
 - [ ] The pod of the writer is gone, and the next write is confirmed within the target time.
+- [ ] All pods of an engine are gone at once, and the next write is confirmed within 150 seconds for PostgreSQL and 90 seconds for the other three.
+- [ ] One instance loses its disk, and the next write is confirmed within the same times.
+- [ ] Both replicas lose their disks while an app writes, and the next write is confirmed within 300 seconds.
 - [ ] During a planned change no gap between two confirmed writes is longer than the target time.
 - [ ] In PostgreSQL and MariaDB no confirmed write is missing after the loss of a pod or after a planned change.
 - [ ] The server of the writer dies, and a real app on another server works again within five minutes, without help. It stores and shows an item, or a user logs in.
@@ -323,6 +326,8 @@ Part 1 fulfils these criteria for PostgreSQL. Every later part has a criterion o
 - [ ] The server of the writer dies, and the next write is confirmed within the target time.
 - [ ] The server of the writer dies, and all missing confirmed writes fall into one span of 10 seconds at most.
 - [ ] A writer that is cut off, or left alone by two lost servers, refuses writes 10 seconds after its last contact with the Lease at the latest.
+- [ ] On a customer's cluster whose control plane lives on, a writer that reaches no other instance refuses writes until a second one is back, although it still holds the Lease.
+- [ ] Users still log in while that writer refuses writes.
 - [ ] After the writer has moved under load, all three instances hold the same entries and the same `memberOf` values.
 - [ ] A fresh instance gets no login request before it has the whole directory.
 - [ ] After a restore into an empty database cluster users log in with their old passwords.
@@ -349,7 +354,7 @@ These points could not be checked in a document. A test or a pilot has to settle
 7. **Dumps that are cut short.** The source of K8up suggests that the job fails but the incomplete dump stays in the store. The restore has to recognise it.
 8. **Memory and disk of the GitHub machine.** Whether three servers and one engine fit was not measured.
 9. **A server that was removed and starts again.** Whether k3s lets it join by itself was not checked. The README of the role MUST say what to do with it.
-10. **OpenLDAP on a customer's cluster.** There the control plane may live on when two servers are gone. Then the last instance keeps its Lease and goes on writing alone.
+10. **OpenLDAP on a customer's cluster.** There the control plane may live on when two servers are gone. Then the last instance keeps its Lease and would go on writing alone. It has to stop until a second instance is back (decided by the operator, 2027-01-01). Not built yet; a test has to show that logins go on meanwhile.
 
 ## Risks
 

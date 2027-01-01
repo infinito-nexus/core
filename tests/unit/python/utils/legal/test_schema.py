@@ -373,13 +373,19 @@ class TestNativeEntry(unittest.TestCase):
                 declaration["native_entry"]["page"] = page
                 self.assertEqual(_web(declaration), expected)
 
-    def test_only_an_application_setting_may_differ_per_network(self):
+    def test_per_network_names_only_what_differs_from_the_route(self):
         expected = [
-            "native_entry.per_network: only `true`, and only with route `setting`"
+            (
+                "native_entry.per_network: only `true` with route `setting` or `false` "
+                "with route `selector`"
+            )
         ]
         for route, value, problems in (
             ("setting", True, []),
             ("setting", False, expected),
+            ("setting", 1, expected),
+            ("selector", False, []),
+            ("selector", 0, expected),
             ("selector", True, expected),
         ):
             with self.subTest(route=route, value=value):

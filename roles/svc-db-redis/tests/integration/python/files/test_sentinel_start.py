@@ -161,6 +161,23 @@ class SentinelStartTests(unittest.TestCase):
             self._peer_says(peer, "redis-b")
         self.assertIn("sentinel monitor redis redis-b 6379 2", self._run())
 
+    def test_a_promoted_replica_is_no_longer_a_replica_of_itself(self):
+        self.conf.write_text(
+            "sentinel monitor redis redis-a 6379 2\n"
+            "sentinel config-epoch redis 1\n"
+            "sentinel known-replica redis redis-b 6379\n"
+            "sentinel known-replica redis redis-c 6379\n",
+            encoding="utf-8",
+        )
+        for peer in ("redis-sentinel-b", "redis-sentinel-c"):
+            self._peer_says(peer, "redis-b", epoch=2)
+        lines = self._run()
+        self.assertIn("sentinel monitor redis redis-b 6379 2", lines)
+        self.assertEqual(
+            [line for line in lines if "known-replica" in line],
+            ["sentinel known-replica redis redis-c 6379"],
+        )
+
     def test_peers_naming_an_unknown_instance_cast_no_vote(self):
         self.conf.write_text(
             "sentinel monitor redis redis-a 6379 2\n", encoding="utf-8"

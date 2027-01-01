@@ -263,6 +263,7 @@ class TestAllHostsAreBack(ClusterCase, unittest.TestCase):
         self.lose_host(self.old)
         self.assertTrue(wait_for(lambda: self.cluster.settled(*others)))
         self.new = self.only_master()
+        self.assert_watched(self.new, *others)
         self.third = next(host for host in others if host != self.new)
         self.cluster.redis(self.new, "SET", "late", "yes")
         self.assertTrue(wait_for(lambda: self.late(self.third)))
@@ -466,7 +467,9 @@ class TestLostHost(ClusterCase, unittest.TestCase):
     def test_a_replaced_host_finds_the_live_master_while_the_dead_one_stays_away(self):
         self.lose_host("a")
         self.assert_recovers("b", "c")
-        replica = "c" if self.cluster.masters() == ["b"] else "b"
+        master = self.only_master()
+        self.assert_watched(master, "b", "c")
+        replica = "c" if master == "b" else "b"
         self.lose_host(replica)
         self.replace_host(replica)
         self.assert_recovers("b", "c", without=[replica])

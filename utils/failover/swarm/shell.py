@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import contextlib
+import os
+import signal
 import subprocess
 import time
 from typing import TYPE_CHECKING
@@ -35,9 +37,25 @@ def run(
 
 
 def stream(argv: list[str], *, env: dict[str, str], timeout: int) -> int:
-    return subprocess.run(
-        argv, cwd=str(PROJECT_ROOT), env=env, check=False, timeout=timeout
-    ).returncode
+    """Run a command with its output shown; end it with all its children on a timeout.
+
+    Args:
+        argv: the command.
+        env: its whole environment.
+        timeout: seconds it may take.
+
+    Raises:
+        subprocess.TimeoutExpired: the command took longer.
+    """
+    with subprocess.Popen(
+        argv, cwd=str(PROJECT_ROOT), env=env, start_new_session=True
+    ) as proc:
+        try:
+            return proc.wait(timeout=timeout)
+        except BaseException:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            raise
 
 
 def wait_until(

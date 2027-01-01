@@ -82,11 +82,11 @@ fi
   printf 'sentinel down-after-milliseconds %s %s\n' "$name" "${SENTINEL_DOWN_AFTER_MS:?}"
   printf 'sentinel failover-timeout %s %s\n' "$name" "${SENTINEL_FAILOVER_MS:?}"
   printf 'sentinel parallel-syncs %s %s\n' "$name" "${SENTINEL_PARALLEL_SYNCS:?}"
-  awk -v instances="$instances" -v sentinels="$sentinels" '
+  awk -v instances="$instances" -v sentinels="$sentinels" -v master="$master" '
     $1 != "sentinel" { next }
     $2 ~ /^(myid|current-epoch|leader-epoch)$/ { print; next }
     { split($4, host, ".") }
-    $2 == "known-replica" && index(instances, " " host[1] " ") { print; next }
+    $2 == "known-replica" && host[1] != master && index(instances, " " host[1] " ") { print; next }
     $2 == "known-sentinel" && index(sentinels, " " host[1] " ") { print }
   ' "$conf"
 } >"$conf.tmp"

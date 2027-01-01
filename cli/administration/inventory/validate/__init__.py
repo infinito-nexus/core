@@ -9,7 +9,9 @@ Split by concern (DRY/SPOT/KISS):
 - ``topology``: Swarm manager quorum size and engine-group eligibility
 - ``api``: API credential validation
 - ``variables``: top-level inventory variables core never reads
+- ``rendering``: the variables of a host as Ansible resolves them
 - ``legal``: what the deploy of the legal pages asserts
+- ``settings``: generated credentials and the values of managed forms
 - ``__main__``: argparse + orchestration
 """
 

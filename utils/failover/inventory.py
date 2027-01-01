@@ -167,8 +167,20 @@ class LabInventory:
         return changed
 
     def write_suite_extras(self, app_id: str) -> Path:
+        """Write the extra vars of a redeploy: the engine, and no browser or CLI tests.
+
+        Args:
+            app_id: role id of the engine under test.
+        """
         path = self.dir / SUITE_EXTRAS
-        dump_yaml(str(path), {"PRIMARY_APPS": [app_id]})
+        dump_yaml(
+            str(path),
+            {
+                "PRIMARY_APPS": [app_id],
+                "DEPLOY_RUNS_BROWSER_TESTS": False,
+                "DEPLOY_RUNS_CLI_TESTS": False,
+            },
+        )
         return path
 
 
