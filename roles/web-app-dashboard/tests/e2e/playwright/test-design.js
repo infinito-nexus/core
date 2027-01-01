@@ -12,8 +12,90 @@ const { decodeDotenvQuotedValue, gotoOnion } = require("./personas");
 const { isServiceEnabled, skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
+const TILES = ".portui-main > :not([hidden]) .card";
+const PLAIN_TILE = ".portui-main > :not([hidden], .portui-big) .card";
+const BIG_TILE = ".portui-main > .portui-big:not([hidden]) .card";
+const TITLE = { selector: ".card-title", property: "color" };
+const FOCUS_RING = { selector: "a:focus-visible", property: "outline-color" };
+const PRIMARIES = [
+  { primary: "#001f3f", active: "#000d20", on: "255, 255, 255" },
+  { primary: "#f42525", active: "#ff6458", on: "0, 0, 0" },
+  { primary: "#5c7a8a", active: "#7392a2", on: "0, 0, 0" },
+];
+
 function baseUrl() {
   return decodeDotenvQuotedValue(process.env.APP_BASE_URL).replace(/\/$/, "");
+}
+
+/**
+ * Args:
+ *   cards: the tiles to read.
+ *
+ * Returns:
+ *   per visible icon its tile, its tag and how it is drawn and has to be drawn:
+ *   a font or inline icon in the tile's colour, a logo picture as light as the
+ *   tile's text.
+ */
+function iconsOf(cards) {
+  return cards.flatMap((card) => {
+    const probe = card.appendChild(document.createElement("span"));
+    const light = getComputedStyle(probe).color.match(/[\d.]+/g).slice(0, 3).every((channel) => Number(channel) > 127);
+    probe.style.color = "var(--dashboard-icon)";
+    const tone = getComputedStyle(probe).color;
+    probe.remove();
+    return [...card.querySelectorAll(".card-img-top :is(svg, i, img[src$='.svg'])")]
+      .filter((icon) => icon.getClientRects().length > 0)
+      .map((icon) => {
+        const tag = icon.tagName.toLowerCase();
+        const { color, fill, filter } = getComputedStyle(icon);
+        return {
+          card: card.querySelector(".card-title").textContent.trim(),
+          tag,
+          wanted: tag === "img" ? `brightness(0) invert(${Number(light)})` : `${tone} none`,
+          drawn: tag === "img" ? filter : `${tag === "svg" ? fill : color} ${filter}`,
+        };
+      });
+  });
+}
+
+/**
+ * Args:
+ *   card: a tile under the mouse or with the keyboard focus.
+ *   selector: the element of the tile to read.
+ *   property: its CSS property that holds the color.
+ *
+ * Returns:
+ *   the lowest contrast of that color against the ends of the tile's ground,
+ *   each with and without the light that follows the mouse.
+ */
+function lowestContrast(card, { selector, property }) {
+  const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const luminance = (...layers) => {
+    layers.forEach((layer) => {
+      context.fillStyle = layer;
+      context.fillRect(0, 0, 1, 1);
+    });
+    const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((channel) => {
+      const share = channel / 255;
+      return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const stops = (image) => image.match(/(?:rgba?|color)\([^()]*\)/g);
+  const [light] = stops(getComputedStyle(card, "::before").backgroundImage);
+  const ink = luminance(getComputedStyle(card.querySelector(selector)).getPropertyValue(property));
+  const grounds = stops(getComputedStyle(card).backgroundImage).flatMap((stop) => [luminance(stop), luminance(stop, light)]);
+  return Math.min(...grounds.map((ground) => (Math.max(ground, ink) + 0.05) / (Math.min(ground, ink) + 0.05)));
+}
+
+async function assertFocusRing(tile, label) {
+  const link = tile.locator(FOCUS_RING.selector);
+  await expect(link, `${label}: the focused link must carry a ring`).toHaveCSS("outline-style", "solid");
+  await expect(link, `${label}: the ring must be wide enough to see`).toHaveCSS("outline-width", "2px");
+  expect(
+    await tile.evaluate(lowestContrast, FOCUS_RING),
+    `${label}: the focus ring must keep contrast 3`,
+  ).toBeGreaterThanOrEqual(3);
 }
 
 async function clickIfVisible(locator) {
@@ -47,10 +129,13 @@ function openMenu(menu, pick) {
 }
 
 exports.register = function (shared) {
-  async function openPortal(page) {
+  async function openPortalWith(page, reducedMotion) {
+    await page.emulateMedia({ reducedMotion });
     await gotoOnion(page, `${baseUrl()}/`);
     await shared.waitForDashboardReady(page);
   }
+
+  const openPortal = (page) => openPortalWith(page, "reduce");
 
   test("design: corporate tokens apply in light and dark mode", async ({ page }) => {
     skipUnlessServiceEnabled("design");
@@ -97,57 +182,166 @@ exports.register = function (shared) {
     await page.emulateMedia({ colorScheme: null });
   });
 
-  test("design: cards take the surface, text and divider tokens in light and dark mode", async ({ page }) => {
-    skipUnlessServiceEnabled("design");
-    await openPortal(page);
-    test.skip((await page.locator(".card").count()) === 0, "this deployment renders no card");
-    for (const mode of ["light", "dark"]) {
-      await page.emulateMedia({ colorScheme: mode });
-      await assertToken(page, ".card", "background-color", "--design-surface-2", `dashboard card ${mode}`);
-      await assertToken(page, ".card", "color", "--design-text", `dashboard card text ${mode}`);
-      await assertToken(page, ".card .card-title", "color", "--design-text", `dashboard card title ${mode}`);
-      await assertToken(page, ".card", "border-top-color", "--design-border", `dashboard card divider ${mode}`);
-    }
-    await page.emulateMedia({ colorScheme: null });
-  });
-
-  test("design: every card icon, Font Awesome and Simple Icons alike, is drawn in one tone in light and dark mode", async ({
+  test("design: tiles stand on coloured grounds, take the text token and stay readable in light and dark mode", async ({
     page,
   }) => {
     skipUnlessServiceEnabled("design");
     await openPortal(page);
-    await shared.revealCard(page, "web-app-keycloak");
-    test.skip((await page.locator(".card").count()) === 0, "this deployment renders no card");
-    const inverts = {};
+    const tiles = page.locator(TILES);
+    test.skip((await tiles.count()) === 0, "this deployment renders no card");
     for (const mode of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme: mode });
-      const { invert, icons } = await page.evaluate(() => ({
-        invert: Number(getComputedStyle(document.documentElement).getPropertyValue("--design-invert")),
-        icons: [...document.querySelectorAll(".card-img-top img[src$='.svg'], .card-img-top svg, .card-img-top i")]
-          .filter((icon) => icon.getClientRects().length > 0)
-          .map((icon) => ({
-            card: icon.closest(".card")?.querySelector(".card-title")?.textContent.trim(),
-            tag: icon.tagName.toLowerCase(),
-            filter: getComputedStyle(icon).filter,
-          })),
-      }));
-      inverts[mode] = invert;
-      const label = `dashboard card icons ${mode}`;
-      expect(icons.length, `${label}: no card shows an icon`).toBeGreaterThan(0);
-      if (isServiceEnabled("simpleicons")) {
-        expect(
-          icons.some((icon) => icon.tag !== "i"),
-          `${label}: no card shows a Simple Icons logo to compare with the Font Awesome icons`,
-        ).toBe(true);
-      }
-      const tone = `brightness(0) invert(${invert})`;
+      await assertToken(page, PLAIN_TILE, "color", "--design-text", `dashboard tile text ${mode}`);
+      const grounds = await tiles.evaluateAll((cards) => cards.map((card) => getComputedStyle(card).backgroundColor));
       expect(
-        icons.filter((icon) => icon.filter !== tone),
-        `${label}: every icon must be drawn in the tone ${tone}, an icon in any other tone mixes colors across the cards`,
-      ).toEqual([]);
+        new Set(grounds).size,
+        `dashboard tiles ${mode}: neighbouring tiles must differ in their ground, got ${grounds.join(" ")}`,
+      ).toBeGreaterThanOrEqual(Math.min(3, grounds.length));
     }
     await page.emulateMedia({ colorScheme: null });
-    expect(inverts, "dashboard card icons: the tone must turn light in dark mode").toEqual({ light: 0, dark: 1 });
+    await assertReadable(
+      page,
+      [
+        `${PLAIN_TILE} .card-title`,
+        ...[`${PLAIN_TILE} .card-text`, `${BIG_TILE} .card-title`, `${BIG_TILE} .card-text`].map((selector) => ({
+          selector,
+          optional: true,
+        })),
+      ],
+      "dashboard tiles",
+    );
+  });
+
+  test("design: every tile icon, Font Awesome and Simple Icons alike, is drawn in the tone of its tile in light and dark mode", async ({
+    page,
+  }) => {
+    skipUnlessServiceEnabled("design");
+    await openPortal(page);
+    const drawn = page.locator(`${PLAIN_TILE} .card-img-top :is(svg, i):visible`);
+    if ((await drawn.count()) > 0) {
+      await drawn.first().evaluate((icon) => icon.setAttribute("data-design-icon", ""));
+      await assertReadable(page, ["[data-design-icon]"], "dashboard tile icons", 3);
+    }
+    await shared.revealCard(page, "web-app-keycloak");
+    const tiles = page.locator(TILES);
+    test.skip((await tiles.count()) === 0, "this deployment renders no card");
+    for (const size of ["tiles as laid out", "large tiles"]) {
+      if (size === "large tiles") {
+        await tiles.evaluateAll((cards) => cards.forEach((card) => card.parentElement.classList.add("portui-big")));
+      }
+      for (const mode of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme: mode });
+        const icons = await tiles.evaluateAll(iconsOf);
+        const label = `dashboard icons on ${size} ${mode}`;
+        expect(icons.length, `${label}: no tile shows an icon`).toBeGreaterThan(0);
+        if (isServiceEnabled("simpleicons")) {
+          expect(
+            icons.some((icon) => icon.tag !== "i"),
+            `${label}: no tile shows a Simple Icons logo to compare with the Font Awesome icons`,
+          ).toBe(true);
+        }
+        expect(
+          icons.filter((icon) => icon.drawn !== icon.wanted),
+          `${label}: an icon in another tone than its tile names breaks the palette`,
+        ).toEqual([]);
+      }
+    }
+    await page.emulateMedia({ colorScheme: null });
+  });
+
+  test("design: the keyboard focus stays visible on every tone of tile in light and dark mode", async ({ page }) => {
+    skipUnlessServiceEnabled("design");
+    await openPortal(page);
+    await page.keyboard.press("Tab");
+    const tiles = page.locator(PLAIN_TILE);
+    test.skip((await tiles.count()) === 0, "this deployment renders no plain card");
+    for (const index of [0, 1, 2].slice(0, await tiles.count())) {
+      await tiles.nth(index).locator("a[href]").first().focus();
+      for (const mode of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme: mode });
+        await assertFocusRing(tiles.nth(index), `dashboard tile ${index} ${mode}`);
+      }
+    }
+    await page.emulateMedia({ colorScheme: null });
+  });
+
+  test("design: text and focus ring of the large tile stay visible with a dark, a bright and a middle corporate color", async ({
+    page,
+  }) => {
+    skipUnlessServiceEnabled("design");
+    await openPortal(page);
+    const tile = page.locator(TILES).first();
+    test.skip((await tile.count()) === 0, "this deployment renders no card");
+    await tile.evaluate((card) => card.parentElement.classList.add("portui-big"));
+    await page.keyboard.press("Tab");
+    await tile.locator("a[href]").first().focus();
+    await tile.hover({ timeout: resolveTimeout(10_000) });
+    for (const { primary, active, on } of PRIMARIES) {
+      await page.evaluate(
+        (tokens) => Object.entries(tokens).forEach(([name, value]) => document.documentElement.style.setProperty(name, value)),
+        {
+          "--design-primary": primary,
+          "--design-primary-active": active,
+          "--design-on-primary": `rgb(${on})`,
+          "--design-on-primary-rgb": on,
+        },
+      );
+      for (const mode of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme: mode });
+        expect(
+          await tile.evaluate(lowestContrast, TITLE),
+          `dashboard large tile on ${primary} ${mode}: the text must keep contrast 4.5 under the light`,
+        ).toBeGreaterThanOrEqual(4.5);
+        await assertFocusRing(tile, `dashboard large tile on ${primary} ${mode}`);
+      }
+    }
+    await page.emulateMedia({ colorScheme: null });
+  });
+
+  test("motion: a tile glides in and lights up under the mouse, and both stay away for a visitor who asks for less motion", async ({
+    page,
+  }) => {
+    skipUnlessServiceEnabled("design");
+    const tile = page.locator(TILES).first();
+    const lightAt = async (x) => {
+      await tile.hover({ position: { x, y: 30 }, timeout: resolveTimeout(10_000) });
+      return tile.evaluate((card) => card.style.getPropertyValue("--dashboard-light-x"));
+    };
+    const moves = () =>
+      tile.evaluate((card) => {
+        const running = card.getAnimations({ subtree: true });
+        running.filter((animation) => animation instanceof CSSTransition).forEach((transition) => transition.finish());
+        return {
+          glide: getComputedStyle(card.parentElement).animationName,
+          icon: getComputedStyle(card.querySelector(".card-img-top")).scale,
+          light: getComputedStyle(card, "::before").opacity,
+        };
+      });
+    await openPortalWith(page, "no-preference");
+    test.skip((await tile.count()) === 0, "this deployment renders no card");
+    let spot = 40;
+    await expect
+      .poll(() => lightAt((spot = spot === 40 ? 41 : 40)), {
+        timeout: resolveTimeout(10_000),
+        message: "dashboard: the tile must learn where the mouse is",
+      })
+      .toMatch(/px$/);
+    const first = await lightAt(40);
+    expect(await lightAt(120), "dashboard: the light must move with the mouse").not.toBe(first);
+    const glides = await page.evaluate(() => CSS.supports("animation-timeline: view()"));
+    expect(await moves(), "dashboard: the tile must glide in, its icon grow and its light shine").toEqual({
+      glide: glides ? "dashboard-glide" : "none",
+      icon: "1.08",
+      light: "1",
+    });
+    await openPortalWith(page, "reduce");
+    expect(await lightAt(40), "dashboard: no moving light with reduced motion").toBe("");
+    expect(await moves(), "dashboard: nothing glides, grows or shines with reduced motion").toEqual({
+      glide: "none",
+      icon: "none",
+      light: "0",
+    });
+    await page.emulateMedia({ reducedMotion: null });
   });
 
   test("design: the current language is filled with the primary color and its text", async ({ page }) => {
@@ -214,6 +408,7 @@ exports.register = function (shared) {
     test.setTimeout(resolveTimeout(900_000));
     const base = baseUrl();
 
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await captureDesignGallery(page, [
       { name: "start", url: `${base}/` },
       { name: "start-de", url: `${base}/de` },

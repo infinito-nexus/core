@@ -1,5 +1,13 @@
 ---
+- name: 📋 Copy {{ js_file_name }}
+  stack_host_copy:
+    src: "javascript/{{ js_file_name }}"
+    dest: "{{ [DASHBOARD_JS_SERVER_DIR, js_file_name] | path_join }}"
+    mode: "0644"
+  when: js_file_name in DASHBOARD_JS_STATIC_FILES
+
 - name: 🚀 Deploy {{ js_file_name }}
+  when: js_file_name not in DASHBOARD_JS_STATIC_FILES
   stack_host_template:
     src: "javascript/{{ js_file_name }}.j2"
     dest: "{{ DASHBOARD_JS_SERVER_DIR }}/{{ js_file_name }}"

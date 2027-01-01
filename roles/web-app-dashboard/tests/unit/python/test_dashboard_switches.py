@@ -115,17 +115,17 @@ class TestChipScript(unittest.TestCase):
                     _resolve(
                         "DASHBOARD_JS_FILES", sso=True, locks=locks, status=status
                     ),
-                    ["iframe.js", "chips.js", "oidc.js"],
+                    ["iframe.js", "motion.js", "chips.js", "oidc.js"],
                 )
 
     def test_chips_js_stays_away_with_both_kinds_off(self):
         self.assertEqual(
             _resolve("DASHBOARD_JS_FILES", sso=True, locks=False, status=False),
-            ["iframe.js", "oidc.js"],
+            ["iframe.js", "motion.js", "oidc.js"],
         )
         self.assertEqual(
             _resolve("DASHBOARD_JS_FILES", sso=False, locks=True, status=False),
-            ["iframe.js"],
+            ["iframe.js", "motion.js"],
         )
 
 

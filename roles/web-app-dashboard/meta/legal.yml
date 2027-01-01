@@ -29,21 +29,28 @@ storage:
     category: essential
     lifetime: deletion
     party: instance
-    evidence: https://github.com/kevinveenbirkenbach/port-ui/blob/v2.3.0/app/static/js/dashboard.js#L313
+    evidence: https://github.com/kevinveenbirkenbach/port-ui/blob/v3.0.0/app/static/js/dashboard.js#L316
+  - name: portui.view
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/kevinveenbirkenbach/port-ui/blob/v3.0.0/app/static/js/dashboard.js#L357
   - name: portui.density
     kind: local_storage
     purpose: preferences
     category: essential
     lifetime: deletion
     party: instance
-    evidence: https://github.com/kevinveenbirkenbach/port-ui/blob/v2.3.0/app/static/js/dashboard.js#L351
+    evidence: https://github.com/kevinveenbirkenbach/port-ui/blob/v3.0.0/app/static/js/dashboard.js#L367
   - name: portui.recent
     kind: local_storage
     purpose: preferences
     category: preferences
     lifetime: deletion
     party: instance
-    evidence: https://github.com/kevinveenbirkenbach/port-ui/blob/v2.3.0/app/static/js/dashboard.js#L322
+    evidence: https://github.com/kevinveenbirkenbach/port-ui/blob/v3.0.0/app/static/js/dashboard.js#L325
 external_hosts: []
 ai:
   interaction: false

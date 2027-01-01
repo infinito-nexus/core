@@ -13,8 +13,11 @@ DASHBOARD_SIMPLEICONS_URL_BASE: "{{ lookup('tls', 'web-svc-simpleicons', 'url.ba
 DASHBOARD_SIMPLEICONS_SYNC_URL_BASE: "http://127.0.0.1:{{ lookup('config', 'web-svc-simpleicons', 'services.simpleicons.ports.internal.http') }}/"
 DASHBOARD_SIMPLEICONS_CONTAINER_ADDRESS: "{{ lookup('container_address', 'web-svc-simpleicons', 'simpleicons') }}"
 
+DASHBOARD_JS_STATIC_FILES:
+  - motion.js
 DASHBOARD_JS_FILES: >-
   {{ ['iframe.js']
+     + DASHBOARD_JS_STATIC_FILES
      + (['chips.js'] if (DASHBOARD_STATUS_ENABLED | bool) or (DASHBOARD_LOCKS_ENABLED | bool) else [])
      + (['oidc.js'] if (DASHBOARD_OIDC_ENABLED | bool) else []) }}
 DASHBOARD_JS_BASE_PATH: "{{ DASHBOARD_APPLICATION_ID | entity_name }}/{{ 'js' | labelled(DASHBOARD_NETWORK_LABEL, '-') }}"
@@ -30,6 +33,7 @@ DASHBOARD_CONFIG_YML_DEST: "{{ [ lookup('container', DASHBOARD_APPLICATION_ID, '
 DASHBOARD_I18N_CONTENT_DIR: "{{ [ lookup('container', DASHBOARD_APPLICATION_ID, 'directories.instance'), 'i18n-content' ] | path_join }}"
 DASHBOARD_FIRST_SEEN_FILE: "{{ [ lookup('container', DASHBOARD_APPLICATION_ID, 'directories.instance'), 'first_seen.json' ] | path_join }}"
 DASHBOARD_FOLDERS_ENABLED: "{{ lookup('config', DASHBOARD_APPLICATION_ID, 'services.dashboard.folders') }}"
+DASHBOARD_VIEW: "{{ lookup('config', DASHBOARD_APPLICATION_ID, 'services.dashboard.view') }}"
 DASHBOARD_NEW_DAYS: "{{ lookup('config', DASHBOARD_APPLICATION_ID, 'services.dashboard.new_days') }}"
 DASHBOARD_STATUS_ENABLED: "{{ lookup('config', DASHBOARD_APPLICATION_ID, 'services.dashboard.status.enabled') }}"
 DASHBOARD_STATUS_PATH: "/status.json"

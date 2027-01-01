@@ -17,20 +17,17 @@ async function getComputedStyleProperty(locator, propertyName) {
 }
 
 async function expectDashboardCssEffects(page) {
-  const card = page.locator(".card").first();
+  const cards = page.locator(".card");
 
-  if ((await card.count().catch(() => 0)) > 0) {
-    const [actual, expected] = await card.evaluate((element) => {
-      const probe = document.createElement("span");
-      probe.style.backgroundColor = "var(--design-surface-2)";
-      document.body.appendChild(probe);
-      const token = window.getComputedStyle(probe).backgroundColor;
-      probe.remove();
-      return [window.getComputedStyle(element).backgroundColor, token];
-    });
-    expect(actual, "Expected dashboard cards to take the corporate surface token instead of the port-ui default").toBe(
-      expected
-    );
+  if ((await cards.count().catch(() => 0)) > 0) {
+    const foreign = await cards.evaluateAll((elements, tokens) => {
+      const grounds = () => elements.map((element) => window.getComputedStyle(element).backgroundColor);
+      const shared = grounds();
+      tokens.forEach((token) => document.documentElement.style.setProperty(token, "rgb(1, 2, 3)"));
+      const repainted = grounds();
+      return shared.filter((ground, index) => ground === "rgba(0, 0, 0, 0)" || ground === repainted[index]);
+    }, ["--design-primary", "--design-surface-1", "--design-surface-2"]);
+    expect(foreign, "Expected every dashboard card to mix its ground from the shared design tokens").toEqual([]);
     return;
   }
 
