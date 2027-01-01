@@ -1,17 +1,21 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
-from utils.design.branding import asset_urls, resolve_branding
+from utils.cache.base import _render_with_templar
+from utils.design.branding import DESIGN_ROLE, asset_urls, resolve_branding
 from utils.design.cosmos import FLAVOR_FULL, cosmos_flavor, cosmos_provider
 from utils.roles.applications.services.registry import (
     build_service_registry_from_roles_dir,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 ASSET_DIR = "design"
 
@@ -44,6 +48,36 @@ class LookupModule(LookupBase):
         )
         return plugin.run(terms, variables=variables)[0]
 
+    def _designs(
+        self,
+        applications: Mapping[str, Any],
+        application_id: str,
+        variables: dict[str, Any],
+    ) -> dict[str, Any]:
+        """
+        Args:
+            applications: the applications, unrendered when a role setting
+                reads its own design while the applications are rendered.
+            application_id: the role to resolve.
+            variables: the variables scope of the lookup.
+
+        Returns:
+            Only ``services.design`` of the role and of the design role, rendered.
+        """
+        return {
+            role: {
+                "services": {
+                    "design": _render_with_templar(
+                        applications[role]["services"].get("design") or {},
+                        templar=getattr(self, "_templar", None),
+                        variables=variables,
+                        raw_applications=applications,
+                    )
+                }
+            }
+            for role in (DESIGN_ROLE, application_id)
+        }
+
     def run(self, terms, variables: dict[str, Any] | None = None, **kwargs):
         variables = variables or {}
         if len(terms) != 1:
@@ -56,7 +90,11 @@ class LookupModule(LookupBase):
         applications = self._sub("applications", [], variables)
         registry = build_service_registry_from_roles_dir(Path(str(root)) / "roles")
         try:
-            branding = resolve_branding(applications, application_id, Path(str(root)))
+            branding = resolve_branding(
+                self._designs(applications, application_id, variables),
+                application_id,
+                Path(str(root)),
+            )
             flavor = cosmos_flavor(applications, application_id, registry)
         except (KeyError, ValueError) as exc:
             raise AnsibleError(f"design: {exc}") from exc

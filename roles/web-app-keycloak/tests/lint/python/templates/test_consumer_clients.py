@@ -35,7 +35,13 @@ client_id = _unit.client_id
 origin = _unit.origin
 
 STORE_FIXTURE = ROLE_VARS["KEYCLOAK_STORE_FIXTURE_CLIENT_ID"]
-CONSUMERS = (STORE, "web-app-openbao", "web-app-semaphore", "web-app-gitea")
+CONSUMERS = (
+    STORE,
+    "web-app-openbao",
+    "web-app-semaphore",
+    "web-app-gitea",
+    "web-app-hermes",
+)
 SCOPE = ROLE_VARS["KEYCLOAK_WORKSPACE_ROLES_SCOPE"]
 MEMBERS_CLIENT = ROLE_VARS["KEYCLOAK_WORKSPACE_MEMBERS_CLIENT_ID"]
 MEMBERS_ROLES = {"manage-organizations", "manage-users"}
