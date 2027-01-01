@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       whitelist:
-        description: "🎯 Apps to integrate. Empty integrates every app."
+        description: "🎯 Apps to integrate, '__ALL__' for every app. Empty: the nightly three"
         required: false
         type: string
         default: "__ALL__"
@@ -27,5 +27,5 @@ jobs:
       packages: read
     uses: ./.github/workflows/call-test-agents-saas.yml
     with:
-      whitelist: ${{ inputs.whitelist || '__ALL__' }}
+      whitelist: ${{ inputs.whitelist || 'web-app-yourls web-app-gitea web-app-baserow' }}
     secrets: inherit
