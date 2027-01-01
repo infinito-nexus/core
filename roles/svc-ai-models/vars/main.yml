@@ -9,7 +9,5 @@ MODELS_ARTEFACTS: >-
   {{ lookup('cache_artefacts', *MODELS_DEPLOYED_ROLES, base=MODELS_ARTEFACT_BASE).values() | list | libretranslate_unselected }}
 MODELS_SANDBOX_NODES: >-
   {{ groups['svc-virt-kata'] | default([]) | reject('in', groups['svc-swarm-manager'] | default([])) | list }}
-MODELS_SEED_NODES: >-
-  {{ ((groups['svc-swarm-manager'] | default([])) + (groups['svc-swarm-node'] | default([]))) | unique
-     | reject('in', MODELS_SANDBOX_NODES) | list
-     if IS_SWARM_MODE else [inventory_hostname] }}
+# nocheck: deployment-mode-exhaustive  only swarm mounts the store from every node
+MODELS_SEED_NODES: "{{ (((groups['svc-swarm-manager'] | default([])) + (groups['svc-swarm-node'] | default([]))) | unique | reject('in', MODELS_SANDBOX_NODES) | list) if IS_SWARM_MODE else [inventory_hostname] }}"

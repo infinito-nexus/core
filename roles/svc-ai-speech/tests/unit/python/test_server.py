@@ -33,6 +33,7 @@ from utils.cache.files import read_text
 from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml, load_yaml_str
 from utils.docker.image.architecture_tags import architecture_tags
+from utils.kubernetes.storage import SEED
 from utils.networks.render import render_container_networks
 from utils.roles.applications.services.registry import discover_role_services
 from utils.roles.entity.name import entity_name
@@ -111,9 +112,10 @@ def _lookup(name, *terms, **_kwargs):
     raise AssertionError(f"unexpected lookup {name} {terms}")
 
 
-def _role_vars(kernel: str) -> dict:
+def _role_vars(kernel: str, kubernetes: bool = False) -> dict:
     """Args:
         kernel: the ``architecture`` fact of the stack host.
+        kubernetes: the value of ``IS_KUBERNETES_MODE``.
 
     Returns:
         Every role variable as its native value, with the model store at
@@ -126,6 +128,7 @@ def _role_vars(kernel: str) -> dict:
     env.globals["lookup"] = _lookup
     values: dict = {
         "AI_MODELS_STORE_PATH": STORE,
+        "IS_KUBERNETES_MODE": kubernetes,
         "HOST_ARCHITECTURE_BY_KERNEL": load_yaml(str(GENERAL_VARS))[
             "HOST_ARCHITECTURE_BY_KERNEL"
         ],
@@ -415,6 +418,31 @@ class TestSynthesisServer(ServiceCase):
         self.assertEqual(
             _unpinned(requirements), ["piper-tts==1.8.0", "onnxruntime>=1.31"]
         )
+
+
+class TestKubernetes(unittest.TestCase):
+    def test_every_service_mounts_its_own_volume_and_the_seed_it_is_filled_from(
+        self,
+    ) -> None:
+        role_vars = _role_vars(AMD64_KERNEL, kubernetes=True)
+        services, calls = _compose(role_vars, _no_networks)
+        volumes = set()
+        for name in (SERVICE, PIPER):
+            with self.subTest(name):
+                ((volume, *_), (seed, target, _)) = (
+                    mount.split(":") for mount in calls[name][0]["extra_volumes"]
+                )
+                volumes.add(volume)
+                self.assertEqual(target, f"{STORE}{SEED}")
+                read = {
+                    value.removeprefix(f"{STORE}/")
+                    for value in services[name]["command"]
+                    if value.startswith(f"{STORE}/")
+                }
+                staged = {record["tree"] for record in role_vars["SPEECH_SEEDS"][seed]}
+                self.assertEqual(staged, read)
+        self.assertEqual(volumes, set(role_vars["SPEECH_MODEL_VOLUMES"]))
+        self.assertEqual(len(volumes), 2)
 
 
 if __name__ == "__main__":

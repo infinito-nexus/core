@@ -51,7 +51,9 @@ class TestConfigPatches(unittest.TestCase):
         """
         shell = load_yaml_any(str(ROLE / "tasks" / tasks))[0]["ansible.builtin.shell"]
         command = self.environment.from_string(shell["cmd"]).render(
-            MATOMO_LOCAL_CID="matomo", MATOMO_CONFIG=str(self.config)
+            MATOMO_LOCAL_CID="matomo",
+            MATOMO_CONFIG=str(self.config),
+            MATOMO_FILES_USER="root",
         )
         self.assertTrue(command.startswith("container exec "))
         done = subprocess.run(

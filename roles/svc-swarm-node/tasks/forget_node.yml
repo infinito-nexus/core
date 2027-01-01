@@ -1,0 +1,39 @@
+---
+- name: "🛡️ Forget node | Refuse a host the inventory still lists"
+  ansible.builtin.assert:
+    that:
+      - SWARM_FORGET_NODE not in groups['all']
+    fail_msg: >-
+      '{{ SWARM_FORGET_NODE }}' is still in the inventory. Remove it from
+      every group before forgetting it.
+
+- name: "🔍 Forget node | Read the Swarm state and role of the lost node"
+  ansible.builtin.command: >-
+    docker node inspect --format {{ '{{.Status.State}} {{.Spec.Role}}' | quote }}
+    {{ SWARM_FORGET_NODE | quote }}
+  register: _forget_node_inspect
+  changed_when: false
+  failed_when: false
+
+- name: "🛡️ Forget node | Refuse unless Swarm reports the node down"
+  ansible.builtin.set_fact:
+    _forget_node_plan: "{{ _forget_node_inspect.stdout | swarm_forget_node_plan(SWARM_FORGET_NODE) }}"
+
+- name: "🛡️ Forget node | Let every HA engine refuse before anything is changed"
+  ansible.builtin.include_tasks: utils/forget_engines.yml
+  vars:
+    forget_step: forget_check
+
+- name: "⬇️ Forget node | Demote the lost manager"
+  ansible.builtin.command: "docker node demote {{ _forget_node_plan.node | quote }}"
+  when: _forget_node_plan.manager | bool
+  changed_when: true
+
+- name: "🗑️ Forget node | Remove the lost node from Swarm"
+  ansible.builtin.command: "docker node rm {{ _forget_node_plan.node | quote }}"
+  changed_when: true
+
+- name: "🗑️ Forget node | Let every HA engine drop the lost node"
+  ansible.builtin.include_tasks: utils/forget_engines.yml
+  vars:
+    forget_step: forget

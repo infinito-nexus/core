@@ -1,8 +1,8 @@
 ---
-- name: "♻️ MOBILIZON | Restart to reload the converged settings (compose)"
-  ansible.builtin.command: container restart {{ mobilizon_container }}
+- name: "♻️ MOBILIZON | Restart to reload the converged settings (compose, kubernetes)"
+  ansible.builtin.command: container restart {{ MOBILIZON_LOCAL_CID }}
   changed_when: true
-  when: IS_COMPOSE_MODE
+  when: not IS_SWARM_MODE
 
 - name: "♻️ MOBILIZON | Roll every replica to reload the converged settings (swarm)"
   ansible.builtin.command: "container service update --force {{ lookup('container_service', application_id, 'mobilizon') }}"
@@ -11,7 +11,7 @@
   when: IS_SWARM_MODE
 
 - name: "🔍 MOBILIZON | Re-resolve hosting node + container id after the restart"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: mobilizon
     resolve_output_prefix: MOBILIZON

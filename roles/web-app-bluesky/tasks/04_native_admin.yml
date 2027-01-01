@@ -1,6 +1,6 @@
 ---
 - name: "🔍 Resolve the PDS hosting node + container id"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: pds
     resolve_output_prefix: BLUESKY_PDS
@@ -10,11 +10,13 @@
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns.yml') }}"
   vars:
     netns_output_prefix: BLUESKY_PDS
+    netns_pod_node: node
 
 - name: "⏳ Wait for PDS XRPC to come up at {{ BLUESKY_PDS_INTERNAL_URL }}/xrpc/_health"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns_request.yml') }}"
   vars:
-    netns_request_argv: "{{ BLUESKY_PDS_NETNS_PYTHON }}"
+    netns_request_argv: "{{ BLUESKY_PDS_NETNS_INTERPRETER }}"
+    netns_request_language: "{{ BLUESKY_PDS_NETNS_LANGUAGE }}"
     netns_request_host: "{{ BLUESKY_PDS_HOST_NODE }}"
     netns_request_method: GET
     netns_request_url: "{{ BLUESKY_PDS_INTERNAL_URL }}/xrpc/_health"
@@ -27,7 +29,8 @@
 - name: "📁 Create native PDS administrator account (idempotent)"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns_request.yml') }}"
   vars:
-    netns_request_argv: "{{ BLUESKY_PDS_NETNS_PYTHON }}"
+    netns_request_argv: "{{ BLUESKY_PDS_NETNS_INTERPRETER }}"
+    netns_request_language: "{{ BLUESKY_PDS_NETNS_LANGUAGE }}"
     netns_request_host: "{{ BLUESKY_PDS_HOST_NODE }}"
     netns_request_method: POST
     netns_request_url: "{{ BLUESKY_PDS_INTERNAL_URL }}/xrpc/com.atproto.server.createAccount"
@@ -51,7 +54,8 @@
 - name: "📁 Create the native PDS admin account with the i8- prefix (idempotent)"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns_request.yml') }}"
   vars:
-    netns_request_argv: "{{ BLUESKY_PDS_NETNS_PYTHON }}"
+    netns_request_argv: "{{ BLUESKY_PDS_NETNS_INTERPRETER }}"
+    netns_request_language: "{{ BLUESKY_PDS_NETNS_LANGUAGE }}"
     netns_request_host: "{{ BLUESKY_PDS_HOST_NODE }}"
     netns_request_method: POST
     netns_request_url: "{{ BLUESKY_PDS_INTERNAL_URL }}/xrpc/com.atproto.server.createAccount"
@@ -81,7 +85,8 @@
 - name: "🔎 Resolve the DID of the native PDS administrator handle"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns_request.yml') }}"
   vars:
-    netns_request_argv: "{{ BLUESKY_PDS_NETNS_PYTHON }}"
+    netns_request_argv: "{{ BLUESKY_PDS_NETNS_INTERPRETER }}"
+    netns_request_language: "{{ BLUESKY_PDS_NETNS_LANGUAGE }}"
     netns_request_host: "{{ BLUESKY_PDS_HOST_NODE }}"
     netns_request_method: GET
     netns_request_url: "{{ BLUESKY_PDS_INTERNAL_URL }}/xrpc/com.atproto.identity.resolveHandle?handle={{ bluesky_admin_handle_active | urlencode }}"
@@ -95,7 +100,8 @@
 - name: "🔑 Set the native administrator password through the admin API"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns_request.yml') }}"
   vars:
-    netns_request_argv: "{{ BLUESKY_PDS_NETNS_PYTHON }}"
+    netns_request_argv: "{{ BLUESKY_PDS_NETNS_INTERPRETER }}"
+    netns_request_language: "{{ BLUESKY_PDS_NETNS_LANGUAGE }}"
     netns_request_host: "{{ BLUESKY_PDS_HOST_NODE }}"
     netns_request_method: POST
     netns_request_url: "{{ BLUESKY_PDS_INTERNAL_URL }}/xrpc/com.atproto.admin.updateAccountPassword"

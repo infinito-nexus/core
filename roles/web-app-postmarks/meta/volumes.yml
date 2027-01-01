@@ -1,0 +1,11 @@
+---
+postmarks_data:
+  type: volume
+  name: postmarks_data
+  nfs:
+    uid: "{{ lookup('users', 'appuser').uid }}"
+    gid: "{{ lookup('users', 'appuser').gid }}"
+    mode: "0700"
+  mounts:
+    - service: postmarks
+      target: /app/.data

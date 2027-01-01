@@ -21,6 +21,7 @@
     MEDIAWIKI_HTML_DIR: "{{ MEDIAWIKI_HTML_DIR }}"
     MEDIAWIKI_USER: "{{ MEDIAWIKI_USER }}"
     MW_CID: "{{ MEDIAWIKI_LOCAL_CID }}"
+    DEPLOYMENT_MODE: "{{ DEPLOYMENT_MODE }}"
   loop: "{{ MEDIAWIKI_EXT_LIST }}"
   loop_control:
     loop_var: ext
@@ -39,6 +40,7 @@
     "{{ ext.name }}" "{{ MEDIAWIKI_EXT_BRANCH }}"
   environment:
     MW_CID: "{{ MEDIAWIKI_LOCAL_CID }}"
+    DEPLOYMENT_MODE: "{{ DEPLOYMENT_MODE }}"
     MEDIAWIKI_EXT_HELPER_DIR: "{{ MEDIAWIKI_EXT_HELPER_DIR }}"
   loop: "{{ MEDIAWIKI_EXT_LIST }}"
   loop_control:

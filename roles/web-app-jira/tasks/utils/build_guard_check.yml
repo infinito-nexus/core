@@ -1,11 +1,48 @@
 ---
+- name: "🔍 Find the database of '{{ application_id }}'"
+  vars:
+    jira_database: "{{ lookup('database', application_id, 'client_service' if IS_SWARM_MODE else 'address') }}"
+  block:
+    - name: "🔍 Resolve the node and the container of '{{ jira_database }}'"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
+      vars:
+        resolve_service_key: database
+        resolve_service_name: "{{ jira_database }}"
+        resolve_output_prefix: JIRA_DATABASE
+        resolve_compose_cid: "{{ jira_database }}"
+        resolve_wait_converged: false
+
+    - name: "🔍 See whether '{{ jira_database }}' runs"
+      ansible.builtin.command:
+        argv:
+          - container
+          - inspect
+          - --type
+          - container
+          - --format
+          - "{{ '{{.State.Running}}' }}"
+          - "{{ JIRA_DATABASE_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      register: jira_database_state
+      changed_when: false
+      failed_when: jira_database_state.stdout | trim != 'true'
+      delegate_to: "{{ JIRA_DATABASE_HOST_NODE }}"
+  rescue:
+    - name: "⛔ Refuse to deploy Jira on data whose version nobody can tell" # nocheck: rescue-masked-answer the resolver gives up without a word on the cause and the read below runs under no_log, so only this re-raise names the database that is missing
+      ansible.builtin.fail:
+        msg: >-
+          The version of the data in volume '{{ JIRA_VOLUME }}' cannot be checked:
+          its database '{{ jira_database }}' does not run.
+          Start the database, then deploy again.
+
 - name: "🔍 Read the build number Jira recorded in its database"
   ansible.builtin.shell:
     cmd: >-
       IFS= read -r PGPASSWORD && : "${PGPASSWORD:?arrived empty on stdin}" && export PGPASSWORD &&
       container exec -i
       -e PGPASSWORD
-      {{ lookup('database', application_id, 'address') }}
+      -e PGHOST={{ lookup('database', application_id, 'client_host') | quote }}
+      -e PGPORT={{ lookup('database', application_id, 'client_port') | quote }}
+      {{ JIRA_DATABASE_LOCAL_CID | quote }}
       psql -X -v ON_ERROR_STOP=1 -tA
       -U {{ lookup('database', application_id, 'username') | quote }}
       -d {{ lookup('database', application_id, 'name') | quote }}
@@ -15,6 +52,7 @@
       {{ lookup('file', 'sql/data_build.sql') }}
     executable: /bin/bash
   register: jira_data_build
+  delegate_to: "{{ JIRA_DATABASE_HOST_NODE }}"
   changed_when: false
   failed_when: >-
     jira_data_build.rc != 0

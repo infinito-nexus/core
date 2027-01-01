@@ -42,6 +42,7 @@ STUBBED = {
     "PROMETHEUS_CONTAINER": "prometheus",
     "BLACKBOX_CONTAINER": "prometheus-blackbox",
     "ALERTMANAGER_CONTAINER": "prometheus-alertmanager",
+    "ALERTMANAGER_PORT": 9093,
     "CADVISOR_CONTAINER": "prometheus-cadvisor",
     "NODE_EXPORTER_CONTAINER": "prometheus-node-exporter",
     "DOCKER_BIND_HOST": "127.0.0.1",
@@ -57,8 +58,6 @@ STUBBED = {
 def _lookup(name, *_terms, **_kwargs):
     if name == "volume":
         return SimpleNamespace(target="/stub", targets=defaultdict(lambda: "/stub"))
-    if name == "native_metrics_apps":
-        return []
     return ""
 
 
@@ -85,7 +84,7 @@ def cadvisor_command(*, compose: bool) -> list[str]:
     env.filters["entity_name"] = str
     env.globals["lookup"] = _lookup
     rendered = env.from_string(read_text(str(COMPOSE))).render(
-        **STUBBED, IS_COMPOSE_MODE=compose
+        **STUBBED, IS_COMPOSE_MODE=compose, IS_KUBERNETES_MODE=False
     )
     service = load_yaml_str(rendered)["services"]["cadvisor"]
     if "command" not in service:

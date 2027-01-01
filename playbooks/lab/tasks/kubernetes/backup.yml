@@ -1,0 +1,42 @@
+---
+- name: "🖊️ Write a marker into the volume of '{{ proof.role }}'"
+  ansible.builtin.command:
+    argv: [container, exec, -i, "{{ proof.role }}/{{ proof.service }}", tee, "{{ proof.marker }}"]
+    stdin: "saved"
+  changed_when: true
+
+- name: "💾 Start the backup and wait for its end"
+  ansible.builtin.command:
+    argv: [systemctl, start, "{{ proof.unit }}"]
+  changed_when: true
+
+- name: "🔎 Look for the finished backup"
+  ansible.builtin.find:
+    paths: "{{ proof.backups }}"
+    patterns: manifest.json
+    recurse: true
+  register: proof_backup
+  failed_when: proof_backup.matched == 0
+
+- name: "✏️ Change the marker"
+  ansible.builtin.command:
+    argv: [container, exec, -i, "{{ proof.role }}/{{ proof.service }}", tee, "{{ proof.marker }}"]
+    stdin: "changed"
+  changed_when: true
+
+- name: "⏪ Bring '{{ proof.role }}' back from that backup"
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "{{ proof.recover }}"
+      - "{{ proof.settings }}"
+      - "{{ proof_backup.files | map(attribute='path') | max | dirname }}"
+      - "{{ proof.role }}"
+  changed_when: true
+
+- name: "🔍 Compare the marker with the one that was saved"
+  ansible.builtin.command:
+    argv: [container, exec, -i, "{{ proof.role }}/{{ proof.service }}", cat, "{{ proof.marker }}"]
+  register: proof_marker
+  changed_when: false
+  failed_when: proof_marker.rc != 0 or proof_marker.stdout_lines | unique != ['saved']

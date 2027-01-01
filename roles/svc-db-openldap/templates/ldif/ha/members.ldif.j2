@@ -1,0 +1,11 @@
+{% for entry in lookup('applications') | ldap_created_member_entries(OPENLDAP_USERS, LDAP, group_names, openldap_ha_created_dns) %}
+{% for attribute, values in entry.attributes.items() %}
+{% for value in values %}
+dn: {{ entry.dn }}
+changetype: modify
+add: {{ attribute }}
+{{ attribute }}: {{ value }}
+
+{% endfor %}
+{% endfor %}
+{% endfor %}

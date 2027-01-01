@@ -1,4 +1,4 @@
-# covers: ansible.cfg meta/categories.yml plugins/lookup/database.py roles/** utils/annotations/__init__.py utils/annotations/message.py utils/cache/__init__.py utils/cache/base.py utils/cache/errors.py utils/cache/files.py utils/cache/gitignore.py utils/cache/yaml.py utils/manager/__init__.py utils/manager/credential_key.py utils/manager/value_generator.py utils/paths.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/config.py utils/roles/applications/services/__init__.py utils/roles/applications/services/database.py utils/roles/categories.py utils/roles/custom.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py utils/templating/__init__.py utils/templating/ansible.py utils/templating/expr.py
+# covers: ansible.cfg meta/categories.yml plugins/lookup/database.py roles/** utils/annotations/__init__.py utils/annotations/message.py utils/cache/__init__.py utils/cache/base.py utils/cache/errors.py utils/cache/files.py utils/cache/gitignore.py utils/cache/yaml.py utils/manager/__init__.py utils/manager/credential_key.py utils/manager/value_generator.py utils/paths.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/config.py utils/roles/applications/services/__init__.py utils/roles/applications/services/database.py utils/roles/categories.py utils/roles/custom.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py utils/roles/pod.py utils/kubernetes/model.py utils/templating/__init__.py utils/templating/ansible.py utils/templating/expr.py
 import importlib.util
 import unittest
 import unittest.mock as mock
@@ -671,6 +671,183 @@ class DatabaseLookupTests(unittest.TestCase):
         )
         self.assertEqual(out["service_name"], "postgres_postgres")
 
+    def _kubernetes_vars(self, shared=True, write_service="postgres-rw"):
+        vars_ = self._mode_vars(shared, DEPLOYMENT_MODE="kubernetes")
+        engine = vars_["applications"]["svc-db-postgres"]["services"]["postgres"]
+        engine["modes"] = {"kubernetes": {"write_service": write_service}}
+        engine["cluster"] = {"name": "main"}
+        return vars_
+
+    def test_kubernetes_changes_only_the_host(self):
+        out = self._resolve(self._kubernetes_vars())
+        plain = self._resolve(self._mode_vars(True))
+        host = "postgres-rw.svc-db-postgres.svc"
+        self.assertEqual(out["host"], host)
+        self.assertIn(f"@{host}:", out["url_full"])
+        self.assertIn(f"//{host}:", out["url_jdbc"])
+        for key in ("name", "username", "password", "port", "volume", "instance"):
+            with self.subTest(key=key):
+                self.assertEqual(out[key], plain[key])
+
+    def test_kubernetes_keeps_a_dedicated_database_in_the_role(self):
+        out = self._resolve(self._kubernetes_vars(shared=False))
+        self.assertEqual(out["host"], "database")
+
+    def test_kubernetes_names_the_pod_of_a_dedicated_database(self):
+        vars_ = self._kubernetes_vars(shared=False)
+        whole = self._resolve(vars_)
+        for want in ("address", "client", "client_service", "container"):
+            with self.subTest(want=want):
+                self.assertIn("web-app-foo/database", self._resolve_want(vars_, want))
+                self.assertEqual(self._resolve_want(vars_, want), whole[want])
+        plain = self._resolve(self._mode_vars(False))
+        self.assertEqual(
+            whole["client"],
+            plain["client"].replace(plain["address"], "web-app-foo/database"),
+        )
+
+    def test_kubernetes_publishes_no_port_of_a_dedicated_database(self):
+        vars_ = self._kubernetes_vars(shared=False)
+        for want in ("reach_host", "service_name"):
+            with self.subTest(want=want), self.assertRaises(AnsibleError):
+                self._resolve_want(vars_, want)
+
+    def test_kubernetes_tells_the_central_database_from_one_of_the_role(self):
+        central, own = (
+            self._resolve(self._kubernetes_vars(shared=shared))
+            for shared in (True, False)
+        )
+        self.assertEqual("postgres-rw.svc-db-postgres.svc", central["host"])
+        self.assertEqual("database", own["host"])
+        for want in ("address", "client_service", "container"):
+            with self.subTest(want=want):
+                self.assertEqual("", central[want])
+                self.assertEqual("web-app-foo/database", own[want])
+        self.assertIn("svc-db-postgres", central["client"])
+        self.assertNotIn("svc-db-postgres", own["client"])
+
+    def test_kubernetes_names_no_container(self):
+        vars_ = self._kubernetes_vars()
+        self.assertEqual(self._resolve(vars_)["address"], "")
+        for want in {*self.db_lookup_mod.CONTAINER_WANTS} - {"client"}:
+            with self.subTest(want=want), self.assertRaises(AnsibleError):
+                self._resolve_want(vars_, want)
+
+    def test_kubernetes_needs_the_name_of_the_cluster_for_its_client(self):
+        vars_ = self._kubernetes_vars()
+        del vars_["applications"]["svc-db-postgres"]["services"]["postgres"]["cluster"]
+        for want in ("client", "all"):
+            with (
+                self.subTest(want=want),
+                self.assertRaisesRegex(AnsibleError, "cluster.name"),
+            ):
+                self._resolve_want(vars_, want)
+
+    def test_kubernetes_reaches_the_writer_as_administrator(self):
+        vars_ = self._kubernetes_vars()
+        text = self._resolve_want(vars_, "client")
+        call = text.split()
+        self.assertEqual(call[:2], ["container", "exec"])
+        self.assertEqual(call[-2:], ["main-rw.svc-db-postgres.svc", "psql"])
+        self.assertEqual(text, self._resolve(vars_)["client"])
+
+    def test_kubernetes_needs_the_write_service(self):
+        with self.assertRaisesRegex(AnsibleError, "write_service"):
+            self._resolve(self._kubernetes_vars(write_service=""))
+
+    def _ha_vars(self, hosts=("m1", "m2", "m3"), **extra):
+        return self._mode_vars(
+            True,
+            DEPLOYMENT_MODE="swarm",
+            BIN_RESOLVE_DB_PRIMARY="/usr/bin/resolve-db-primary",
+            groups={"svc-db-postgres": list(hosts), "svc-swarm-node": list(hosts)},
+            **extra,
+        )
+
+    def _resolve_want(self, vars_, want):
+        lookup = self._make_lookup(vars_)
+        with mock.patch.object(
+            self.db_lookup_mod,
+            "entity_name",
+            side_effect=self._fake_entity_name,
+        ):
+            return lookup.run(["web-app-foo", want], variables=vars_)[0]
+
+    def test_ha_host_keeps_todays_endpoint_name(self):
+        out = self._resolve(self._ha_vars())
+        self.assertEqual(out["host"], "postgres")
+
+    def test_ha_service_name_never_names_the_endpoint(self):
+        out = self._resolve(self._ha_vars())
+        self.assertNotEqual(out["service_name"], "postgres_postgres")
+
+    def test_ha_service_name_raises_when_asked_directly(self):
+        with self.assertRaises(AnsibleError):
+            self._resolve_want(self._ha_vars(), "service_name")
+
+    def test_ha_address_resolves_the_primary_at_call_time(self):
+        out = self._resolve(self._ha_vars())
+        self.assertEqual(
+            out["address"], '"$(/usr/bin/resolve-db-primary postgres postgres)"'
+        )
+        self.assertEqual(out["container"], "")
+
+    def test_ha_container_raises_when_asked_directly(self):
+        with self.assertRaises(AnsibleError):
+            self._resolve_want(self._ha_vars(), "container")
+
+    def test_ha_reach_host_raises(self):
+        with self.assertRaises(AnsibleError):
+            self._resolve_want(self._ha_vars(), "reach_host")
+
+    def test_standalone_client_runs_in_the_engine_service_over_its_socket(self):
+        out = self._resolve(self._mode_vars(True, DEPLOYMENT_MODE="swarm"))
+        self.assertEqual(out["client_service"], out["service_name"])
+        self.assertEqual((out["client_host"], out["client_port"]), ("", ""))
+
+    def test_ha_client_runs_in_the_stack_hosts_instance_against_the_endpoint(self):
+        vars_ = self._ha_vars(STACK_HOST="m2")
+        vars_["applications"]["svc-db-postgres"]["services"]["postgres"]["ports"][
+            "local"
+        ]["postgres"] = "5432"
+        for want, expected in (
+            ("client_service", "postgres_postgres-m2"),
+            ("client_host", "postgres"),
+            ("client_port", "5432"),
+        ):
+            with self.subTest(want=want):
+                self.assertEqual(self._resolve_want(vars_, want), expected)
+
+    def test_ha_client_falls_back_to_the_first_instance(self):
+        out = self._resolve(self._ha_vars(STACK_HOST="elsewhere"))
+        self.assertEqual(out["client_service"], "postgres_postgres-m1")
+
+    def test_single_host_swarm_keeps_standalone_values(self):
+        ha_off = self._resolve(self._ha_vars(hosts=("m1",)))
+        plain = self._resolve(self._mode_vars(True, DEPLOYMENT_MODE="swarm"))
+        self.assertEqual(ha_off, plain)
+        self.assertEqual(ha_off["reach_host"], "127.0.0.1")
+        self.assertIn("resolve-container-id", ha_off["address"])
+
+    def test_ha_does_not_touch_a_dedicated_database(self):
+        vars_ = self._dedicated_vars(
+            DEPLOYMENT_MODE="swarm",
+            groups={
+                "svc-db-postgres": ["m1", "m2", "m3"],
+                "svc-swarm-node": ["m1", "m2", "m3"],
+            },
+        )
+        out = self._resolve(vars_)
+        self.assertEqual(out["service_name"], "foo_database")
+        self.assertEqual(out["container"], "foo-database")
+        self.assertEqual(self._resolve_want(vars_, "own_container"), "foo-database")
+        self.assertEqual(self._resolve_want(vars_, "reach_host"), "127.0.0.1")
+
+    def test_a_central_database_has_no_container_of_its_own(self):
+        for form, vars_ in (("ha", self._ha_vars()), ("one", self._mode_vars(True))):
+            with self.subTest(form=form):
+                self.assertEqual(self._resolve_want(vars_, "own_container"), "")
+
     REFERENCE = "kv/platform/web-app-foo#database_password"
 
     def _openbao_vars(self):
@@ -680,19 +857,12 @@ class DatabaseLookupTests(unittest.TestCase):
         }
         return vars_
 
-    def _want(self, vars_, want):
-        lookup = self._make_lookup(vars_)
-        with mock.patch.object(
-            self.db_lookup_mod, "entity_name", side_effect=self._fake_entity_name
-        ):
-            return lookup.run(["web-app-foo", want], variables=vars_)[0]
-
     def test_an_openbao_password_is_the_secret_it_references(self):
         store = mock.MagicMock()
         store.read.return_value = "s3cr'et"
         with mock.patch.object(openbao_client, "session_client", return_value=store):
             out = self._resolve(self._openbao_vars())
-            url_full = self._want(self._openbao_vars(), "url_full")
+            url_full = self._resolve_want(self._openbao_vars(), "url_full")
         self.assertEqual(out["password"], "s3cr'et")
         self.assertEqual(url_full, "postgres://foo:s3cr'et@database:/foo")
         self.assertEqual(
@@ -707,9 +877,11 @@ class DatabaseLookupTests(unittest.TestCase):
         ):
             for want, expected in (("host", "database"), ("username", "foo")):
                 with self.subTest(want=want):
-                    self.assertEqual(self._want(self._openbao_vars(), want), expected)
+                    self.assertEqual(
+                        self._resolve_want(self._openbao_vars(), want), expected
+                    )
             with self.assertRaisesRegex(AnsibleError, "no BAO_ADDR"):
-                self._want(self._openbao_vars(), "password")
+                self._resolve_want(self._openbao_vars(), "password")
 
 
 if __name__ == "__main__":

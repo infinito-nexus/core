@@ -61,6 +61,8 @@ bookwyrm:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   name: bookwyrm
   image: python
   # TODO: bump when upstream Bookwyrm declares support for Python >= 3.12 in requirements.txt
@@ -87,6 +89,14 @@ bookwyrm:
   mem_limit: 1g
   pids_limit: 512
   site_name: "{{ lookup('design', 'web-app-bookwyrm').label }}"
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
+      - /app/exports
+      - /app/static
+    filled:
+      - /app/bookwyrm/static/css/themes
 migrate:
   name: bookwyrm-migrate
   # nocheck: single-replica  run-once bootstrap; concurrent migrate/initdb deadlock the migration graph and double-insert the SiteSettings singleton
@@ -95,6 +105,10 @@ migrate:
   mem_reservation: 256m
   mem_limit: 1g
   pids_limit: 512
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
 # nocheck: shared
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag — internal sub-component (multi-entity role)
@@ -105,6 +119,11 @@ worker:
   mem_reservation: 256m
   mem_limit: 1g
   pids_limit: 512
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
+      - /app/exports
 seaweedfs:
   bond: 1
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"

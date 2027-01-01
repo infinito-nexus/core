@@ -15,6 +15,8 @@ friendica:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   name: friendica
   bond: 1
   shared: true
@@ -40,6 +42,12 @@ friendica:
   mem_reservation: 1g
   mem_limit: 2g
   pids_limit: 1024
+  rights:
+    user: "33:33"
+    writable:
+      - /run/apache2
+      - /run/lock/apache2
+      - /tmp
 logout:
   bond: 1
   enabled: "{{ 'web-svc-logout' in group_names }}"

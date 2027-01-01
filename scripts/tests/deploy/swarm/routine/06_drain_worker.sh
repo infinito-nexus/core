@@ -24,13 +24,33 @@ stage_image() {
 IMAGE=$(docker exec "${MGR}" docker service inspect \
 	--format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' "${SERVICE_NAME}")
 echo "==> Staging ${IMAGE} on the nodes ${ENTITY} can move to"
-for node in "${MGR}" "${WRK1}" "${WRK2}"; do
+# shellcheck disable=SC2086  # the lab node lists are space-separated words
+for node in ${SWARM_LAB_MANAGERS} ${SWARM_LAB_WORKERS}; do
 	[ "${node}" != "${INITIAL_NODE}" ] || continue
 	echo "    -> ${node}"
 	stage_image "${node}" "${IMAGE}"
 done
 
-docker exec "${MGR}" docker node update --availability drain "${INITIAL_NODE}"
+# Param: $1 availability, $2 node
+set_availability() {
+	local _try _err
+	for _try in 1 2 3 4 5; do
+		if _err="$(docker exec "${MGR}" docker node update --availability "$1" "$2" 2>&1)"; then
+			return 0
+		fi
+		case "${_err}" in
+		*"update out of sequence"*) sleep 2 ;;
+		*)
+			echo "FAILURE: could not set ${2} to ${1}: ${_err}"
+			exit 1
+			;;
+		esac
+	done
+	echo "FAILURE: could not set ${2} to ${1} after ${_try} tries: ${_err}"
+	exit 1
+}
+
+set_availability drain "${INITIAL_NODE}"
 
 NEW_NODE=""
 for i in $(seq 1 "${RESCHED_TIMEOUT}"); do
@@ -40,6 +60,8 @@ for i in $(seq 1 "${RESCHED_TIMEOUT}"); do
 	if [ -n "${NEW_NODE}" ] && [ "${NEW_NODE}" != "${INITIAL_NODE}" ]; then
 		echo "Rescheduled from ${INITIAL_NODE} to ${NEW_NODE} after ${i}s"
 		echo "NEW_NODE=${NEW_NODE}" >>"${SWARM_DRILL_ENV:?SWARM_DRILL_ENV is required (exported by routine/00_one.sh)}"
+		set_availability active "${INITIAL_NODE}"
+		echo "${INITIAL_NODE} is active again"
 		exit 0
 	fi
 	sleep 1

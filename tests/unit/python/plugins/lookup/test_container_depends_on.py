@@ -149,6 +149,17 @@ class TestContainerDependsOnLookup(unittest.TestCase):
             {"depends_on": {"database": {"condition": "service_healthy"}}},
         )
 
+    def test_kubernetes_mode_keeps_map_form_with_conditions(self):
+        out = _run(
+            "app",
+            _apps(db_enabled=True),
+            variables={"DEPLOYMENT_MODE": "kubernetes"},
+        )[0]
+        self.assertEqual(
+            _parse(out),
+            {"depends_on": {"database": {"condition": "service_healthy"}}},
+        )
+
     def test_unresolved_jinja_deployment_mode_is_templated(self):
         jinja_expr = (
             "{{ 'swarm' if (groups['svc-swarm-node'] | default([]) | length) > 1 "

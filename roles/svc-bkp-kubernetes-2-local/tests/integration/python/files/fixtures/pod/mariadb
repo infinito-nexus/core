@@ -1,0 +1,10 @@
+#!/bin/bash
+# Environment:
+#   DATABASE  the file that is the database
+#   IS_ALONE  whether nobody waits for the answer, which takes a while then
+# Input:
+#   SQL
+set -euo pipefail
+
+[[ -z "${IS_ALONE}" ]] || sleep 2
+grep -v '^--' >"${DATABASE}"

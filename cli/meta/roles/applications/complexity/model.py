@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 from utils.cache.applications import get_variants
 from utils.env.parser import env_setting
+from utils.modes import MODES
 from utils.roles.deploy import role_deploy_modes, role_has_stack
 from utils.roles.lifecycle import tested_lifecycles
 from utils.roles.meta_lookup import (
@@ -34,6 +35,9 @@ if TYPE_CHECKING:
 TESTED_LIFECYCLES = tested_lifecycles()
 """Lifecycle stages some CI trigger context deploys, the union of the
 ``ci-deploy`` lists in ``meta/lifecycle.yml``."""
+
+MODE_COLUMNS = (*MODES, "stack", *(f"test_{mode}" for mode in MODES))
+"""The true/false columns of the deploy modes, in display order."""
 
 
 class ComplexityRow(NamedTuple):
@@ -66,9 +70,10 @@ class ComplexityRow(NamedTuple):
     ``--variant`` each row already is a single variant, so it is ``1``.
     ``lifecycle`` is the
     role's ``meta/services.yml`` lifecycle stage (alpha/beta/pre/…).
-    ``compose`` / ``swarm`` are True when the CI test-deploy matrix exercises
-    the role in that mode, honouring the discovery skip logic: invokable +
-    lifecycle in the tested envelope + the role's ``skip`` list. Under
+    ``compose`` / ``swarm`` / ``kubernetes`` are True when the CI test-deploy
+    matrix exercises the role in that mode, honouring the discovery skip logic:
+    invokable + lifecycle in the tested envelope + the role's ``skip`` list;
+    ``kubernetes`` only when the role declares it. Under
     ``--variant`` ``swarm`` is per-variant (every variant deploys, so it
     tracks the role-level ``swarm`` and ``stack``).
     ``stack`` is True when the role renders its own container stack (ships a
@@ -79,10 +84,10 @@ class ComplexityRow(NamedTuple):
     ``host`` mirrors the primary entity's ``modes.host.enabled`` flag (default
     True) for non-stack roles, and is forced False for a stack role: it marks
     invokable roles that configure the host instead of shipping a stack.
-    ``test_compose`` / ``test_swarm`` / ``test_host`` duplicate the mode
-    columns minus the role's ``meta/tests.yml`` ``skip`` list: ``modes``
-    states where a role RUNS, ``skip`` deactivates TESTING a mode, and CI
-    discovery filters on these ``test_*`` columns.
+    ``test_compose`` / ``test_swarm`` / ``test_kubernetes`` / ``test_host``
+    duplicate the mode columns minus the role's ``meta/tests.yml`` ``skip``
+    list: ``modes`` states where a role RUNS, ``skip`` deactivates TESTING a
+    mode, and CI discovery filters on these ``test_*`` columns.
     ``integrated`` is False when the row's direct service map keeps no
     foreign provider enabled (the role deploys isolated): per variant on
     variant rows, from the base ``meta/services.yml`` on whole-role rows.
@@ -109,10 +114,12 @@ class ComplexityRow(NamedTuple):
     lifecycle: str = ""
     compose: bool = False
     swarm: bool = False
+    kubernetes: bool = False
     host: bool = False
     stack: bool = False
     test_compose: bool = False
     test_swarm: bool = False
+    test_kubernetes: bool = False
     test_host: bool = False
     integrated: bool = True
     in_main: bool = True
@@ -192,6 +199,28 @@ def _role_test_skips(roles_dir: Path, name: str) -> list[str]:
         return get_role_test_skips(roles_dir / name, role_name=name)
     except MetaServicesShapeError:
         return []
+
+
+def _mode_columns(
+    role_dir: Path, tested: dict[str, set[str]], skips: list[str]
+) -> dict[str, bool]:
+    """
+    Args:
+        role_dir: the directory of the role the row belongs to.
+        tested: per mode the application ids the CI matrix deploys.
+        skips: the modes the role's ``meta/tests.yml`` takes out of testing.
+
+    Returns:
+        Every column of ``MODE_COLUMNS`` for the whole role.
+    """
+    name = role_dir.name
+    offered = role_deploy_modes(role_dir, role_name=name)
+    runs = {mode: name in tested[mode] and offered.get(mode, False) for mode in MODES}
+    return {
+        **runs,
+        "stack": role_has_stack(role_dir),
+        **{f"test_{mode}": runs[mode] and mode not in skips for mode in MODES},
+    }
 
 
 def _role_lifecycle(role_variants: Any) -> str:
@@ -282,33 +311,20 @@ def compute_complexity_rows(
         for role_dir in sorted(p for p in roles_dir.iterdir() if p.is_dir())
         if is_application_role(role_dir)
     ]
-    compose_apps = _tested_apps("compose", tested)
-    swarm_apps = _tested_apps("swarm", tested)
-    host_apps = _tested_apps("host", tested)
+    tested_apps = {mode: _tested_apps(mode, tested) for mode in MODES}
     main_roles = _roles_in_ref(roles_dir, "origin/main")
 
-    rows = []
-    for name in names:
-        stack = role_has_stack(roles_dir / name)
-        offered = role_deploy_modes(roles_dir / name, role_name=name)
-        compose = name in compose_apps and offered.get("compose", False)
-        swarm = name in swarm_apps and offered.get("swarm", False)
-        host = name in host_apps and offered.get("host", False)
-        skips = _role_test_skips(roles_dir, name)
-        rows.append(
-            _build_row(name, forward, reverse, max_level)._replace(
-                variants=len(variants.get(name) or []) or 1,
-                lifecycle=_role_lifecycle(variants.get(name)),
-                compose=compose,
-                swarm=swarm,
-                stack=stack,
-                host=host,
-                test_compose=compose and "compose" not in skips,
-                test_swarm=swarm and "swarm" not in skips,
-                test_host=host and "host" not in skips,
-                in_main=main_roles is None or name in main_roles,
-            )
+    rows = [
+        _build_row(name, forward, reverse, max_level)._replace(
+            variants=len(variants.get(name) or []) or 1,
+            lifecycle=_role_lifecycle(variants.get(name)),
+            in_main=main_roles is None or name in main_roles,
+            **_mode_columns(
+                roles_dir / name, tested_apps, _role_test_skips(roles_dir, name)
+            ),
         )
+        for name in names
+    ]
     return attach_siblings(rows)
 
 
@@ -340,9 +356,7 @@ def compute_variant_complexity_rows(
     forward, reverse = build_graphs(roles_dir, truth=truth)
     registry = build_service_registry(roles_dir)
     variants = get_variants(roles_dir=roles_dir)
-    compose_apps = _tested_apps("compose", tested)
-    swarm_apps = _tested_apps("swarm", tested)
-    host_apps = _tested_apps("host", tested)
+    tested_apps = {mode: _tested_apps(mode, tested) for mode in MODES}
 
     rows: list[ComplexityRow] = []
     for role_dir in sorted(p for p in roles_dir.iterdir() if p.is_dir()):
@@ -350,15 +364,11 @@ def compute_variant_complexity_rows(
             continue
         name = role_dir.name
         lifecycle = _role_lifecycle(variants.get(name))
-        stack = role_has_stack(role_dir)
-        offered = role_deploy_modes(role_dir, role_name=name)
-        compose = name in compose_apps and offered.get("compose", False)
-        swarm_role = name in swarm_apps and offered.get("swarm", False)
-        host = name in host_apps and offered.get("host", False)
         skips = _role_test_skips(roles_dir, name)
+        columns = _mode_columns(role_dir, tested_apps, skips)
         for index, variant_config in enumerate(variants.get(name) or []):
             lab_host = runs_on_proxmox_host(name, {name: variant_config})
-            lab_row = lab_host and compose and not {"compose", "swarm"} & set(skips)
+            lab_row = lab_host and columns["test_compose"] and "swarm" not in skips
             providers = direct_dep_roles(
                 _variant_services_map(variant_config), registry, truth=truth
             )
@@ -369,13 +379,11 @@ def compute_variant_complexity_rows(
                     name, variant_forward, reverse, max_level, variant=index
                 )._replace(
                     lifecycle=lifecycle,
-                    compose=compose,
-                    swarm=swarm_role,
-                    stack=stack,
-                    host=host,
-                    test_compose=compose and "compose" not in skips and not lab_host,
-                    test_swarm=(swarm_role and "swarm" not in skips) or lab_row,
-                    test_host=host and "host" not in skips,
+                    **{
+                        **columns,
+                        "test_compose": columns["test_compose"] and not lab_host,
+                        "test_swarm": columns["test_swarm"] or lab_row,
+                    },
                 )
             )
     return attach_siblings(rows)

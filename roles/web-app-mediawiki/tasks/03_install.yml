@@ -35,5 +35,10 @@
     MW_NETWORK_OBJSTORE: "{{ MEDIAWIKI_NETWORK_OBJSTORE }}"
   run_once: true
   delegate_to: "{{ MEDIAWIKI_HOST_NODE }}"
+  when: not IS_KUBERNETES_MODE
   changed_when: false
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🥾 MEDIAWIKI | Install or update inside the pod"
+  ansible.builtin.include_tasks: utils/install_in_pod.yml
+  when: IS_KUBERNETES_MODE

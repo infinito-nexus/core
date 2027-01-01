@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: >"$IMAGE/tmp/upload"
+mkdir -p "$GITEA_CUSTOM/public/assets/css"
+: >"$GITEA_CUSTOM/public/assets/css/theme-corporate-auto.css"
+
+cat "$GITEA_CUSTOM/conf/app.ini"
+if [ -e "$GITEA_CUSTOM/templates/home.tmpl" ]; then
+	cat "$GITEA_CUSTOM/templates/home.tmpl"
+fi
+echo "$*"

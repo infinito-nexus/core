@@ -31,6 +31,7 @@ The gateway authenticates to Weblate with the API token [`web-app-weblate`](../w
 - **Three separate counts:** an engine that fails, an engine whose answer is rejected for a mangled protected span, and an engine that loses a comparison are counted apart, and the criteria line of the next decision names each. A failure is counted per engine, a rejection per engine and language pair, so a pair an engine keeps mangling steers the choice away from it without costing it the pairs it serves well. A store that cannot be read is logged and the decision goes on without it.
 - **Blind verdict:** while sampling, several engines answer the same request and the decider picks between the translations alone, labelled `option-0`, `option-1`, …, never by engine name.
 - **Glossary protection:** a term the glossary protects must survive the translation; an answer that drops it is rejected rather than cached.
+- **No root under Kubernetes:** the gateway runs as the user its image creates and writes nothing but its database. Kubernetes is not enabled for this role yet.
 - **Loud failure:** with no engine able to answer, the gateway returns an error. It never hands the untranslated source text back as a translation.
 
 ## Schema

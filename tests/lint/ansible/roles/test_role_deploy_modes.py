@@ -10,6 +10,11 @@ deploy mode::
           enabled: true
         swarm:
           enabled: true
+        kubernetes:
+          enabled: false
+
+A mode of ``OPT_IN_MODES`` MAY be left out, which means the role does not run
+there. A role from an external repository that predates the mode stays valid.
 
 This is the SPOT that replaced the former ``meta/tests.yml.skip`` list.
 ``enabled: false`` opts the role out of that mode's test-deploy matrix (read
@@ -21,13 +26,13 @@ from __future__ import annotations
 import unittest
 
 from utils.cache.yaml import load_yaml_any
+from utils.modes import OPT_IN_MODES, STACK_MODES
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 from . import PROJECT_ROOT
 
 _COMPOSE_GLOB = "templates/*compose*.yml.j2"
-_MODES = ("compose", "swarm")
 
 
 def _compose_template_roles():
@@ -50,9 +55,11 @@ def _mode_problems(role_dir) -> list[str]:
         return [f"no primary entity '{entity}' block in meta/services.yml"]
     modes = primary.get("modes")
     if not isinstance(modes, dict):
-        return [f"'{entity}.modes' missing (declare compose + swarm enablement)"]
+        return [f"'{entity}.modes' missing (declare every stack mode)"]
     problems: list[str] = []
-    for mode in _MODES:
+    for mode in STACK_MODES:
+        if mode in OPT_IN_MODES and mode not in modes:
+            continue
         entry = modes.get(mode)
         if not isinstance(entry, dict) or not isinstance(entry.get("enabled"), bool):
             problems.append(f"'{entity}.modes.{mode}.enabled' missing or not a bool")
@@ -84,7 +91,8 @@ class TestRoleDeployModes(unittest.TestCase):
         lines.append(
             "  modes:\n"
             "    compose:\n      enabled: true\n"
-            "    swarm:\n      enabled: true"
+            "    swarm:\n      enabled: true\n"
+            "    kubernetes:\n      enabled: false"
         )
         self.fail("\n".join(lines))
 

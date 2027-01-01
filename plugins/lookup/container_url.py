@@ -16,7 +16,9 @@ once, and the call sites carry no literal protocol for the lint to see.
 
 Reached with the ``entity_name`` of the application rather than the
 service key, matching how every existing caller of this shape addresses
-a sibling and how ``docker stack deploy`` names the stack.
+a sibling and how ``docker stack deploy`` names the stack. On kubernetes
+every role has a namespace of its own, so the host is the full name of the
+Service, as :func:`utils.roles.pod.pod_host` gives it.
 
 The port is ``services.<service_key>.ports.internal.http``. Internal,
 never published: the published port exists for the host, and a sibling
@@ -33,11 +35,12 @@ Args:
     service_key: its ``meta/services.yml`` key.
 
 Returns:
-    ``http://<entity name>:<internal http port>``.
+    ``http://<entity name>:<internal http port>``, on kubernetes
+    ``http://<service>.<role>.svc:<internal http port>``.
 
 Raises:
     AnsibleError: the application is unknown, the service key is absent,
-        or it declares no internal http port.
+        it declares no internal http port, or it makes no DNS label.
 """
 
 from __future__ import annotations
@@ -49,6 +52,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.roles.entity.name import entity_name
+from utils.roles.pod import in_pods, pod_host
 
 SCHEME = "http"
 
@@ -104,14 +108,21 @@ class LookupModule(LookupBase):
         if not service_key:
             raise AnsibleError("container_url: service_key must be a non-empty string")
 
-        vars_ = variables or getattr(self._templar, "available_variables", {}) or {}
+        templar = getattr(self, "_templar", None)
+        vars_ = variables or getattr(templar, "available_variables", {}) or {}
         applications = lookup_loader.get(
-            "applications", loader=self._loader, templar=getattr(self, "_templar", None)
+            "applications", loader=self._loader, templar=templar
         ).run([], variables=vars_)[0]
 
         port = _internal_http_port(applications, application_id, service_key)
 
-        host = entity_name(application_id)
+        if in_pods(vars_, templar, application_id):
+            try:
+                host = pod_host(application_id, service_key)
+            except ValueError as exc:
+                raise AnsibleError(f"container_url: {exc}") from exc
+        else:
+            host = entity_name(application_id)
         if not host:
             raise AnsibleError(
                 f"container_url: cannot derive a hostname from application_id "

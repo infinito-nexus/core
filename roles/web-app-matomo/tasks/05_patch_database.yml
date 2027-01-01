@@ -2,7 +2,7 @@
 - name: "🔄 Update DB host, name, user and password"
   ansible.builtin.shell:
     cmd: >- # nocheck: container-exec-resolver  MATOMO_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
-      container exec -i --user root -e PATCH_HOST -e PATCH_NAME -e PATCH_USERNAME {{ MATOMO_LOCAL_CID | quote }}
+      container exec -i --user {{ MATOMO_FILES_USER }} -e PATCH_HOST -e PATCH_NAME -e PATCH_USERNAME {{ MATOMO_LOCAL_CID | quote }}
       sh -c {{ lookup('file', 'shell/patch/database.sh') | quote }} database.sh {{ MATOMO_CONFIG | quote }}
     stdin: "{{ lookup('database', application_id, 'password') | sed_escape('/') }}"
   environment:

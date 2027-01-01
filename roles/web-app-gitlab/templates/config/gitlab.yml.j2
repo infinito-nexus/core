@@ -110,6 +110,14 @@ production:
     ssh_port: {{ GITLAB_SSH_PORT }}
   git:
     bin_path: /usr/bin/git
+{% if IS_KUBERNETES_MODE %}
+  workhorse:
+    secret_file: {{ GITLAB_TMP_DIR }}/.gitlab_workhorse_secret
+  gitlab_kas:
+    secret_file: {{ GITLAB_TMP_DIR }}/.gitlab_kas_secret
+  service_ping:
+    secret_file: {{ GITLAB_TMP_DIR }}/.gitlab_service_ping_secret
+{% endif %}
   monitoring:
     ip_whitelist:
       - 127.0.0.0/8

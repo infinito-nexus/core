@@ -1,0 +1,13 @@
+---
+- name: "📁 Ensure the PDS guard directory exists"
+  ansible.builtin.file:
+    path: "{{ BLUESKY_PDS_GUARD_DIR }}"
+    state: directory
+    mode: "0755"
+
+- name: "📄 Stage the PDS migration guard"
+  ansible.builtin.copy:
+    src: javascript/pds_migrations.js
+    dest: "{{ [BLUESKY_PDS_GUARD_DIR, 'pds_migrations.js'] | path_join }}"
+    mode: "0644"
+  register: bluesky_pds_guard_script

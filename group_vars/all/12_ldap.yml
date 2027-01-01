@@ -13,7 +13,8 @@ _ldap_docker_network_enabled: "{{ lookup('config','svc-db-openldap', 'services.o
 _ldap_protocol: "{{ 'ldap' if _ldap_docker_network_enabled else 'ldaps' }}"
 _ldap_server_port: "{{ lookup('config', 'svc-db-openldap', 'services.openldap.ports.local.' ~ _ldap_protocol) if _ldap_docker_network_enabled else lookup('config',
   'svc-db-openldap', 'services.openldap.ports.public.' ~ _ldap_protocol) }}"
-_ldap_name: "{{ lookup('config','svc-db-openldap', 'services.openldap.name') }}"
+_ldap_name: "{{ lookup('container_service', 'svc-db-openldap', 'openldap') if IS_KUBERNETES_MODE | bool else lookup('config','svc-db-openldap', 'services.openldap.name')
+  }}"
 _ldap_domain: "{{ DOMAIN_PRIMARY }}" # LDAP is jsut listening to a port not to a dedicated domain, so primary domain should be sufficient
 _ldap_user_id: "uid"
 _ldap_ou_users: "ou=users"

@@ -14,6 +14,7 @@ This role deploys Prometheus as part of the Infinito.Nexus stack using Docker Co
 - **PromQL interface:** Query and explore metrics via the Prometheus web UI.
 - **SSO authentication:** Access is protected by Keycloak via oauth2-proxy.
 - **Universal logout:** Integrated session termination across the stack.
+- **No root under Kubernetes:** Prometheus, the Alertmanager and the blackbox exporter run as `65534:65534`, the user their images name `nobody`, and write to their volumes only. cAdvisor and the node exporter read folders of the server, which no pod may see, so they and their scrape jobs exist in Compose and Swarm only. On Kubernetes there are therefore no metrics of servers and containers and none from the text files in `DIR_METRICS_TEXTFILE`, and an alert on them never fires. The front proxy has no Docker socket there either, so it judges an app by its answer alone and shows no `nginx_docker_health_entries`.
 
 ## Further Resources
 

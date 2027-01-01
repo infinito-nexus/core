@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING
 
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
+from utils.github.variant.pools import rotate
+from utils.modes import CLUSTER_MODES, COMPOSE, OPT_IN_MODES
 from utils.networks.reachability import (
     CLEARNET,
     MULTI,
@@ -205,7 +207,7 @@ def network_states(
     Returns:
         Every state under ``auto``, the pinned state alone when the row can
         take it and nothing otherwise. A deploy mode that carries no network
-        axis (host) only ever yields ``clearnet``.
+        axis (host, kubernetes) only ever yields ``clearnet``.
     """
     if mode not in NETWORK_DEPLOY_MODES:
         states = [state for state in states if state == CLEARNET]
@@ -230,24 +232,69 @@ def combinations(
     ]
 
 
-def _compose_only(app: str) -> bool:
-    """Whether a role ships a stack that runs in compose but not in swarm.
+def offering(
+    offered: Sequence[str],
+    pin: str | None,
+    *,
+    states: Sequence[str],
+    network_input: str,
+) -> tuple[str, ...]:
+    """The modes the rotation may still draw from: the ones that can take the
+    pinned network mode, or any network mode the run's input leaves open.
+    Pinning ``tor``, or running the whole sweep on ``tor``, must not rotate a
+    row that also offers host onto host, where no onion exists."""
+    kept = []
+    for mode in offered:
+        allowed = network_states(mode, states=states, network_input=network_input)
+        if (pin in allowed) if pin is not None else allowed:
+            kept.append(mode)
+    return tuple(kept)
+
+
+def rotated_network(
+    mode: str,
+    *,
+    states: Sequence[str],
+    network_input: str,
+    position: int,
+    sweep: int,
+    pin: str | None = None,
+) -> list[str]:
+    """The single network mode a regular row takes this sweep, or nothing when
+    the run's network input rules the row out. A pinned mode replaces the
+    rotation -- it was proven possible by :func:`utils.github.variant.pins.check_pins`
+    before we get here. The rotation turns on ``sweep // 2`` so it does not flip
+    in lockstep with the deploy mode."""
+    allowed = network_states(mode, states=states, network_input=network_input)
+    if pin is not None:
+        return [pin]
+    if len(allowed) < 2:
+        return allowed
+    return [rotate(allowed, position, sweep // 2)]
+
+
+def _refuses_cluster(app: str, mode: str | None) -> bool:
+    """Whether a role cannot be deployed on a cluster that runs *mode*.
 
     Args:
         app: application id.
+        mode: the row's deploy mode; only the cluster modes refuse a role.
 
     Returns:
-        ``False`` for host roles without a stack and for malformed role meta,
-        which the row must not lose over a lint finding.
+        ``True`` for a stack that runs in compose but not in *mode*, and for a
+        host role that switches an opt-in mode off by name. ``False`` for
+        malformed role meta, which the row must not lose over a lint finding.
     """
     role_dir = ROLES_DIR / app
-    if not role_has_stack(role_dir):
+    if mode not in CLUSTER_MODES:
         return False
     try:
         offered = role_deploy_modes(role_dir, role_name=app)
     except MetaServicesShapeError:
         return False
-    return offered.get("compose") is True and offered.get("swarm") is False
+    if not role_has_stack(role_dir):
+        return mode in OPT_IN_MODES and offered.get(mode) is False
+    return offered.get(COMPOSE) is True and offered.get(mode) is not True
 
 
 def disabled_services(
@@ -264,14 +311,15 @@ def disabled_services(
         Tor when the node serves no network that needs it, every deployed
         partner (:func:`_partner_networks`) the node serves none of the
         networks of, since the deploy refuses that partner there, and on a
-        swarm row every deployed compose-only partner (:func:`_compose_only`),
-        which a swarm node cannot host.
+        cluster row every deployed partner that cannot run on that cluster
+        (:func:`_refuses_cluster`).
     """
     tokens = [] if TOR in NODE_MODES[state] else [TOR_SERVICE]
     for name in services:
         networks = _partner_networks(name)
-        if (networks is not None and not set(NODE_MODES[state]) & set(networks)) or (
-            mode == "swarm" and _compose_only(name)
-        ):
+        unreachable = networks is not None and not set(NODE_MODES[state]) & set(
+            networks
+        )
+        if unreachable or _refuses_cluster(name, mode):
             tokens.append(name)
     return " ".join(tokens)

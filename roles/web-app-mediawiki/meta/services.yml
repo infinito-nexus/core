@@ -56,6 +56,8 @@ mediawiki:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: mediawiki
   version: "1.47.0" # nocheck: docker-version  1.47.1 ships vendor guzzle 7.18.0 against composer.json 7.17.0, so update.php aborts; hold until 1.47.2, tracked in https://github.com/infinito-nexus/core/issues/4095
   custom: true
@@ -79,6 +81,12 @@ mediawiki:
   mem_reservation: 256m
   mem_limit: 1g
   pids_limit: 512
+  rights:
+    user: "33:33"
+    writable:
+      - /run/apache2
+      - /run/lock/apache2
+      - /tmp
   login:
     method:
       sso:

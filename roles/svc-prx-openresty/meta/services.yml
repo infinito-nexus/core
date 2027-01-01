@@ -6,6 +6,8 @@ openresty:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: true
   # nocheck: default-placement-manager  edge proxy + TLS terminator at a known IP; sys-front-inj-* Lua pipeline cannot ride the overlay yet (Future Extension: Traefik with Yaegi)
   placement: manager
   update_order: stop-first
@@ -37,7 +39,22 @@ openresty:
   custom: true
   lifecycle: beta
   pids_limit: 256
+  rights:
+    user: "65534:65534"
+    writable:
+      - /tmp
+      - /usr/local/openresty/nginx/client_body_temp
+      - /usr/local/openresty/nginx/fastcgi_temp
+      - /usr/local/openresty/nginx/logs
+      - /usr/local/openresty/nginx/proxy_temp
+      - /usr/local/openresty/nginx/scgi_temp
+      - /usr/local/openresty/nginx/uwsgi_temp
   worker_connections: 4096
+  cert_renew:
+    kubectl: /usr/local/bin/kubectl
+    kubeconfig: ""
+    account: "{{ '' if KUBERNETES_ACCESS_DIR else 'infinito:cert-renew' }}"
+    rollout_seconds: 480
   map_hash_bucket_size: 256 # bytes one map row may take; nginx refuses to start when a longer onion host name does not fit
   map_hash_max_size: 4096 # most buckets of one map table; nginx warns on every start when the host names of all roles do not fit
   log_field_max_length: 1024 # most characters of the method, the path, the Referer and the User-Agent in an access line; Docker cuts a line at 16 KiB, and nginx writes up to four bytes for a character

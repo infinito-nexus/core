@@ -42,6 +42,8 @@ confluence:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: atlassian/confluence
   version: 10.2.18
   custom: true
@@ -51,6 +53,16 @@ confluence:
   mem_reservation: 6g
   mem_limit: 8g
   pids_limit: 2048
+  rights:
+    user: "2002:2002"
+    writable:
+      - /tmp
+      - /opt/atlassian/confluence/logs
+      - /opt/atlassian/confluence/temp
+      - /opt/atlassian/confluence/work
+    filled:
+      - /opt/atlassian/confluence/conf
+      - /opt/atlassian/confluence/confluence/WEB-INF/classes
   truststore_enabled: false
   ports:
     local:

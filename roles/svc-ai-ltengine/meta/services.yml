@@ -15,6 +15,8 @@ ltengine:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
     host:
       enabled: false
   bond: 1

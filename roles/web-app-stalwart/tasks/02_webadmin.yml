@@ -60,6 +60,13 @@
        | selectattr('key', 'in', stalwart_webui_oauth_client) | items2dict)
       != stalwart_webui_oauth_client
 
+- name: "📦 Hand the WebUI bundle to the pod (kubernetes)"
+  ansible.builtin.shell: >-
+    container exec -i {{ STALWART_CONTAINER_ADDRESS }}
+    tee {{ STALWART_WEBUI_CONTAINER_FILE }} < {{ STALWART_WEBUI_LOCAL_FILE | quote }} > /dev/null
+  changed_when: false
+  when: IS_KUBERNETES_MODE
+
 - name: "🔗 Point the WebUI Application at the locally-staged bundle and its OAuth client"
   include_tasks: jmap_call.yml
   vars:

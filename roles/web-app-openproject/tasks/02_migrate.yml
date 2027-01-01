@@ -16,7 +16,7 @@
     wait_service_key: "{{ OPENPROJECT_WEB_SERVICE }}"
 
 - name: "🔍 Resolve the OpenProject web hosting node and container id"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: "{{ OPENPROJECT_WEB_SERVICE }}"
     resolve_service_name: "{{ lookup('container_service', application_id, OPENPROJECT_WEB_SERVICE) }}"
@@ -27,14 +27,7 @@
 
 - name: 🔍 Read the image of the OpenProject web container
   ansible.builtin.command:
-    argv:
-      - container
-      - inspect
-      - --type
-      - container
-      - --format
-      - "{{ '{{.Image}}' }}"
-      - "{{ OPENPROJECT_WEB_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+    argv: "{{ ['container', 'inspect', '--type', 'container'] + OPENPROJECT_WEB_IMAGE_FORMAT + [OPENPROJECT_WEB_LOCAL_CID] }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
   delegate_to: "{{ OPENPROJECT_WEB_HOST_NODE }}"
   register: openproject_web_image
   changed_when: false
@@ -50,4 +43,4 @@
 
 - name: ▶️ Migrate the schema for an image that has not migrated it yet
   include_tasks: 02_migrate/run.yml
-  when: openproject_migration_stamp.stdout | openproject_migrations_pending(openproject_web_image.stdout)
+  when: openproject_migration_stamp.stdout | openproject_migrations_pending(OPENPROJECT_WEB_IMAGE_ID)

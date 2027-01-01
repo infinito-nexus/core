@@ -12,6 +12,23 @@ DASHBOARD_SIMPLEICONS_ENABLED: "{{ lookup('config', DASHBOARD_APPLICATION_ID, 's
 DASHBOARD_SIMPLEICONS_URL_BASE: "{{ lookup('tls', 'web-svc-simpleicons', 'url.base') }}"
 DASHBOARD_SIMPLEICONS_SYNC_URL_BASE: "http://127.0.0.1:{{ lookup('config', 'web-svc-simpleicons', 'services.simpleicons.ports.internal.http') }}/"
 DASHBOARD_SIMPLEICONS_CONTAINER_ADDRESS: "{{ lookup('container_address', 'web-svc-simpleicons', 'simpleicons') }}"
+DASHBOARD_SIMPLEICONS_POD_REQUEST:
+  - container
+  - exec
+  - "{{ DASHBOARD_SIMPLEICONS_LOCAL_CID }}"
+  - curl
+  - --silent
+  - --connect-timeout
+  - "5"
+  - --max-time
+  - "10"
+  - --noproxy
+  - "*"
+  - --head
+  - --output
+  - /dev/null
+  - --write-out
+  - '{"status": %{http_code}}'
 
 DASHBOARD_JS_FILES: >-
   {{ ['iframe.js']

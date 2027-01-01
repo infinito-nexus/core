@@ -371,7 +371,7 @@ A deploy without the marker reads the store:
 | Database | No store yet | Store to read |
 |---|---|---|
 | Shared PostgreSQL | the `postgres` superuser finds no database `stalwart` in the catalog | read as the role's database user |
-| Dedicated PostgreSQL | the volume `stalwart_database` does not exist | read inside the dedicated database container; when that container is not running, the deploy stops and names the database service to start |
+| Dedicated PostgreSQL | the volume `stalwart_database` does not exist, or the deploy runs on Kubernetes, where no Stalwart before 1.0 ever ran | read inside the dedicated database container; when that container is not running, the deploy stops and names the database service to start |
 
 Migrate the store with [`stalwart-migrate`](https://github.com/stalwartlabs/stalwart-migrate) into a new database and swap it in under the role's database name. That name is fixed to `stalwart` ([`plugins/lookup/database.py`](../../plugins/lookup/database.py) derives it from the entity name), so the migration targets a second database that later takes over the name.
 

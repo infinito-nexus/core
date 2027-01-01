@@ -60,6 +60,8 @@ snipe-it:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   version: v8.8.7-alpine
   custom: true
   name: snipe-it
@@ -69,6 +71,16 @@ snipe-it:
   mem_reservation: 256m
   mem_limit: 2g
   pids_limit: 512
+  rights:
+    user: "100:101"
+    writable:
+      - /run/apache2
+      - /tmp
+      - /var/log/apache2
+    filled:
+      - /var/www/html/bootstrap/cache
+      - /var/www/html/database/migrations
+      - /var/www/html/storage
   ports:
     local:
       sso: 16489
@@ -193,6 +205,8 @@ snipeitmcp:
   mem_reservation: 16m
   mem_limit: 24m
   pids_limit: 64
+  rights:
+    user: "10000:10000"
   ports:
     internal:
       http: 8080

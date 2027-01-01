@@ -39,7 +39,7 @@ from utils.roles.mapping import (
     ROLE_FILE_TASKS_MAIN,
     ROLE_FILE_VARS_MAIN,
 )
-from utils.roles.swarm_loopback import (
+from utils.roles.swarm.loopback import (
     COMPOSE,
     compose_pinned,
     condition_mode,
@@ -47,14 +47,14 @@ from utils.roles.swarm_loopback import (
     is_vhost_input,
     role_variables,
 )
-from utils.roles.swarm_loopback_markers import (
+from utils.roles.swarm.loopback_markers import (
     CATEGORIES,
     RULE,
     attached_marker,
     marker_scope,
     reason_problem,
 )
-from utils.roles.swarm_loopback_reads import (
+from utils.roles.swarm.loopback_reads import (
     _closure,
     blinded,
     definition_markers,

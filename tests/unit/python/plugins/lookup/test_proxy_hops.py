@@ -46,8 +46,8 @@ def _joined(application_id, deployment_mode, **_):
     return ["svc-db-mariadb", application_id]
 
 
-def _run(mode, terms=("web-app-nextcloud",), joined=_joined):
-    vars_ = {"application_id": "web-app-nextcloud", "DEPLOYMENT_MODE": mode}
+def _run(mode, terms=("web-app-nextcloud",), joined=_joined, **extra):
+    vars_ = {"application_id": "web-app-nextcloud", "DEPLOYMENT_MODE": mode, **extra}
     lm = _make_lookup(vars_)
     with (
         mock.patch(
@@ -89,6 +89,14 @@ class TestProxyHopsLookup(unittest.TestCase):
         self.assertEqual(result, [["192.168.107.0/24"]])
         asked = {call.kwargs["application_id"] for call in roles_mock.call_args_list}
         self.assertEqual(asked, {"web-app-nextcloud", "svc-prx-openresty"})
+
+    def test_kubernetes_returns_the_range_of_the_pods(self):
+        result, _ = _run(
+            "kubernetes",
+            joined=lambda role, _: _joined(role, "swarm"),
+            NETWORK_KUBERNETES_POD_CIDR="10.42.0.0/16",
+        )
+        self.assertEqual(result, [["10.42.0.0/16"]])
 
     def test_missing_shared_overlay_surfaces_as_ansible_error(self):
         def isolated(application_id, deployment_mode):

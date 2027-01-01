@@ -42,6 +42,8 @@ api:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: true
   bond: 1
   enabled: true
   shared: true
@@ -63,6 +65,10 @@ api:
       http: 8098
   healthcheck:
     flavor: http_status
+  rights:
+    user: "10001:10001"
+    writable:
+      - /tmp
   lifecycle: alpha
   cpus: "1"
   mem_reservation: 256m

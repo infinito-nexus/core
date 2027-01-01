@@ -1,0 +1,80 @@
+---
+# Param: proof - the role and the service whose pods are tried
+# Param: KUBERNETES_PROOF_PODS - how many pods start with the step, and as many without it
+- name: "📖 Read the step that waits for the network rules of '{{ proof.role }}'"
+  ansible.builtin.command:
+    argv: [kubectl, get, "deployment,daemonset", --namespace, "{{ proof.role }}", --output, "jsonpath={.items[0].spec.template.spec.initContainers[0]}"]
+  register: proof_step
+  changed_when: false
+  failed_when: proof_step.rc != 0 or 'await-rules' not in proof_step.stdout
+
+- name: "⚡ Start pods that ask the API at once, with the step and without it"
+  ansible.builtin.command:
+    argv: [kubectl, create, --filename, "-"]
+    stdin: "{{ hasty_pod | to_json }}"
+  vars:
+    hasty_step: "{{ proof_step.stdout | from_json }}"
+    hasty_pod:
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: "proof-{{ item.0 }}-{{ item.1 }}"
+        namespace: "{{ proof.role }}"
+        labels:
+          proof: "{{ item.0 }}"
+      spec:
+        restartPolicy: Never
+        automountServiceAccountToken: false
+        securityContext:
+          seccompProfile:
+            type: RuntimeDefault
+        initContainers: "{{ [hasty_step] if item.0 == 'waits' else [] }}"
+        containers:
+          - name: hasty
+            image: "{{ hasty_step.image }}"
+            command: [nc, -z, -w, "1", $(KUBERNETES_SERVICE_HOST), $(KUBERNETES_SERVICE_PORT)]
+            resources: "{{ hasty_step.resources }}"
+            securityContext: "{{ hasty_step.securityContext }}"
+  changed_when: true
+  loop: "{{ ['waits', 'rushes'] | product(range(KUBERNETES_PROOF_PODS)) | list }}"
+
+- name: "⏳ Wait until each of them has its answer"
+  ansible.builtin.command:
+    argv: [kubectl, get, pods, --namespace, "{{ proof.role }}", --selector, "proof={{ item }}", --output, json]
+  register: proof_hasty
+  changed_when: false
+  until: >-
+    proof_hasty.rc == 0 and
+    (proof_hasty.stdout | from_json)['items'] | map(attribute='status.phase') | difference(['Succeeded', 'Failed']) | length == 0
+  retries: 60
+  delay: 5
+  loop: [waits, rushes]
+
+- name: "📏 Say how many got out without the step"
+  ansible.builtin.debug:
+    msg: >-
+      {{ proof.role }}: {{ hasty_codes | select('equalto', 0) | length }} of {{ hasty_codes | length }}
+      pods without the step reached the API of the cluster
+  vars:
+    hasty_codes: >-
+      {{
+        (proof_hasty.results[1].stdout | from_json)['items'] | map(attribute='status.containerStatuses') | map('first')
+        | map(attribute='state.terminated.exitCode', default='never started') | list
+      }}
+
+- name: "⛔ Assert that no pod with the step got out"
+  ansible.builtin.assert:
+    that: hasty_codes == [1] * KUBERNETES_PROOF_PODS
+    fail_msg: "{{ proof.role }}: the pods with the step ended with {{ hasty_codes }}, 1 is a closed API and 0 an open one"
+    quiet: true
+  vars:
+    hasty_codes: >-
+      {{
+        (proof_hasty.results[0].stdout | from_json)['items'] | map(attribute='status.containerStatuses') | map('first')
+        | map(attribute='state.terminated.exitCode', default='never started') | list
+      }}
+
+- name: "🧹 Remove the pods again"
+  ansible.builtin.command:
+    argv: [kubectl, delete, pods, --namespace, "{{ proof.role }}", --selector, proof]
+  changed_when: true

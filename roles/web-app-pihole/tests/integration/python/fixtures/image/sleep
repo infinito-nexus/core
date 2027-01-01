@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+touch "${IMAGE}/etc/pihole/checked"
+kill "${PPID}"

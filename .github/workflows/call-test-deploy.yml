@@ -46,7 +46,7 @@ on:
         type: string
         default: ""
       modes:
-        description: "Deploy modes rows may be drawn from: 'auto' for every mode, or a subset of 'host compose swarm'."
+        description: "Deploy modes rows may be drawn from: 'auto' for every mode, or a subset of 'host compose swarm kubernetes'."
         required: false
         type: string
         default: "auto"
@@ -69,6 +69,11 @@ on:
         required: false
         type: string
         default: auto
+      db_topology:
+        description: "🔱 'true' turns on the db topology axis (standalone/HA swarm databases). Empty: the INFINITO_CI_DB_TOPOLOGY repository variable decides."
+        required: false
+        type: string
+        default: ""
       vpn:
         required: false
         type: string
@@ -147,7 +152,7 @@ on:
         type: string
         default: ""
       modes:
-        description: "🚀 Deploy modes to draw from: 'auto' or a subset of 'host compose swarm'"
+        description: "🚀 Deploy modes to draw from: auto, or some of host compose swarm kubernetes"
         required: false
         type: string
         default: "auto"
@@ -167,6 +172,11 @@ on:
         type: choice
         default: auto
         options: [auto, clearnet, tor, multi]
+      db_topology:
+        description: "🔱 Rotate swarm rows over standalone and HA databases (needs the larger lab)"
+        required: false
+        type: boolean
+        default: false
       vpn:
         description: "🚇 WireGuard axis; see .github/workflows/README.md for what each value does"
         required: false
@@ -196,6 +206,7 @@ permissions:
 
 env:
   INFINITO_DISTROS: ${{ inputs.distros }}
+  INFINITO_CI_DB_TOPOLOGY: ${{ (inputs.db_topology == true || inputs.db_topology == 'true') && 'true' || vars.INFINITO_CI_DB_TOPOLOGY }}
   NIX_CONFIG: |
     access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
   INFINITO_IMAGE_TAG: ci-${{ github.sha }}
@@ -361,7 +372,10 @@ jobs:
     env:
       APP_ID: ${{ matrix.apps }}
       INFINITO_DEPLOY_MODE: ${{ matrix.mode }}
+      LAB: ${{ matrix.mode == 'swarm' || matrix.mode == 'kubernetes' }}
       INFINITO_DISTROS: ${{ matrix.distro }}
+      INFINITO_SWARM_DB_TOPOLOGY: ${{ matrix.db_topology || 'standalone' }}
+      INFINITO_CI_KILL_PRIMARY: ${{ matrix.kill_primary || 'false' }}
       INFINITO_DOCKER_FILESYSTEM_ALLOWED: ${{ inputs.filesystem }}
       INFINITO_DOCKER_FILESYSTEM_PICK: ${{ matrix.filesystem }}
       INFINITO_DOCKER_FILESYSTEM_ENFORCED: ${{ matrix.enforce_filesystem }}
@@ -490,17 +504,17 @@ jobs:
         run: ./scripts/install/apt.sh jq iproute2
 
       - name: "🔍 Resolve SWARM_NAME (mandatory; default to the matrix app)"
-        if: ${{ matrix.mode == 'swarm' }}
+        if: ${{ env.LAB == 'true' }}
         shell: bash
         run: echo "SWARM_NAME=${SWARM_NAME:-${{ matrix.apps }}}" >> "$GITHUB_ENV"
 
       - name: "📥 Load swarm topology SPOT into job env"
-        if: ${{ matrix.mode == 'swarm' }}
+        if: ${{ env.LAB == 'true' }}
         shell: bash
         run: scripts/tests/deploy/swarm/utils/topology/export.sh
 
       - name: 🔧 Set up Python
-        if: ${{ matrix.mode == 'swarm' || inputs.custom_roles }}
+        if: ${{ env.LAB == 'true' || inputs.custom_roles }}
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -508,7 +522,7 @@ jobs:
           cache-dependency-path: pyproject.toml
 
       - name: 📦 Install project (host venv)
-        if: ${{ matrix.mode == 'swarm' || inputs.custom_roles }}
+        if: ${{ env.LAB == 'true' || inputs.custom_roles }}
         shell: bash
         run: |
           make install-force
@@ -517,7 +531,7 @@ jobs:
           echo "${VENV}/bin" >> "${GITHUB_PATH}"
 
       - name: 📥 Pull the pinned custom roles
-        if: ${{ matrix.mode == 'swarm' }}
+        if: ${{ env.LAB == 'true' }}
         shell: bash
         run: make roles-pull
 
@@ -536,8 +550,13 @@ jobs:
           APPS: ${{ matrix.apps }}
         run: make kernel-devices-load APPS="${APPS}"
 
+      - name: "📈 Record runner load during the drill"
+        if: ${{ env.LAB == 'true' }}
+        shell: bash
+        run: ./scripts/tests/deploy/ci/runner-load.sh start /tmp/runner-load.log
+
       - name: "🚀 Drill ${{ matrix.apps }} on ${{ matrix.distro }}/${{ matrix.filesystem }}"
-        if: ${{ matrix.mode == 'swarm' }}
+        if: ${{ env.LAB == 'true' }}
         timeout-minutes: 350
         shell: bash
         env:
@@ -552,7 +571,7 @@ jobs:
           ./scripts/tests/deploy/job/entry.sh ./scripts/tests/deploy/distros.sh "${{ env.SCRIPTS }}/00_one.sh" 2>&1 | tee "/tmp/ansible-${{ matrix.apps }}.log"
 
       - name: 🚀 Deploy app
-        if: ${{ matrix.mode != 'swarm' }}
+        if: ${{ env.LAB != 'true' }}
         timeout-minutes: 350
         shell: bash
         env:
@@ -567,14 +586,26 @@ jobs:
           ./scripts/tests/deploy/job/entry.sh ./scripts/tests/deploy/ci/all.sh 2>&1 | tee "/tmp/ansible-${{ matrix.apps }}.log"
 
       - name: 🚫 Fail on deprecation warnings
-        if: ${{ always() && matrix.mode != 'swarm' }}
+        if: ${{ always() && env.LAB != 'true' }}
         shell: bash
         run: ./scripts/tests/deploy/ci/assert_no_deprecation_warnings.sh "/tmp/ansible-${{ matrix.apps }}.log"
 
+      - name: "📈 Runner load during the drill"
+        if: ${{ always() && env.LAB == 'true' }}
+        shell: bash
+        run: ./scripts/tests/deploy/ci/runner-load.sh report /tmp/runner-load.log | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: "🗄️ Effective node filesystems"
-        if: ${{ always() && matrix.mode == 'swarm' }}
+        if: ${{ always() && env.LAB == 'true' }}
         shell: bash
         run: ./scripts/tests/deploy/utils/filesystem/report.sh "/tmp/ansible-${{ matrix.apps }}.log"
+
+      - name: "🔬 Report whether ${{ matrix.engine }} scanned"
+        if: ${{ always() && matrix.engine != '' }}
+        shell: bash
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: ./scripts/tests/deploy/ci/report_engine.sh "${ENGINE}"
 
       - name: "📊 Role runtimes"
         if: always()
@@ -621,7 +652,7 @@ jobs:
         run: |
           set -euo pipefail
           kind=swarm
-          [ "${{ matrix.mode }}" = "swarm" ] || kind=compose
+          [ "${LAB}" = "true" ] || kind=compose
           echo "INVENTORY_ZIP=/tmp/inventory-${kind}-${APP_ID}.zip" >> "$GITHUB_ENV"
           bash "scripts/github/inventory/zip/${kind}_for_upload.sh"
 
@@ -652,7 +683,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: "🧹 Cleanup"
-        if: ${{ always() && matrix.mode == 'swarm' }}
+        if: ${{ always() && env.LAB == 'true' }}
         timeout-minutes: 15
         run: scripts/tests/deploy/swarm/utils/clean/teardown.sh
 

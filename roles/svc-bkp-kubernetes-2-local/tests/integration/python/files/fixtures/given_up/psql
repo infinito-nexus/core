@@ -1,0 +1,11 @@
+#!/bin/sh
+case "$*" in
+*extension=*) ;;
+*"--dbname fresh"*)
+	: >"${STARTED}"
+	cat
+	exit 3
+	;;
+esac
+cat >/dev/null
+echo "f demo"

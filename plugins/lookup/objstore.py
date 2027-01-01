@@ -10,6 +10,7 @@ from ansible.plugins.lookup import LookupBase
 from utils.manager.credential_key import OVERRIDE_SECTION
 from utils.roles.applications.config import config_value, get
 from utils.roles.entity.name import entity_name
+from utils.roles.pod import in_pods, pod_host
 from utils.tls.common import (
     collect_domains_for_app,
     is_onion_domain,
@@ -159,6 +160,8 @@ class LookupModule(LookupBase):
         ).strip() or engine
 
         host = central_name if central_enabled else engine
+        if central_enabled and in_pods(vars_, templar, provider_role):
+            host = pod_host(provider_role, engine)
         network = entity_name(provider_role) if central_enabled else consumer_entity
         container = central_name if central_enabled else f"{consumer_entity}-{engine}"
         port = _config(

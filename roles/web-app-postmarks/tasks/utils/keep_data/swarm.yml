@@ -1,0 +1,67 @@
+---
+- name: "🔍 Look for the service '{{ POSTMARKS_SERVICE }}' of an earlier deploy"
+  ansible.builtin.command:
+    argv:
+      - container
+      - service
+      - ls
+      - --filter
+      - "name={{ POSTMARKS_SERVICE }}"
+      - --format
+      - "{% raw %}{{.Name}}{% endraw %}"
+  register: postmarks_services
+  changed_when: false
+
+- name: "🔍 Read which folders of '{{ POSTMARKS_SERVICE }}' lie on a volume"
+  ansible.builtin.command:
+    argv:
+      - container
+      - service
+      - inspect
+      - --format
+      - "{% raw %}{{range .Spec.TaskTemplate.ContainerSpec.Mounts}}{{println .Target}}{{end}}{% endraw %}"
+      - "{{ POSTMARKS_SERVICE }}"
+  register: postmarks_mounts
+  changed_when: false
+  when: POSTMARKS_SERVICE in postmarks_services.stdout_lines
+
+- name: "🔍 Find the containers that hold bookmarks of their own"
+  ansible.builtin.command:
+    argv:
+      - container
+      - service
+      - ps
+      - --no-trunc
+      - --format
+      - "{% raw %}{{.Node}}: {{.Name}}.{{.ID}} ({{.CurrentState}}){% endraw %}"
+      - "{{ POSTMARKS_SERVICE }}"
+  register: postmarks_copies
+  changed_when: false
+  when:
+    - postmarks_mounts is not skipped
+    - POSTMARKS_DATA_DIR not in postmarks_mounts.stdout_lines
+
+- name: "⛔ Refuse to delete bookmarks that lie on no volume"
+  ansible.builtin.fail:
+    msg: |
+      Each container of '{{ POSTMARKS_SERVICE }}' holds bookmarks of its own that lie on no volume, a stopped one as well.
+      The deploy would delete them, so it stops here and did not change this app.
+      One container writes from now on. Choose the one whose bookmarks stay, SERVER: CONTAINER (STATE) is one of
+      {{ postmarks_copies.stdout_lines | reject('match', ': ') | join('\n') }}
+      When none is listed, Swarm knows no container of it. Then only step 4 and a new deploy are left.
+      1. On SERVER, when the container runs, so that no bookmark changes while you copy: container pause CONTAINER
+      2. On SERVER: {{ postmarks_copy }} CONTAINER:{{ POSTMARKS_DATA_DIR }} - > /root/postmarks-data.tar
+      3. On SERVER, check that this lists the files. When it does not, choose another container or stop here: tar --list --file /root/postmarks-data.tar
+         Until step 4 you can stop at any time, and this lets the container run on: container unpause CONTAINER
+      4. On {{ STACK_HOST }}, which deletes the bookmarks of all containers: container service rm {{ POSTMARKS_SERVICE }}
+      5. Deploy again. The new container starts empty. On {{ STACK_HOST }} this names its server and it:
+         {{ postmarks_copies.cmd | map('quote') | join(' ') }}
+      6. Copy /root/postmarks-data.tar to the server of the new container, and there:
+         {{ postmarks_copy }} - CONTAINER:{{ POSTMARKS_DATA_DIR | dirname }} < /root/postmarks-data.tar
+      7. On {{ STACK_HOST }}: container service update --force {{ POSTMARKS_SERVICE }}
+      8. Run the command of step 5 again. When the container is on another server now and the servers share no storage, repeat steps 6 and 7 for it.
+      Keep /root/postmarks-data.tar until the app shows the bookmarks, then delete it on every server that holds a copy.
+  vars:
+    # nocheck: container-cp - a person types it on the server that holds the container
+    postmarks_copy: container cp
+  when: postmarks_copies is not skipped

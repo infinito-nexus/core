@@ -8,6 +8,9 @@
     {{ lookup('compose_only', 'pull_policy', 'never') }}
     {{ lookup('container_ports', ['navigator', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
+    {% if IS_KUBERNETES_MODE %}
+    {{ lookup('container_healthcheck', 'navigator') | indent(4) }}
+    {% endif %}
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_networks') | indent(4) }}
 

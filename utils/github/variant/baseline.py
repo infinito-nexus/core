@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any, load_yaml_str
 from utils.github.variant.markers import broken_baselines
+from utils.modes import KUBERNETES
 from utils.roles.mapping import (
     ROLE_FILE_META_SERVICES,
     ROLE_FILE_META_VARIANTS,
@@ -343,8 +344,11 @@ def tags_carrying(
 def mode_tags(mode: str, root: Path = PROJECT_ROOT) -> tuple[str, ...]:
     """Returns:
     the release tags whose own tooling can run *mode*'s migration pass 1:
-    those carrying its :data:`PASS_ONE_ENTRIES` entry.
+    those carrying its :data:`PASS_ONE_ENTRIES` entry, none for kubernetes,
+    whose lab has no upgrade pass.
     """
+    if mode == KUBERNETES:
+        return ()
     return tags_carrying(PASS_ONE_ENTRIES[mode], release_tags(root), root)
 
 

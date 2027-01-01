@@ -31,6 +31,8 @@ matomo:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: true
@@ -45,6 +47,12 @@ matomo:
   mem_reservation: 512m
   mem_limit: 1g
   pids_limit: 512
+  rights:
+    user: "33:33"
+    writable:
+      - /run/apache2
+      - /run/lock/apache2
+      - /tmp
   tracking:
     scope: sub
     before_consent: none
@@ -85,7 +93,8 @@ matomo:
         enabled: "{{ lookup('login_method', 'web-app-matomo', '2fa') }}"
         enforced: true
 bootstrap:
-  replicas: 0
+  replicas: "{{ 1 if IS_KUBERNETES_MODE else 0 }}"
+  pod_token: minted-by-the-role
   image: ghcr.io/kevinveenbirkenbach/matomo-bootstrap
   version: 1.1.13
   name: matomo-bootstrap
@@ -104,6 +113,11 @@ bootstrap:
   mem_reservation: 256m
   mem_limit: 1g
   pids_limit: 512
+  rights:
+    user: "1000:1000"
+    writable:
+      - /home/pwuser
+      - /tmp
   min_storage: 1037MB
 # nocheck: playwright-service-flag — DB engine, covered by role-local integration tests
 mariadb:

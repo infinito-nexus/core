@@ -1,0 +1,2 @@
+#!/bin/sh
+echo "$*" >>"${CONTAINER_LOG}"

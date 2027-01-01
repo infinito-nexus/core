@@ -39,6 +39,8 @@ translate:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
     host:
       enabled: false
   image: python
@@ -56,6 +58,8 @@ translate:
   mem_reservation: 256m
   mem_limit: 512m
   pids_limit: 512
+  rights:
+    user: "10000:10000"
   router:
     strategy: "{{ 'system_one' if (lookup('config', 'web-svc-translate', 'services.s1.enabled') | bool) else 'preference' }}"
     question: translation-verdict

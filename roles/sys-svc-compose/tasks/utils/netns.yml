@@ -1,38 +1,101 @@
 ---
-# Set <prefix>_NETNS_ENTER, an argv prefix that runs a host binary inside the
-# network namespace of a container already resolved by swarm/resolve_host_cid.yml,
-# and <prefix>_NETNS_PYTHON, that prefix running host python3 on stdin.
+# Set <prefix>_NETNS_ENTER, an argv prefix that runs a host binary where 127.0.0.1 is that of a
+# container already resolved by swarm/resolve/host_cid.yml,
+# <prefix>_NETNS_INTERPRETER, that prefix running host python3 on stdin,
+# and <prefix>_NETNS_LANGUAGE, the language of the program that argv takes: python.
+# <prefix>_NETNS_PYTHON is the same argv, set only where that language is python.
 # Run them on <prefix>_HOST_NODE with become.
 #
-# Param: netns_output_prefix - prefix of resolve_host_cid; reads <prefix>_HOST_NODE / <prefix>_LOCAL_CID
-- name: "🔍 netns | resolve the network namespace pid for {{ netns_output_prefix }}"
-  ansible.builtin.command:
-    argv:
-      - container
-      - inspect
-      - --type
-      - container
-      - --format
-      - "{{ '{{.State.Pid}}' }}"
-      - "{{ lookup('vars', netns_output_prefix ~ '_LOCAL_CID') }}" # nocheck: container-exec-resolver
-  register: _netns_pid
-  until: _netns_pid.rc == 0 and (_netns_pid.stdout | trim | int) > 0
-  retries: 30
-  delay: 2
-  changed_when: false
-  delegate_to: "{{ lookup('vars', netns_output_prefix ~ '_HOST_NODE') }}"
+# Param: netns_output_prefix - prefix of swarm/resolve/host_cid.yml; reads <prefix>_HOST_NODE / <prefix>_LOCAL_CID
+# Param: netns_pod_python    - kubernetes only: python 3 of the image; <prefix>_NETNS_INTERPRETER then runs it inside the pod with the variables of utils/netns_request.yml, and <prefix>_NETNS_ENTER stays unset
+# Param: netns_pod_node      - kubernetes only, in place of netns_pod_python for an image without python 3: node of the image; <prefix>_NETNS_INTERPRETER then runs node, and <prefix>_NETNS_LANGUAGE is javascript
+# Param: netns_pod_connect   - kubernetes only, in place of both where host binaries have to reach the pod: bash or node, the program of the image that connects to netns_pod_port; the host binary finds that port at each 127.0.0.1:<netns_pod_port> of its environment
+# Param: netns_pod_port      - kubernetes only, with netns_pod_connect: the port inside the pod
+- name: "🔀 netns | enter the namespace of {{ netns_output_prefix }} from its host"
+  when: not IS_KUBERNETES_MODE
+  block:
+    - name: "🔍 netns | resolve the network namespace pid for {{ netns_output_prefix }}"
+      ansible.builtin.command:
+        argv:
+          - container
+          - inspect
+          - --type
+          - container
+          - --format
+          - "{{ '{{.State.Pid}}' }}"
+          - "{{ lookup('vars', netns_output_prefix ~ '_LOCAL_CID') }}" # nocheck: container-exec-resolver
+      register: _netns_pid
+      until: _netns_pid.rc == 0 and (_netns_pid.stdout | trim | int) > 0
+      retries: 30
+      delay: 2
+      changed_when: false
+      delegate_to: "{{ lookup('vars', netns_output_prefix ~ '_HOST_NODE') }}"
 
-- name: "🔧 netns | set {{ netns_output_prefix }}_NETNS_ENTER and _NETNS_PYTHON"
+    - name: "🔧 netns | set the way into the namespace for {{ netns_output_prefix }}"
+      ansible.builtin.set_fact:
+        "{{ netns_output_prefix }}_NETNS_ENTER":
+          - nsenter
+          - --target
+          - "{{ _netns_pid.stdout | trim }}"
+          - --net
+        "{{ netns_output_prefix }}_NETNS_INTERPRETER":
+          - nsenter
+          - --target
+          - "{{ _netns_pid.stdout | trim }}"
+          - --net
+          - python3
+          - "-"
+        "{{ netns_output_prefix }}_NETNS_LANGUAGE": python
+
+- name: "☸️ netns | start inside the pods of {{ netns_output_prefix }}"
+  when: IS_KUBERNETES_MODE
+  block:
+    - name: "🛑 netns | stop without the one way into the pods of {{ netns_output_prefix }}"
+      ansible.builtin.assert:
+        that:
+          - lookup('varnames', '^netns_pod_(python|node|connect)$', wantlist=True) | length == 1
+          - netns_pod_connect is not defined or (netns_pod_port is defined and netns_pod_connect in ['bash', 'node'])
+        fail_msg: >-
+          the network namespace of a pod is out of reach of the host;
+          pass netns_pod_python, the python 3 of the image, or netns_pod_node,
+          the node of an image without it, or netns_pod_port with bash or node
+          as netns_pod_connect, to utils/netns.yml
+        quiet: true
+
+    - name: "🔧 netns | reach the port of {{ netns_output_prefix }} from the host"
+      when: netns_pod_connect is defined
+      ansible.builtin.set_fact:
+        "{{ netns_output_prefix }}_NETNS_ENTER": "{{ _netns_relay }}"
+        "{{ netns_output_prefix }}_NETNS_INTERPRETER": "{{ _netns_relay + ['python3', '-'] }}"
+        "{{ netns_output_prefix }}_NETNS_LANGUAGE": python
+      vars:
+        _netns_connects:
+          bash: ['bash', '-c', "{{ lookup('file', lookup('path_absolute', 'roles/sys-svc-container/files/shell/container_kubernetes_port.sh')) }}", 'bash']
+          node: ['node', '-e', "{{ lookup('file', lookup('path_absolute', 'roles/sys-svc-container/files/javascript/container_kubernetes_port.js')) }}"]
+        _netns_port: "{{ netns_pod_port | string }}"
+        _netns_relay: >-
+          {{ ['container-kubernetes-port', lookup('vars', netns_output_prefix ~ '_LOCAL_CID'), _netns_port]
+             + _netns_connects[netns_pod_connect] + [_netns_port, '--'] }}
+
+    - name: "🔧 netns | set the way into the pod for {{ netns_output_prefix }}"
+      when: netns_pod_connect is not defined
+      ansible.builtin.set_fact:
+        "{{ netns_output_prefix }}_NETNS_INTERPRETER":
+          - container
+          - exec
+          - -i
+          - -e
+          - HTTP_METHOD
+          - -e
+          - HTTP_URL
+          - -e
+          - HTTP_TIMEOUT
+          - "{{ lookup('vars', netns_output_prefix ~ '_LOCAL_CID') }}" # nocheck: container-exec-resolver
+          - "{{ netns_pod_node if netns_pod_node is defined else netns_pod_python }}"
+          - "-"
+        "{{ netns_output_prefix }}_NETNS_LANGUAGE": "{{ 'javascript' if netns_pod_node is defined else 'python' }}"
+
+- name: "🐍 netns | set {{ netns_output_prefix }}_NETNS_PYTHON where python runs"
   ansible.builtin.set_fact:
-    "{{ netns_output_prefix }}_NETNS_ENTER":
-      - nsenter
-      - --target
-      - "{{ _netns_pid.stdout | trim }}"
-      - --net
-    "{{ netns_output_prefix }}_NETNS_PYTHON":
-      - nsenter
-      - --target
-      - "{{ _netns_pid.stdout | trim }}"
-      - --net
-      - python3
-      - "-"
+    "{{ netns_output_prefix }}_NETNS_PYTHON": "{{ lookup('vars', netns_output_prefix ~ '_NETNS_INTERPRETER') }}"
+  when: lookup('vars', netns_output_prefix ~ '_NETNS_LANGUAGE') == 'python'

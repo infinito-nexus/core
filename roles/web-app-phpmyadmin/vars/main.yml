@@ -11,9 +11,9 @@ PHPMYADMIN_SESSION_SAVE_PATH: "{{ lookup('engine', 'redis', application_id, 'ses
 PHPMYADMIN_BLOWFISH_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.blowfish_secret') }}"
 PHPMAYADMIN_AUTOLOGIN_ENABLED: "{{ lookup('config', application_id, 'services.phpmyadmin.autologin') | bool }}"
 
-PHPMAYADMIN_ROOT_PASSWORD: "{{ lookup('config','svc-db-mariadb', 'secrets.credentials.root_password') }}"
+PHPMAYADMIN_ROOT_PASSWORD: "{{ lookup('config','svc-db-mariadb', 'secrets.credentials.root_password') if lookup('database', application_id, 'shared') | bool else lookup('database', application_id, 'password') }}"
 PHPMAYADMIN_ROOT_USER: "root"
-PHPMAYADMIN_DB_HOST: "{{ lookup('config','svc-db-mariadb', 'services.mariadb.name') }}"
+PHPMAYADMIN_DB_HOST: "{{ lookup('database', application_id, 'host') }}"
 PHPMYADMIN_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"
 PHPMYADMIN_THEME_NAME: "infinito"
 PHPMYADMIN_THEME_BASE: "pmahomme"

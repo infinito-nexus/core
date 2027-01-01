@@ -70,6 +70,8 @@ nextcloud:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   name: nextcloud
   image: nextcloud
   # nocheck: docker-version  integration_openproject v3.2.0 caps at Nextcloud 34; only its v3.3.0 nightlies declare 35, lift once 3.3.0 is stable

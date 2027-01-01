@@ -6,6 +6,7 @@ from ansible.errors import AnsibleError
 from ansible.module_utils.parsing.convert_bool import boolean as _to_bool
 from ansible.plugins.lookup import LookupBase
 
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.networks.lookup_context import resolve_var
 
 LOOPBACK = "127.0.0.1"
@@ -39,6 +40,10 @@ def resolve_smtp_host(
     mounted at /etc/msmtprc is read inside a container, where 127.0.0.1 is that
     container's own loopback and nothing listens on it. Such a service must also
     emit ``lookup('container_extra_hosts')`` so the alias resolves.
+
+    Raises:
+        AnsibleError: the rig runs on kubernetes, where its mail server has no
+            address that a host or a pod could be given.
     """
     relay = email.get("host")
     in_rig = _to_bool(email.get("external"), strict=False) and _to_bool(
@@ -47,12 +52,22 @@ def resolve_smtp_host(
     if not in_rig:
         return relay
 
+    mode = require_arm(
+        variables.get("DEPLOYMENT_MODE", COMPOSE),
+        (COMPOSE, SWARM, KUBERNETES),
+        "smtp_host",
+    )
+    if mode == KUBERNETES:
+        raise AnsibleError(
+            "smtp_host: the mail server of the test rig has no address on "
+            "kubernetes, because no role publishes a mail port there yet; test "
+            "mail in compose or swarm mode"
+        )
+
     if in_container:
         return CONTAINER_HOST_ALIAS
 
-    if variables.get("DEPLOYMENT_MODE") == "compose" or NODE_GROUP in (
-        variables.get("group_names") or []
-    ):
+    if mode == COMPOSE or NODE_GROUP in (variables.get("group_names") or []):
         return LOOPBACK
 
     managers = (variables.get("groups") or {}).get(MANAGER_GROUP) or []

@@ -6,6 +6,7 @@ from typing import NamedTuple
 
 from utils.github.variant import axes
 from utils.github.variant.parts import ALL_PARTS, WHOLE
+from utils.github.variant.topology import TOPOLOGIES
 from utils.networks.reachability import CLEARNET
 from utils.roles.display import display_names
 
@@ -37,6 +38,7 @@ class Failure(NamedTuple):
     filesystem: str
     architecture: str
     vpn: bool = False
+    db_topology: str = ""
     migration: bool = False
     part: str = ""
 
@@ -84,6 +86,7 @@ def deploy_row(job: dict) -> tuple[str, Failure] | None:
         label.filesystem,
         label.architecture,
         label.vpn,
+        label.db_topology,
         label.migration,
         label.part,
     )
@@ -123,6 +126,7 @@ def artifact_name(role: str, failure: Failure) -> str:
         failure.vpn,
         failure.migration,
         failure.part,
+        failure.db_topology,
     )
 
 
@@ -157,9 +161,10 @@ def read_row(role: str, line: str) -> Failure:
         *role* raises ValueError.
     """
     found = _ROW.fullmatch(line)
-    for vpn, migration, part in (
-        product((False, True), (False, True), (*WHOLE, *ALL_PARTS)) if found else ()
-    ):
+    unseen = product(
+        (False, True), ("", *TOPOLOGIES), (False, True), (*WHOLE, *ALL_PARTS)
+    )
+    for vpn, db_topology, migration, part in unseen if found else ():
         failure = Failure(
             found["mode"],
             found["variant"] or "",
@@ -168,6 +173,7 @@ def read_row(role: str, line: str) -> Failure:
             found["filesystem"] or "",
             found["architecture"] or "",
             vpn,
+            db_topology,
             migration,
             part,
         )

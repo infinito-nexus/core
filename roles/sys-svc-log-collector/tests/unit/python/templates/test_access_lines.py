@@ -127,18 +127,19 @@ def _labels(rendered: str, application: str, container: str, stream: str) -> dic
     return {name: value for name, value in labels.items() if name[:2] != "__"}
 
 
-def _passed(rendered: str) -> str:
+def _passed(rendered: str, source: str) -> str:
     """
     Args:
         rendered: the rendered collector pipeline.
+        source: the component the line enters by.
 
     Returns:
-        The components a line passes from the journal to the push, in that order.
+        The components a line passes from its source to the push, in that order.
     """
     components = {
         f"{m['kind']}.{m['label']}": m[0] for m in _COMPONENT.finditer(rendered)
     }
-    name, passed = "loki.source.journal.host", []
+    name, passed = source, []
     while name != "loki.write.loki":
         passed.append(components.pop(name))
         name = _FORWARD.search(passed[-1])["component"]
@@ -156,14 +157,20 @@ def _process(rendered: str, labels: dict, message: str) -> tuple[dict, dict]:
         The stream labels and the structured metadata the line reaches Loki with.
     """
     stream, metadata = dict(labels), {}
-    for match in _MATCH.finditer(_passed(rendered)):
+    pod = labels.get("source") == "pods"
+    source = "loki.source.file.pods" if pod else "loki.source.journal.host"
+    for match in _MATCH.finditer(_passed(rendered, source)):
         selector = _SELECTOR.fullmatch(json.loads(match["selector"]))
+        if selector is None:
+            continue
         pattern = re.compile(json.loads(selector["pattern"]), re.ASCII)
         if stream["log_class"] != selector["log_class"] or not pattern.search(message):
             continue
         stages = {stage["kind"]: stage["values"] for stage in _STAGE.finditer(match[0])}
-        for name, source in _PAIR.findall(stages["structured_metadata"]):
-            metadata[name] = stream.pop(json.loads(source) or name)
+        for name, given in _PAIR.findall(stages["structured_metadata"]):
+            label = json.loads(given) or name
+            if label in stream:
+                metadata[name] = stream.pop(label)
         for name, value in _PAIR.findall(stages["static_labels"]):
             stream[name] = json.loads(value)
     return stream, metadata
@@ -216,6 +223,23 @@ class TestAccessLines(unittest.TestCase):
         labels = _labels(self.rendered, APP, "nextcloud-api", "stderr")
         _, metadata = _process(self.rendered, labels, VISITS["uvicorn"]["ipv4"])
         self.assertEqual({"container": "nextcloud-api", "level": "error"}, metadata)
+
+    def test_the_lines_of_a_pod_are_told_apart_the_same_way(self) -> None:
+        rendered = collector._render(kubernetes=True)
+        labels = {
+            "application": APP,
+            "container": "web",
+            "log_class": "application",
+            "source": "pods",
+        }
+        lines = [
+            *(("access", line) for form in VISITS.values() for line in form.values()),
+            *(("application", line) for line in ERRORS.values()),
+        ]
+        for log_class, message in lines:
+            with self.subTest(line=message):
+                reached, _ = _process(rendered, labels, message)
+                self.assertEqual(log_class, reached["log_class"])
 
     def test_the_front_proxy_keeps_class_and_labels_in_both_formats(self) -> None:
         labels = _labels(self.rendered, collector.PROXY, "openresty", "stdout")

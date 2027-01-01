@@ -1,0 +1,55 @@
+---
+# Returns: redis_forget_sentinels - instances whose Sentinel container runs
+# Returns: redis_forget_master    - the instance the Sentinels name, unset when no Sentinel container runs
+# Returns: redis_forget_replicas  - number of replicas that are connected to it
+- name: "🔍 Redis | Ask every remaining Sentinel for the master"
+  ansible.builtin.shell: |
+    set -eu
+    if ! container inspect --type container {{ lookup('container_address', application_id, 'sentinel', instance=item) }} >/dev/null 2>&1; then echo absent; exit 0; fi
+    container exec {{ lookup('container_address', application_id, 'sentinel', instance=item) }} {{ REDIS_SENTINEL_CLI }} get-master-addr-by-name {{ REDIS_HA_MASTER_NAME | quote }}
+  register: _redis_forget_answers
+  delegate_to: "{{ item.host }}"
+  loop: "{{ REDIS_HA.instances }}"
+  loop_control:
+    label: "{{ item | swarm_instance_service(application_id, 'sentinel') }}"
+  changed_when: false
+  failed_when: false
+
+- name: "🤔 Redis | Read which master the Sentinels name"
+  ansible.builtin.set_fact:
+    redis_forget_sentinels: "{{ _answers | map(attribute='item') | list }}"
+    _redis_forget_named: "{{ _answers | map(attribute='stdout') | map('regex_replace', '[.\\n].*', '') | unique | list }}"
+  vars:
+    _answers: "{{ _redis_forget_answers.results | rejectattr('stdout', 'equalto', 'absent') | list }}"
+
+- name: "🔍 Redis | Ask that master for its role and its replicas"
+  ansible.builtin.shell: container exec -i {{ lookup('container_address', application_id, entity_name, instance=item) }} sh -s
+  args:
+    stdin: "{{ lookup('file', 'shell/master_state.sh') }}"
+  register: _redis_forget_master
+  delegate_to: "{{ item.host }}"
+  loop: "{{ REDIS_HA.instances | selectattr('service', 'in', _redis_forget_named) }}"
+  loop_control:
+    label: "{{ item.service }}"
+  changed_when: false
+  failed_when: false
+
+- name: "🛡️ Redis | Go on only behind one running master"
+  when: redis_forget_sentinels | length > 0
+  block:
+    - name: "🛡️ Redis | Refuse unless one running master holds the data"
+      ansible.builtin.assert:
+        that:
+          - _redis_forget_named | length == 1
+          - _redis_forget_master.results | length == 1
+          - "'role:master' in _redis_forget_master.results[0].stdout_lines"
+        fail_msg: >-
+          The Sentinels name {{ _redis_forget_named | map('default', 'no master', true) | join(' and ') }} as the Redis master,
+          but no single instance of that name runs as master with a complete copy of the data.
+          An instance without data waits until the Sentinels promote one that holds it, and their memory is the only way back to that data.
+          No Sentinel was reset. Follow "make swarm-forget-node stops at Redis" in roles/svc-db-redis/README.md.
+
+    - name: "🤔 Redis | Remember the master and its replicas"
+      ansible.builtin.set_fact:
+        redis_forget_master: "{{ _redis_forget_master.results[0].item }}"
+        redis_forget_replicas: "{{ _redis_forget_master.results[0].stdout_lines | select('match', 'slave[0-9]+:') | length }}"

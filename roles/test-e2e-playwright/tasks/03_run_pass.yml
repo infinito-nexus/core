@@ -167,6 +167,8 @@
             argv: "{{ TEST_E2E_PLAYWRIGHT_RBAC_SYNC_START }}"
           changed_when: true
           become: true
+          delegate_to: "{{ item }}"
+          loop: "{{ TEST_E2E_PLAYWRIGHT_RBAC_SYNC_NODES }}"
           when: _playwright_rbac_hook.stat.exists
 
         - name: 🎬 Time and run the Playwright container as root
@@ -188,7 +190,7 @@
                     + [('docker' if (_playwright_secrets_template_stat.stat.exists | bool) else 'container'), 'run', '--rm', '--ipc=host', '--shm-size=1g', '--ulimit=core=0']
                     + (
                         ['--network', 'host']
-                        if IS_SWARM_MODE
+                        if IS_CLUSTER_MODE
                         else (
                           ['--add-host=host.docker.internal:host-gateway']
                           + (
@@ -258,6 +260,8 @@
             argv: "{{ TEST_E2E_PLAYWRIGHT_RBAC_SYNC_STOP }}"
           changed_when: true
           become: true
+          delegate_to: "{{ item }}"
+          loop: "{{ TEST_E2E_PLAYWRIGHT_RBAC_SYNC_NODES }}"
           when: _playwright_rbac_hook.stat.exists
   always:
     - name: 🫥 Mask and remove this run's spec secrets

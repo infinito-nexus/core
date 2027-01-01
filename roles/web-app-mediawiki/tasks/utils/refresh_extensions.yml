@@ -1,24 +1,7 @@
 ---
 - name: "♻️ Reseed '{{ MEDIAWIKI_VOLUME_EXTENSIONS }}' from the image on a version change"
   ansible.builtin.command:
-    argv:
-      - container
-      - run
-      - --rm
-      - -i
-      - --user
-      - "0:0"
-      - --mount
-      - "type=volume,src={{ MEDIAWIKI_VOLUME_EXTENSIONS }},dst={{ MEDIAWIKI_EXTENSIONS_SEED_MOUNT }}"
-      - --entrypoint
-      - bash
-      - "{{ MEDIAWIKI_CUSTOM_IMAGE_REF }}"
-      - -s
-      - --
-      - "{{ MEDIAWIKI_HTML_DIR }}"
-      - "{{ MEDIAWIKI_EXTENSIONS_SEED_MOUNT }}"
-      - "{{ MEDIAWIKI_EXTENSIONS_VERSION_MARKER }}"
-      - "{{ MEDIAWIKI_EXTENSIONS_UPDATED_MARKER }}"
+    argv: "{{ ['container'] + MEDIAWIKI_REFRESH_COMMAND + [MEDIAWIKI_EXTENSIONS_VERSION_MARKER, MEDIAWIKI_EXTENSIONS_UPDATED_MARKER] }}"
     stdin: "{{ lookup('file', 'shell/refresh_extensions.sh') }}"
   environment:
     CA_CONTAINER_ENABLED: "0"

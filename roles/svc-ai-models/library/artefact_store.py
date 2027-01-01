@@ -11,8 +11,6 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ansible.module_utils.basic import AnsibleModule
-
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -320,6 +318,8 @@ def _unpack(
 
 
 def run_module() -> None:
+    from ansible.module_utils.basic import AnsibleModule
+
     module = AnsibleModule(
         argument_spec={
             "path": {"type": "path", "required": True},

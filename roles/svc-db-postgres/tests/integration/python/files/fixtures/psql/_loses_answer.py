@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import os
+import sqlite3
+import sys
+from pathlib import Path
+
+folder = Path(os.environ["STORE"])
+store = sqlite3.connect(folder / "rows")
+store.create_function("pg_sleep", 1, lambda _seconds: "")
+store.execute(
+    "CREATE TABLE IF NOT EXISTS failover_check (run, seq, PRIMARY KEY (run, seq))"
+)
+given = dict(word.split("=", 1) for word in sys.argv[2:] if "=" in word)
+for line in sys.stdin:
+    statement = line.replace(":'run'", f"'{given['run']}'")
+    statement = statement.replace(":wait_seconds", given["wait_seconds"])
+    for row in store.execute(statement.strip()):
+        print(row[0], flush=True)
+    store.commit()
+    if store.total_changes and not (folder / "lost").exists():
+        (folder / "lost").touch()
+        sys.exit(2)

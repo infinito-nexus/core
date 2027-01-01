@@ -71,6 +71,10 @@ until no service publishes it in host mode any more.
 feeds ``docker run -p``, which honours the ip, so it keeps such terms. A block
 left without entries renders as an empty string.
 
+In the effective kubernetes mode such a term always names the loopback address,
+whatever its ``ip`` says: no server opens the port there, and the translator
+reads the loopback address as "only the reverse proxy calls it".
+
 ``application_id`` is read from the play variables unless given as
 ``application_id=``. ``key='expose'`` names the block instead of ``ports``, for
 Discourse's launcher file, whose ``expose:`` list is what becomes ``docker run
@@ -88,6 +92,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 from ansible.template import trust_as_template
 
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.networks.lookup_context import resolve_var
 from utils.roles.applications.config import get
 
@@ -106,6 +111,7 @@ _TERM_KEYS = frozenset(
 _TRANSPORTS = ("tcp", "udp")
 _CONTAINER_SOURCES = ("internal", "same")
 _MODES = ("ingress", "host")
+_PROXY_ONLY = "127.0.0.1"
 
 
 def _as_str(value: Any) -> str:
@@ -294,6 +300,7 @@ class LookupModule(LookupBase):
             resolve_var(templar, variables.get("compose_mode_force", ""))
             or resolve_var(templar, variables.get("DEPLOYMENT_MODE", "compose"))
         )
+        require_arm(effective_mode, (COMPOSE, SWARM, KUBERNETES), "container_ports")
         routing_mesh = block_key == "ports" and effective_mode == "swarm"
         onion_backends = (
             resolve_var(templar, variables.get("SWARM_ONION_HOST_BACKENDS"))
@@ -314,6 +321,8 @@ class LookupModule(LookupBase):
                 ):
                     continue
                 mode = "host"
+            if effective_mode == KUBERNETES and term["ip"] and local:
+                term["ip"] = _PROXY_ONLY
             published = local or _port(
                 owner,
                 service,

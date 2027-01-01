@@ -9,7 +9,7 @@ LIBRETRANSLATE_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id
 LIBRETRANSLATE_NGINX_CONF_PATH: "{{ [lookup('container', application_id, 'directories.volumes'), 'nginx.conf'] | path_join }}"
 
 LIBRETRANSLATE_BACKEND_ID: svc-ai-libretranslate-engine
-LIBRETRANSLATE_BACKEND_HOST: "{{ lookup('config', LIBRETRANSLATE_BACKEND_ID, 'services.libretranslate-engine.name') }}"
+LIBRETRANSLATE_BACKEND_HOST: "{{ lookup('container_host', LIBRETRANSLATE_BACKEND_ID, 'libretranslate-engine') }}"
 LIBRETRANSLATE_BACKEND_PORT: "{{ lookup('config', LIBRETRANSLATE_BACKEND_ID, 'services.libretranslate-engine.ports.internal.http') }}"
 
 LIBRETRANSLATE_MCP_ENABLED: "{{ lookup('config', application_id, 'services.libretranslatemcp.enabled') | bool }}"

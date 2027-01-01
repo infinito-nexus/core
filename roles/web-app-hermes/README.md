@@ -79,6 +79,8 @@ The dashboard accepts a change only from a page of its own address. The role set
 
 `/opt/data/config.yaml` is rendered by the deploy, mounted at `/opt/seed/config.yaml` and copied onto the data volume by `/etc/cont-init.d/00-seed-config` before the gateway starts, so the gateway and the dashboard can write it. The copy runs on every start, so a setting changed in the dashboard lasts until the next deploy. Change the inventory to persist one.
 
+On Kubernetes the pod runs as uid 10000 on a read-only image, where the supervisor of the image cannot start. `/opt/seed/start-in-pod.sh` takes its place: it copies the same config, runs the preparation of the image and starts the gateway, with the dashboard beside it when `services.webui.enabled` is on. When one of the two ends, the pod ends and the cluster starts it anew. Kubernetes is not enabled for this role yet.
+
 `services.hermes.bot_desktop.location` (`auto`, `terminal` or `gateway`) becomes `bot_desktop.placement` in `config.yaml`; the inventory key avoids the name `placement`, which `meta/services.yml` reserves for swarm node pinning. `auto`, the default, lets Hermes follow its terminal backend; when that backend is a remote host without a desktop stack (Xvnc, Xfce), the browser and computer-use desktop fail there. `gateway` keeps the desktop in the agent container whatever the terminal backend. Any other value fails the deploy naming the three.
 
 ### Corporate design

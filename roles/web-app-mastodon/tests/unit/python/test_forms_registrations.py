@@ -69,7 +69,9 @@ class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
     def test_the_write_takes_the_mode_from_the_sink(self) -> None:
         write = next(task for task in _tasks() if _is_write(task))
         templar = _render(
-            **{SINK: {"registrations_mode": "approved"}}, MASTODON_LOCAL_CID="cid"
+            **{SINK: {"registrations_mode": "approved"}},
+            MASTODON_LOCAL_CID="cid",
+            MASTODON_SWITCH_TO_ROOT="-u root",
         )
         self.assertIn(
             "-e MASTODON_REGISTRATIONS_MODE=approved",

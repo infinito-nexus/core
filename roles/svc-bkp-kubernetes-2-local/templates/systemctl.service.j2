@@ -1,0 +1,11 @@
+[Unit]
+Description=Backup of the volumes and databases of the cluster to the local backup directory
+OnFailure={{ SYS_SERVICE_ON_FAILURE_COMPOSE }}
+
+[Service]
+Type=oneshot
+ExecStartPre={{ BIN_LOCK }} {{ SYS_SERVICE_GROUP_MANIPULATION | join(' ') }} --ignore {{ SYS_SERVICE_BACKUP_KUBERNETES_2_LOCAL }} --timeout "{{ SYS_TIMEOUT_BACKUP_SERVICES }}"
+ExecStart={{ system_service_script_exec }} {{ BKP_KUBERNETES_2_LOCAL_SETTINGS }}
+ExecStopPost={{ system_service_script_exec }} {{ BKP_KUBERNETES_2_LOCAL_SETTINGS }} --resume
+TimeoutStartSec={{ system_service_tpl_timeout_start_sec }}
+TimeoutStopSec={{ BKP_KUBERNETES_2_LOCAL.start_seconds | int * 2 }}

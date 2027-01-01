@@ -22,6 +22,10 @@ fi
 # shellcheck source=/dev/null
 source <(_swarm_topology_sources | sed -E 's/^([A-Z0-9_]+)="?([^"]*)"?$/: "${\1:=\2}"/')
 
+if [ "${INFINITO_DEPLOY_MODE:-}" = "kubernetes" ]; then
+	INFINITO_SWARM_DB_TOPOLOGY=ha
+fi
+
 : "${SWARM_NAME:?SWARM_NAME is required (cluster id) - pass name= to the make target}"
 SWARM_PREFIX="${SWARM_NAME}-"
 
@@ -48,6 +52,29 @@ NFS_EXPORT_VOLUME="${SWARM_NAME}_nfs-export"
 WRK1="${SWARM_PREFIX}${INFINITO_SWARM_WRK1_NAME}"
 
 WRK2="${SWARM_PREFIX}${INFINITO_SWARM_WRK2_NAME}"
+
+MGR2="${SWARM_PREFIX}${INFINITO_SWARM_MGR2_NAME}"
+
+MGR3="${SWARM_PREFIX}${INFINITO_SWARM_MGR3_NAME}"
+
+case "${INFINITO_SWARM_DB_TOPOLOGY}" in
+standalone)
+	SWARM_LAB_MANAGERS="${MGR}"
+	SWARM_LAB_WORKERS="${WRK1} ${WRK2}"
+	SWARM_LAB_NODES="${MGR} ${WRK1} ${WRK2} ${NFS_SERVER} ${BACKUP_NODE}"
+	;;
+ha)
+	SWARM_LAB_MANAGERS="${MGR} ${MGR2} ${MGR3}"
+	SWARM_LAB_WORKERS="${WRK1}"
+	SWARM_LAB_NODES="${MGR} ${MGR2} ${MGR3} ${WRK1} ${NFS_SERVER} ${BACKUP_NODE}"
+	;;
+*)
+	echo "[ERROR] INFINITO_SWARM_DB_TOPOLOGY must be standalone or ha, got '${INFINITO_SWARM_DB_TOPOLOGY}'" >&2
+	exit 1
+	;;
+esac
+
+SWARM_LAB_ALL_NODES="${MGR} ${MGR2} ${MGR3} ${WRK1} ${WRK2} ${NFS_SERVER} ${BACKUP_NODE} ${PROXMOX_NODE}"
 
 MGR_IP="${INFINITO_SWARM_MGR_IP}"
 

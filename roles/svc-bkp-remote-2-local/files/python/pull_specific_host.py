@@ -12,9 +12,11 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
+MANIFEST = "manifest.json"
 SSH_OPTS = (
     "-o BatchMode=yes -o ConnectTimeout=30 "
     "-o ServerAliveInterval=15 -o ServerAliveCountMax=4"
@@ -81,6 +83,44 @@ def run_command(
         if e.stderr:
             print(e.stderr, file=sys.stderr)
         raise
+
+
+def fetch(source: str, destination: str, previous: str) -> int:
+    """
+    Args:
+        source: the generation at the provider, with a trailing slash. It is
+            refused as soon as the provider has a newer one.
+        destination: its folder on this host. It gets the manifest, the sign of
+            a complete generation, only after all the data, and keeps one that
+            an earlier whole fetch put there.
+        previous: the newest generation on this host, or nothing.
+
+    Returns:
+        The exit code of the first rsync that failed, else 0.
+    """
+    rsync = "rsync -aHAX --numeric-ids"
+    remote = (
+        f"{rsync} --info=stats2 --timeout=300 "
+        f'-e "ssh {SSH_OPTS}" --rsync-path="sudo rsync"'
+    )
+    with tempfile.TemporaryDirectory() as folder:
+        waiting = f"{folder}/generation/"
+        for command in (
+            (
+                f'{remote} --exclude="/{MANIFEST}/" --include="/{MANIFEST}" '
+                f'--exclude="*" "{source}" "{waiting}"'
+            ),
+            (
+                f'{remote} --partial --delete --exclude="/{MANIFEST}" '
+                f'--link-dest="{previous}" "{source}" "{destination}"'
+            ),
+            f'{rsync} "{waiting}" "{destination}"',
+        ):
+            print(f"executing:                {command}")
+            code = os.waitstatus_to_exitcode(os.system(command))  # noqa: S605
+            if code != 0:
+                return code
+    return 0
 
 
 def pull_backups(hostname: str, backups_dir: str) -> None:
@@ -157,17 +197,7 @@ def pull_backups(hostname: str, backups_dir: str) -> None:
         print("creating local backup destination folder...")
         Path(local_backup_destination_path).mkdir(parents=True, exist_ok=True)
 
-        rsync_command = (
-            f"rsync -aHAX --partial --info=stats2 "
-            f"--numeric-ids --delete --delete-excluded --timeout=300 "
-            f'-e "ssh {SSH_OPTS}" '
-            f'--rsync-path="sudo rsync" '
-            f'--link-dest="{local_previous_version_dir}" '
-            f'"{remote_source_path}" "{local_backup_destination_path}"'
-        )
-
         print("starting backup...")
-        print(f"executing:                {rsync_command}")
 
         retry_count = 0
         max_retries = 12
@@ -189,8 +219,11 @@ def pull_backups(hostname: str, backups_dir: str) -> None:
                     max_retries = 12
 
             last_retry_start = int(time.time())
-            rsync_status = os.system(rsync_command)  # noqa: S605
-            rsync_exit_code = os.waitstatus_to_exitcode(rsync_status)
+            rsync_exit_code = fetch(
+                remote_source_path,
+                local_backup_destination_path,
+                local_previous_version_dir,
+            )
 
             if rsync_exit_code == 0:
                 break

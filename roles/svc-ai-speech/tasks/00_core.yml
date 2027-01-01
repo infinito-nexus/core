@@ -55,6 +55,7 @@
   vars:
     models_consumer: "{{ application_id }}"
     models_required: "{{ SPEECH_ARTEFACTS }}"
+    models_staged: "{{ SPEECH_SEEDS }}"
 
 - name: "🔧 Setup container network for {{ application_id }}"
   include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/network/routine.yml') }}"

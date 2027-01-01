@@ -39,6 +39,8 @@ odoo:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: odoo
   version: "19.0"
   custom: true
@@ -48,6 +50,10 @@ odoo:
   mem_reservation: 2g
   mem_limit: 4g
   pids_limit: 1024
+  rights:
+    user: "100:101"
+    writable:
+      - /tmp
   backup:
     stop_required: false
   email:

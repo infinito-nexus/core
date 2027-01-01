@@ -54,7 +54,7 @@ echo ">>> swarm-clean: leftover containers"
 _ctrs="$(_select_ids | sort -u)"
 if [ -n "${_ctrs}" ]; then
 	# shellcheck disable=SC2086  # intentional word-split of the id list
-	docker rm -f ${_ctrs} 2>&1 | sed 's/^/    /' || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
+	docker rm -f -v ${_ctrs} 2>&1 | sed 's/^/    /' || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 fi
 
 for _reap in 1 2 3 4 5; do
@@ -63,7 +63,7 @@ for _reap in 1 2 3 4 5; do
 	# shellcheck disable=SC2086  # intentional word-split of the id list
 	docker kill -s KILL ${_rest} >/dev/null 2>&1 || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 	# shellcheck disable=SC2086  # intentional word-split of the id list
-	docker rm ${_rest} 2>&1 | sed 's/^/    /' || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
+	docker rm -v ${_rest} 2>&1 | sed 's/^/    /' || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 	sleep 2
 done
 

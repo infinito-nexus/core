@@ -1,0 +1,25 @@
+---
+- name: "🛟 Copy the data of '{{ POSTMARKS_CONTAINER }}' into its volume"
+  ansible.builtin.script:
+    cmd: >-
+      {{ role_path }}/files/shell/keep_data.sh
+      {{ POSTMARKS_CONTAINER | quote }}
+      {{ POSTMARKS_DATA_VOLUME | quote }}
+      {{ POSTMARKS_DATA_DIR | quote }}
+      {{ POSTMARKS_DATA_REFUSED_RC | int }}
+      {{ POSTMARKS_DATA_MARK | quote }}
+  register: postmarks_kept_data
+  changed_when: "'KEPT:' in postmarks_kept_data.stdout"
+  failed_when: postmarks_kept_data.rc not in [0, POSTMARKS_DATA_REFUSED_RC]
+
+- name: "⛔ Refuse to choose for a person which bookmarks stay"
+  ansible.builtin.fail:
+    msg: |
+      The deploy stops on {{ inventory_hostname }} and did not change this app:
+      {{ postmarks_kept_data.stdout }}
+  when: postmarks_kept_data.rc == POSTMARKS_DATA_REFUSED_RC
+
+- name: "📣 Say how long '{{ POSTMARKS_CONTAINER }}' is down"
+  ansible.builtin.debug:
+    msg: "{{ postmarks_kept_data.stdout_lines }}"
+  when: postmarks_kept_data is changed

@@ -1,0 +1,27 @@
+---
+- name: "🥾 MEDIAWIKI | Install into an empty database, then update, inside the pod"
+  ansible.builtin.command:
+    argv:
+      - bash
+      - -c
+      - "{{ lookup('file', 'install/enter_pod.sh') }}"
+      - enter_pod.sh
+      - "{{ MEDIAWIKI_USER }}"
+      - "{{ MEDIAWIKI_LOCAL_CID }}"
+      - "{{ lookup('file', 'install/in_pod.sh') }}"
+      - "{{ MEDIAWIKI_HTML_DIR }}"
+      - "{{ lookup('database', application_id, 'host') }}"
+      - "{{ lookup('database', application_id, 'port') }}"
+      - "{{ lookup('database', application_id, 'username') }}"
+      - "{{ lookup('database', application_id, 'name') }}"
+      - "{{ MEDIAWIKI_URL }}"
+      - "{{ MEDIAWIKI_SITENAME }}"
+      - "{{ MEDIAWIKI_ADMINISTRATOR_NAME }}"
+    stdin: |-
+      {{ lookup('database', application_id, 'password') }}
+      {{ MEDIAWIKI_ADMINISTRATOR_PASSWORD }}
+    expand_argument_vars: false
+  run_once: true
+  delegate_to: "{{ MEDIAWIKI_HOST_NODE }}"
+  changed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

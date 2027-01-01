@@ -1,0 +1,65 @@
+---
+# Param: backup_application_id - central engine role (svc-db-postgres, svc-db-mariadb, svc-db-openldap)
+# Param: backup_reason         - why the deploy takes the backup; printed when it fails
+# Param: backup_on_stack_host  - true while the engine still runs standalone (default false)
+- name: "🔍 db_pre_change_backup | resolve the primary of '{{ backup_application_id }}'"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/primary.yml') }}"
+  vars:
+    primary_application_id: "{{ backup_application_id }}"
+    primary_output_prefix: DB_PRE_CHANGE_BACKUP
+  when: not (backup_on_stack_host | default(false) | bool)
+
+- name: "🔧 db_pre_change_backup | pick the host that runs the backup"
+  ansible.builtin.set_fact:
+    db_pre_change_backup_host: >-
+      {{ STACK_HOST if (backup_on_stack_host | default(false) | bool) else DB_PRE_CHANGE_BACKUP_PRIMARY_NODE }}
+
+- name: "💾 db_pre_change_backup | run the backup unit on the primary's host"
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - start
+      - "{{ SYS_SERVICE_BACKUP_VOLUME_2_LOCAL }}"
+  register: db_pre_change_backup_run
+  changed_when: true
+  failed_when: false
+  delegate_to: "{{ db_pre_change_backup_host }}"
+  run_once: true
+
+- name: "🔍 db_pre_change_backup | read the failed backup unit's journal"
+  ansible.builtin.command:
+    argv:
+      - journalctl
+      - --unit
+      - "{{ SYS_SERVICE_BACKUP_VOLUME_2_LOCAL }}"
+      - --lines
+      - "200"
+      - --output
+      - cat
+      - --no-pager
+  register: db_pre_change_backup_journal
+  changed_when: false
+  failed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  delegate_to: "{{ db_pre_change_backup_host }}"
+  run_once: true
+  when: db_pre_change_backup_run.rc != 0
+
+- name: "🛡️ db_pre_change_backup | abort the deploy when the backup failed"
+  ansible.builtin.assert:
+    that:
+      - db_pre_change_backup_run.rc == 0
+    fail_msg: >-
+      The pre-change backup of {{ backup_application_id }} failed ({{ backup_reason }})
+      on {{ db_pre_change_backup_host }}:
+      {{ db_pre_change_backup_run.stderr | default('') | trim }}.
+      Unit result: {{ db_pre_change_backup_why | join(' | ') }}.
+      Nothing was changed. Fix the backup and re-run.
+    quiet: true
+  vars:
+    db_pre_change_backup_unit_line: >-
+      ^({{ SYS_SERVICE_BACKUP_VOLUME_2_LOCAL | regex_escape }}: |Failed to start {{ SYS_SERVICE_BACKUP_VOLUME_2_LOCAL | regex_escape }}|baudolo-ha-gate: |baudolo-snapshot:
+      )
+    db_pre_change_backup_why: >-
+      {{ (db_pre_change_backup_journal.stdout_lines | default([]) | select('match', db_pre_change_backup_unit_line) | list)[-20:] }}
+  run_once: true

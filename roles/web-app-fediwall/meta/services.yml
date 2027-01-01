@@ -61,6 +61,8 @@ fediwall:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: true
   image: nginx
   version: 1.31.11-alpine
   custom: true
@@ -107,6 +109,11 @@ fediwall:
   mem_reservation: 128m
   mem_limit: 256m
   pids_limit: 256
+  rights:
+    user: "101:101"
+    writable:
+      - /run
+      - /var/cache/nginx
 
 # nocheck: playwright-service-flag
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in

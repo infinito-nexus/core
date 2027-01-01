@@ -1,0 +1,129 @@
+apiVersion: v1
+kind: List
+items:
+  - apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: infinito-check
+      labels:
+        app.kubernetes.io/managed-by: infinito
+        pod-security.kubernetes.io/enforce: restricted
+  - apiVersion: v1
+    kind: Namespace
+    metadata:
+      name: infinito-deploy
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+  - apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: infinito-deploy
+      namespace: infinito-deploy
+    automountServiceAccountToken: false
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: infinito-deploy
+    rules:
+      - apiGroups: [""]
+        resources: [namespaces]
+        verbs: [get]
+      - apiGroups: [""]
+        resources: [pods]
+        verbs: [get, list, watch]
+      - apiGroups: [""]
+        resources: [pods/exec]
+        verbs: [get, create]
+      - apiGroups: [""]
+        resources: [pods/log]
+        verbs: [get]
+      - apiGroups: [""]
+        resources: [persistentvolumeclaims]
+        verbs: [get, list, watch, create, patch]
+      - apiGroups: [""]
+        resources: [secrets, services]
+        verbs: [get, list, watch, create, patch, delete]
+      - apiGroups: [apps]
+        resources: [daemonsets, deployments, statefulsets]
+        verbs: [get, list, watch, create, patch, delete]
+      - apiGroups: [batch]
+        resources: [jobs]
+        verbs: [get, list, watch, create, patch, delete]
+      - apiGroups: [networking.k8s.io]
+        resources: [networkpolicies]
+        verbs: [get, list, watch, create, patch, delete]
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: infinito-storage-classes
+    rules:
+      - apiGroups: [storage.k8s.io]
+        resources: [storageclasses]
+        verbs: [get, list]
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata:
+      name: infinito-storage-classes
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: ClusterRole
+      name: infinito-storage-classes
+    subjects:
+      - kind: ServiceAccount
+        name: infinito-deploy
+        namespace: infinito-deploy
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: infinito-runtime-classes
+    rules:
+      - apiGroups: [node.k8s.io]
+        resources: [runtimeclasses]
+        verbs: [get]
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata:
+      name: infinito-runtime-classes
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: ClusterRole
+      name: infinito-runtime-classes
+    subjects:
+      - kind: ServiceAccount
+        name: infinito-deploy
+        namespace: infinito-deploy
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: infinito-deploy
+      namespace: infinito-check
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: ClusterRole
+      name: infinito-deploy
+    subjects:
+      - kind: ServiceAccount
+        name: infinito-deploy
+        namespace: infinito-deploy
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: infinito-check
+      namespace: infinito-check
+    rules:
+      - apiGroups: [""]
+        resources: [pods]
+        verbs: [create]
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: infinito-check
+      namespace: infinito-check
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: infinito-check
+    subjects:
+      - kind: ServiceAccount
+        name: infinito-deploy
+        namespace: infinito-deploy

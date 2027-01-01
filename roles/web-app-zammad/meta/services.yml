@@ -88,6 +88,9 @@ redis:
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag - DB engine, covered by role-local integration tests
 memcached:
+  name: zammad-memcached
+  rights:
+    user: "11211:11211"
   bond: 1
   enabled: true
   shared: "{{ 'svc-db-memcached' in group_names }}"
@@ -98,6 +101,8 @@ zammad:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   bond: 1
   enabled: true
   shared: true
@@ -152,6 +157,11 @@ zammad:
   mem_limit: 2g
   pids_limit: 1024
 railsserver:
+  rights:
+    user: "1000:1000"
+    filled:
+      - /opt/zammad/tmp
+      - /tmp
   healthcheck:
     flavor: connect
   name: zammad-railsserver
@@ -163,6 +173,11 @@ railsserver:
   mem_limit: 2g
   pids_limit: 1024
 websocket:
+  rights:
+    user: "1000:1000"
+    filled:
+      - /opt/zammad/tmp
+      - /tmp
   name: zammad-websocket
   ports:
     internal:
@@ -192,6 +207,13 @@ search:
   mem_limit: 2g
   pids_limit: 512
 elasticsearch:
+  rights:
+    user: "1000:0"
+    filled:
+      - /usr/share/elasticsearch/config
+    writable:
+      - /tmp
+      - /usr/share/elasticsearch/logs
   name: zammad-elasticsearch
   ports:
     internal:
@@ -207,6 +229,11 @@ precheck:
   mem_limit: 128m
   pids_limit: 64
 init:
+  rights:
+    user: "1000:1000"
+    filled:
+      - /opt/zammad/tmp
+      - /tmp
   name: zammad-init
   cpus: "1.0"
   mem_reservation: 256m
@@ -215,6 +242,11 @@ init:
   # nocheck: single-replica one-shot zammad-init migrates the database; the swarm wait reads one task
   replicas: 1
 scheduler:
+  rights:
+    user: "1000:1000"
+    filled:
+      - /opt/zammad/tmp
+      - /tmp
   name: zammad-scheduler
   cpus: "1.0"
   mem_reservation: 256m
@@ -223,6 +255,15 @@ scheduler:
   # nocheck: single-replica zammad background scheduler; one instance enqueues recurring jobs
   replicas: 1
 nginx:
+  rights:
+    user: "1000:1000"
+    filled:
+      - /opt/zammad/tmp
+      - /tmp
+    writable:
+      - /etc/nginx/conf.d
+      - /etc/nginx/sites-enabled
+      - /var/lib/nginx
   name: zammad-nginx
   cpus: "0.5"
   mem_reservation: 64m
@@ -245,6 +286,8 @@ container_backup: # nocheck: bond-baseline backup host joins outside the variant
 # nocheck: dockerfile-custom  the Dockerfile is owned by svc-ai-mcp-adapter and staged per instance, so every adapter-backed provider shares one audited build
 # nocheck: dynamic-flag  the sidecar tracks this role's own mcp flag, not another role's presence; a group_names expression would decide its exposure from an unrelated deployment
 zammadmcp:
+  rights:
+    user: "10000:10000"
   enabled: "{{ lookup('config', 'web-app-zammad', 'mcp.enabled') | bool }}"
   shared: false
   image: python

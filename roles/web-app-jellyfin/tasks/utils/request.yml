@@ -1,0 +1,52 @@
+---
+# Param: jellyfin_request_method  - request method
+# Param: jellyfin_request_path    - path of the API below JELLYFIN_API, with its leading slash
+# Param: jellyfin_request_headers - request headers mapping
+# Param: jellyfin_request_body    - JSON request body; '' or unset sends none
+# Param: jellyfin_request_status  - accepted statuses; any other fails the call once the retries run out
+# Param: jellyfin_request_retries - retries after the first attempt; 0 sends once
+# Param: jellyfin_request_delay   - seconds between attempts
+# Param: jellyfin_request_changed - statuses that report a change; [] or unset reports none
+# Param: jellyfin_request_skip    - true sends nothing and sets a skipped result; unset sends
+# Param: jellyfin_request_no_log  - true keeps the request out of the log whatever MASK_CREDENTIALS_IN_LOGS says; unset follows it
+# Param: jellyfin_request_result  - name of the fact that receives the answer's status and content
+- name: "🌐 request | through the network namespace of {{ application_id }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns_request.yml') }}"
+  vars:
+    netns_request_argv: "{{ JELLYFIN_NETNS_PYTHON }}"
+    netns_request_host: "{{ JELLYFIN_HOST_NODE }}"
+    netns_request_method: "{{ jellyfin_request_method }}"
+    netns_request_url: "{{ JELLYFIN_API }}{{ jellyfin_request_path }}"
+    netns_request_headers: "{{ jellyfin_request_headers }}"
+    netns_request_body: "{{ jellyfin_request_body | default('') }}"
+    netns_request_status: "{{ jellyfin_request_status }}"
+    netns_request_retries: "{{ jellyfin_request_retries }}"
+    netns_request_delay: "{{ jellyfin_request_delay }}"
+    netns_request_changed: "{{ jellyfin_request_changed | default([]) }}"
+    netns_request_skip: "{{ IS_KUBERNETES_MODE or jellyfin_request_skip | default(false) | bool }}"
+    netns_request_no_log: "{{ jellyfin_request_no_log | default(MASK_CREDENTIALS_IN_LOGS) | bool }}"
+    netns_request_result: "{{ jellyfin_request_result }}"
+
+- name: "☸️ request | through the pod of {{ application_id }}"
+  when: IS_KUBERNETES_MODE and not (jellyfin_request_skip | default(false) | bool)
+  block:
+    - name: "☸️ request | {{ jellyfin_request_method }} {{ jellyfin_request_path }}"
+      ansible.builtin.command: # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+        argv: [container, exec, -i, "{{ JELLYFIN_LOCAL_CID }}", curl, --config, "-"]
+        stdin: "{{ lookup('template', 'request.curl.j2') }}"
+      register: jellyfin_pod_answer
+      until: jellyfin_pod_answer.rc == 0 and (jellyfin_pod_answer.stdout[-3:] | int) in jellyfin_request_status
+      retries: "{{ jellyfin_request_retries }}"
+      delay: "{{ jellyfin_request_delay }}"
+      changed_when: jellyfin_pod_answer.rc == 0 and (jellyfin_pod_answer.stdout[-3:] | int) in (jellyfin_request_changed | default([]))
+      failed_when: jellyfin_pod_answer.rc != 0 or (jellyfin_pod_answer.stdout[-3:] | int) not in jellyfin_request_status
+      delegate_to: "{{ JELLYFIN_HOST_NODE }}"
+      become: true
+      no_log: "{{ jellyfin_request_no_log | default(MASK_CREDENTIALS_IN_LOGS) | bool }}"
+
+    - name: "🔧 request | keep the answer as {{ jellyfin_request_result }}"
+      ansible.builtin.set_fact:
+        "{{ jellyfin_request_result }}":
+          status: "{{ jellyfin_pod_answer.stdout[-3:] | int }}"
+          content: "{{ jellyfin_pod_answer.stdout[:-4] }}"
+      no_log: "{{ jellyfin_request_no_log | default(MASK_CREDENTIALS_IN_LOGS) | bool }}"

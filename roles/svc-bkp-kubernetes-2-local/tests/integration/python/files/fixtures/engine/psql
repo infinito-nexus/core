@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Play psql for the statements of the role; every other input is the SQL of a dump.
+
+Environment:
+    STATEMENTS: the folder with the statements of the role.
+    ENGINE: the folder with a folder per database, which holds its ``owner``, its
+        ``extensions.json`` and its ``text``. With ``own_function`` the app has a
+        function there that hides one of PostgreSQL, unless the call fixes the
+        path.
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+STATEMENTS = Path(os.environ["STATEMENTS"])
+ENGINE = Path(os.environ["ENGINE"])
+ADMINISTRATOR = "postgres"
+ONLY_BUILT_IN = "-c search_path=pg_catalog"
+ONCE = re.compile(r"_[0-9a-f]{8}$")
+
+
+def databases(_args, _given):
+    print(json.dumps(sorted(path.name for path in ENGINE.iterdir())))
+
+
+def administrators(_args, _given):
+    owners = {path.parent.name: path.read_text() for path in ENGINE.glob("*/owner")}
+    print(json.dumps([name for name in owners if owners[name] == ADMINISTRATOR]))
+
+
+def extensions(args, _given):
+    folder = ENGINE / args.dbname
+    if (folder / "own_function").exists() and os.environ.get(
+        "PGOPTIONS"
+    ) != ONLY_BUILT_IN:
+        (folder / "own_function").write_text("called by the administrator")
+    print((folder / "extensions.json").read_text())
+
+
+def owner(_args, given):
+    name = (ENGINE / given["database"] / "owner").read_text()
+    print("t" if name == ADMINISTRATOR else "f", name)
+
+
+def prepare(_args, given):
+    left = {ONCE.sub("", given[name]) for name in ("fresh", "replaced")}
+    for folder in [*ENGINE.iterdir()]:
+        if ONCE.sub("", folder.name) in left:
+            shutil.rmtree(folder)
+    fresh = ENGINE / given["fresh"]
+    fresh.mkdir()
+    (fresh / "owner").write_text(given["owner"])
+    (fresh / "extensions.json").write_text("{}")
+
+
+def extension(args, given):
+    path = ENGINE / args.dbname / "extensions.json"
+    held = json.loads(path.read_text())
+    path.write_text(json.dumps({**held, given["extension"]: "public"}))
+
+
+def drop(_args, given):
+    shutil.rmtree(ENGINE / given["fresh"], ignore_errors=True)
+
+
+def swap(_args, given):
+    (ENGINE / given["database"]).rename(ENGINE / given["replaced"])
+    (ENGINE / given["fresh"]).rename(ENGINE / given["database"])
+    shutil.rmtree(ENGINE / given["replaced"])
+
+
+def replay(args, text):
+    allowed = (ADMINISTRATOR, (ENGINE / args.dbname / "owner").read_text())
+    if args.username not in allowed:
+        sys.exit("permission denied")
+    kept = [line for line in text.splitlines() if not line.startswith("--")]
+    (ENGINE / args.dbname / "text").write_text("\n".join(kept))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dbname", required=True)
+    parser.add_argument("--username", default=ADMINISTRATOR)
+    parser.add_argument("--command")
+    parser.add_argument("--set", action="append", default=[])
+    for flag in ("--no-psqlrc", "--quiet", "--tuples-only", "--no-align"):
+        parser.add_argument(flag, action="store_true", required=True)
+    args = parser.parse_args()
+    given = dict(setting.split("=", 1) for setting in args.set)
+    if given.get("ON_ERROR_STOP") != "1":
+        sys.exit("an error would not end this call")
+    text = args.command or sys.stdin.read()
+    asked = (databases, administrators, extensions, owner)
+    known = (*asked, prepare, extension, drop, swap)
+    for act in known:
+        if text.strip() == (STATEMENTS / f"{act.__name__}.sql").read_text().strip():
+            act(args, given)
+            return
+    replay(args, text)
+
+
+if __name__ == "__main__":
+    main()

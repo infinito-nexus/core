@@ -34,3 +34,5 @@ The script runs with `CLI_DEADLINE` exported, the epoch second the harness kills
 ## How often a test runs
 
 A role's test runs once per CLI node, not once per play host. Without `container_service_key` every host is its own CLI node. With it, every host resolves the node that holds the service's container, so in swarm all hosts of the role share one node and one run. The stack host (`STACK_HOST`) runs it when it is one of them, else the first of them in play order, and `test.env` renders from that host's variables. Each host claims `<role>@<node>`, so a host that skips a role (a manager-only placement) keeps an older claim that never matches it. A failed run counts as a failure on every host that shares its node.
+
+In Kubernetes mode the scheduler decides where a pod runs, so `STACK_HOST`, which reaches the cluster, is the CLI node of every role and each test runs once. `CLI_LOCAL_CID` holds `<role>/<service>` there, which `container exec`, `inspect`, `logs` and `restart` take as a target. No host joins the network of a pod: a test that needs an address inside the cluster asks from inside a pod, with `container exec`.

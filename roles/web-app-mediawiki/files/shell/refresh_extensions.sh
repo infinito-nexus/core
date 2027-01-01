@@ -60,6 +60,6 @@ if [[ -z "${recorded}" ]] && matches_image; then
 fi
 
 find "${VOLUME_DIR}" -mindepth 1 -delete
-cp -a "${BUNDLED}/." "${VOLUME_DIR}/"
+find "${BUNDLED}" -mindepth 1 -maxdepth 1 -exec cp -a -t "${VOLUME_DIR}" {} +
 printf '%s\n' "${VERSION}" >"${MARKER}"
 report "REFRESHED:${recorded:-none}->${VERSION}"

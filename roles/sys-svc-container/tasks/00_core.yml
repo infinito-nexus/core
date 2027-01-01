@@ -84,6 +84,51 @@
     owner: root
     group: root
 
+- name: 📦 Install the program that the wrapper runs inside a pod
+  become: true
+  ansible.builtin.copy:
+    src: shell/container_kubernetes.sh
+    dest: "{{ [BIN_CONTAINER | dirname, 'container-kubernetes.sh'] | path_join }}"
+    mode: "0644"
+    owner: root
+    group: root
+
+- name: 📦 Install the program that hands an input to a command inside a pod
+  become: true
+  ansible.builtin.copy:
+    src: shell/container_kubernetes_input.sh
+    dest: "{{ [BIN_CONTAINER | dirname, 'container-kubernetes-input.sh'] | path_join }}"
+    mode: "0644"
+    owner: root
+    group: root
+
+- name: 📦 Install the part of the wrapper that sends an input into a pod
+  become: true
+  ansible.builtin.copy:
+    src: python/container_kubernetes_input.py
+    dest: "{{ [BIN_CONTAINER | dirname, 'container_kubernetes_input.py'] | path_join }}"
+    mode: "0644"
+    owner: root
+    group: root
+
+- name: 📦 Install the part of the wrapper that reaches the pods
+  become: true
+  ansible.builtin.copy:
+    src: python/container_kubernetes.py
+    dest: "{{ [BIN_CONTAINER | dirname, 'container-kubernetes'] | path_join }}"
+    mode: "0755"
+    owner: root
+    group: root
+
+- name: 📦 Install the program that brings a port inside a pod to a command here
+  become: true
+  ansible.builtin.copy:
+    src: python/container_kubernetes_port.py
+    dest: "{{ [BIN_CONTAINER | dirname, 'container-kubernetes-port'] | path_join }}"
+    mode: "0755"
+    owner: root
+    group: root
+
 - name: "✅ Assert that required services are available"
   include_tasks: "01_assert_requirements.yml"
   when: lookup('validate', 'sys-svc-container') | bool
@@ -119,6 +164,11 @@
     path: /var/run/docker.sock
     state: present
     timeout: "{{ lookup('timeout', 60) | int }}"
+
+- name: "🔍 Read the address Docker gave this server, which no app of a cluster may reach"
+  ansible.builtin.setup:
+    gather_subset: network
+  when: IS_KUBERNETES_MODE | bool
 
 - name: "✏️ Overwrite when DOCKER_IN_CONTAINER is true"
   block:

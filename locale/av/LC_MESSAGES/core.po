@@ -55,6 +55,14 @@ msgctxt "access_request:mail_request_subject"
 msgid "Access request for {application} by {requester}"
 msgstr ""
 
+msgctxt "role:svc-k8s-api:description"
+msgid "Access to a Kubernetes cluster of a customer, checked before the first change"
+msgstr ""
+
+msgctxt "category:svc.k8s:description"
+msgid "Access to a Kubernetes cluster that already exists, through its API only."
+msgstr ""
+
 msgctxt "menu_bar:account"
 msgid "Account"
 msgstr ""
@@ -742,6 +750,10 @@ msgctxt "category:sys.ctl:description"
 msgid "Control layer for system lifecycle management—handling cleanup, monitoring, backups, alerting, maintenance, and repair tasks."
 msgstr ""
 
+msgctxt "category:svc.dcs:title"
+msgid "Coordination Stores"
+msgstr ""
+
 # translated-by: libretranslate
 # mismargildar af OpenAI, vektorskalistir, orchester og litskraftsbrá.
 msgctxt "category:svc.ai:description"
@@ -797,6 +809,10 @@ msgstr ""
 
 msgctxt "category:web.app.cst:title"
 msgid "Custom Applications"
+msgstr ""
+
+msgctxt "category:svc.k8s:title"
+msgid "Customer Cluster"
 msgstr ""
 
 # translated-by: libretranslate
@@ -979,6 +995,10 @@ msgstr ""
 # per-braudin baughinu aghad aeth web-app rolez
 msgctxt "role:web-svc-seaweedfs:description"
 msgid "Distributed S3-compatible object store for shared, per-consumer bucket provisioning across web-app roles"
+msgstr ""
+
+msgctxt "category:svc.dcs:description"
+msgid "Distributed coordination stores for leader election of database clusters (etcd)"
 msgstr ""
 
 # translated-by: libretranslate
@@ -1551,6 +1571,18 @@ msgctxt "menu:Knowledge & Content:title"
 msgid "Knowledge & Content"
 msgstr ""
 
+msgctxt "category:svc.k3s:title"
+msgid "Kubernetes Cluster"
+msgstr ""
+
+msgctxt "category:svc.k3s:description"
+msgid "Kubernetes cluster bootstrap and control-server roles, built on k3s."
+msgstr ""
+
+msgctxt "role:svc-k3s-member:description"
+msgid "Kubernetes cluster over the hosts of a group, encrypted at rest and between its servers"
+msgstr ""
+
 # translated-by: libretranslate
 # fyrir hækkar, sem breaðaðar á þinn
 msgctxt "role:svc-ai-ltengine:description"
@@ -1745,6 +1777,10 @@ msgstr ""
 
 msgctxt "rbac:web-app-proxmox:administrator:description"
 msgid "Manages the Proxmox VE node and every agent VM through the web UI"
+msgstr ""
+
+msgctxt "role:svc-k3s-server:description"
+msgid "Marker role tagging a host as a control server of the Kubernetes cluster that svc-k3s-member sets up"
 msgstr ""
 
 # translated-by: libretranslate
@@ -2106,6 +2142,10 @@ msgstr ""
 # ssh-lýsingarveis og byrjunlaust authentifikaðferðisýnnum
 msgctxt "role:sys-svc-ssh:description"
 msgid "OpenSSH client package for secure remote shell access and key-based authentication"
+msgstr ""
+
+msgctxt "role:svc-db-cloudnativepg:description"
+msgid "Operator that runs PostgreSQL as a cluster of three servers on Kubernetes"
 msgstr ""
 
 # translated-by: libretranslate
@@ -2495,6 +2535,10 @@ msgctxt "role:svc-bkp-nfs-2-local:description"
 msgid "Scheduled backup job for hard-linked differential rsync snapshots of an NFS export into the local backup tree"
 msgstr ""
 
+msgctxt "role:svc-bkp-kubernetes-2-local:description"
+msgid "Scheduled backup of the volumes and databases of every app in a Kubernetes cluster into the local backup tree"
+msgstr ""
+
 # translated-by: libretranslate
 # týða út notaðum Let's Encrypt kertyslur
 msgctxt "role:sys-ctl-cln-certs:description"
@@ -2882,6 +2926,10 @@ msgstr ""
 # translated-by: libretranslate
 msgctxt "category:svc.storage:title"
 msgid "Shared Storage"
+msgstr ""
+
+msgctxt "role:svc-dcs-etcd:description"
+msgid "Shared etcd coordination store for leader election of the central database clusters on Docker Swarm"
 msgstr ""
 
 # translated-by: libretranslate

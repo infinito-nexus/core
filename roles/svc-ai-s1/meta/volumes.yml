@@ -7,3 +7,4 @@ models:
   mounts:
     - service: s1
       target: /opt/s1/models
+      when: "{{ not IS_KUBERNETES_MODE }}"

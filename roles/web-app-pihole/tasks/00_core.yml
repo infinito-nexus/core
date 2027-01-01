@@ -8,3 +8,4 @@
     port: "{{ lookup('config', application_id, 'services.pihole.ports.local.http') }}"
     delay: 5
     timeout: "{{ lookup('timeout', 300) | int }}"
+  when: not IS_KUBERNETES_MODE

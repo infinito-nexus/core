@@ -1,0 +1,4 @@
+#!/bin/bash
+# Environment:
+#   PPID  set by bash, the program whose open files are listed
+exec ls -l "/proc/${PPID}/fd"

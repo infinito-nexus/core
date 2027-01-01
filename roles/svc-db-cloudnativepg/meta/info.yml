@@ -1,0 +1,5 @@
+---
+# nocheck: info-media the operator works inside the cluster; it has no user interface and nothing a film could show
+logo:
+  class: fa-solid fa-database
+homepage: https://cloudnative-pg.io/

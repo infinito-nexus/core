@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 from utils.github.variant.baseline import BASELINE_FLOOR
-from utils.networks.render import BRIDGE_MTU_OPTION
+from utils.networks.internal import BRIDGE_MTU_OPTION
 
 from ._migration_helpers import COMPAT, checkout_fixups, placed, reread, stages_here
 

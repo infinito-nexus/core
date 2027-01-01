@@ -5,7 +5,15 @@
 {% set _libraries = lookup('postgres_libraries', _extensions) %}
   {{ lookup('database', application_id, 'host') }}:
     {{ lookup('container_deploy', replicas=1, node=lookup('database', application_id, 'node')) | indent(4) }}
-{% if compose_mode == 'swarm' %}
+{% if compose_mode == 'kubernetes' %}
+{% set _applications = lookup('applications') %}
+      resources:
+        limits:
+          cpus: "{{ _applications | resource_filter(application_id, 'cpus', 'postgres', RESOURCE_CPUS, host_cpus=RESOURCE_HOST_CPUS) }}"
+          memory: {{ _applications | resource_filter(application_id, 'mem_limit', 'postgres', RESOURCE_MEM_LIMIT) }}
+        reservations:
+          memory: {{ _applications | resource_filter(application_id, 'mem_reservation', 'postgres', RESOURCE_MEM_RESERVATION) }}
+{% elif compose_mode == 'swarm' %}
     stop_grace_period: {{ lookup('config', 'svc-db-postgres', 'services.postgres.upgrade.stop_seconds') }}s
 {% endif %}
     {{ lookup('compose_only', 'container_name', ((application_id | entity_name) ~ '-database')) }}

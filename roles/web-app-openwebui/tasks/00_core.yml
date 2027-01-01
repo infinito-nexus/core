@@ -71,6 +71,7 @@
   vars:
     models_consumer: "{{ application_id }}"
     models_required: "{{ OPENWEBUI_ARTEFACTS }}"
+    models_staged: "{{ {OPENWEBUI_SEED_DIR: OPENWEBUI_ARTEFACTS} }}"
   when: OPENWEBUI_STORED | bool
 
 - name: "🧩 load docker, proxy for '{{ application_id }}'"

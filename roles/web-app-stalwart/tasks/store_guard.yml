@@ -59,7 +59,9 @@
         container volume ls -q --filter name=^{{ lookup('database', application_id, 'volume') }}$
       register: stalwart_store_volume
       changed_when: false
-      when: not (STALWART_DATABASE_SHARED | bool)
+      when:
+        - not (STALWART_DATABASE_SHARED | bool)
+        - not IS_KUBERNETES_MODE
 
 - name: "🔧 Record whether a store exists that this host never deployed Stalwart 1.x on"
   ansible.builtin.set_fact:
@@ -67,7 +69,8 @@
       {{ not (stalwart_store_marked | bool) and (
            (stalwart_store_database.rows[0][0] | int > 0)
            if STALWART_DATABASE_SHARED | bool
-           else (stalwart_store_volume.stdout | trim | length > 0)) }}
+           else (stalwart_store_volume is not skipped
+                 and stalwart_store_volume.stdout | trim | length > 0)) }}
 
 - name: "🔍 Find the running container of the dedicated store database"
   ansible.builtin.command:
@@ -81,7 +84,7 @@
       - >-
         {{ ('label=com.docker.swarm.service.name=' ~ lookup('database', application_id, 'service_name'))
            if IS_SWARM_MODE
-           else ('name=^' ~ lookup('database', application_id, 'container') ~ '$') }}
+           else ('name=^' ~ lookup('database', application_id, 'address') ~ '$') }}
   register: stalwart_store_engine
   changed_when: false
   when:

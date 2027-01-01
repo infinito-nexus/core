@@ -21,7 +21,7 @@
 - name: "📸 Archive the deployed working tree for '{{ application_id }}'"
   ansible.builtin.shell: >-
     set -o pipefail &&
-    tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner
+    tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=a+rX
     --exclude=__pycache__ --exclude=node_modules --exclude=docs.po
     -cf - {{ API_SNAPSHOT_PATHS | join(' ') }}
     | gzip -n > {{ api_snapshot_archive.path | quote }}

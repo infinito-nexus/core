@@ -125,6 +125,7 @@ def _play(mode: str, resolver: Path, work: Path) -> dict:
             "DEPLOYMENT_MODE": mode,
             "IS_COMPOSE_MODE": not swarm,
             "IS_SWARM_MODE": swarm,
+            "IS_KUBERNETES_MODE": False,
             "IS_STACK_HOST": False,
             "DEBUG": swarm,
             "STACK_HOST": "localhost",

@@ -120,13 +120,24 @@ class TestAnnotationsPlainText(unittest.TestCase):
         self.assertIn("beta", lines[1])
 
 
+def _commands(log: str) -> list[str]:
+    """
+    Args:
+        log: what a step printed.
+
+    Returns:
+        The lines GitHub obeys, which are those that begin with a command.
+    """
+    return [line for line in log.splitlines() if line.startswith("::")]
+
+
 class TestMask(unittest.TestCase):
     def _capture(self, env: dict[str, str], value: str) -> tuple[str, str]:
         out, _, err = self._capture_redirected(env, value)
         return out, err
 
     def _capture_redirected(
-        self, env: dict[str, str], value: str
+        self, env: dict[str, str], value: str, begun: str = ""
     ) -> tuple[str, str, str]:
         with (
             patch.dict(os.environ, env),
@@ -134,29 +145,34 @@ class TestMask(unittest.TestCase):
             patch("sys.stderr", new_callable=StringIO) as redirected,
             patch("sys.__stderr__", new_callable=StringIO) as err,
         ):
+            err.write(begun)
             mask(value)
             return out.getvalue(), redirected.getvalue(), err.getvalue()
 
     def test_a_secret_is_registered_on_stderr_only(self) -> None:
         out, err = self._capture(GHA_ENV, "s3cr€t")
         self.assertEqual(out, "")
-        self.assertEqual(err, "::add-mask::s3cr€t\n")
+        self.assertEqual(_commands(err), ["::add-mask::s3cr€t"])
 
     def test_a_redirected_stderr_never_sees_the_secret(self) -> None:
         out, redirected, err = self._capture_redirected(GHA_ENV, "s3cr€t")
         self.assertEqual((out, redirected), ("", ""))
-        self.assertEqual(err, "::add-mask::s3cr€t\n")
+        self.assertEqual(_commands(err), ["::add-mask::s3cr€t"])
 
     def test_each_line_of_a_multiline_secret_is_registered(self) -> None:
         _, err = self._capture(GHA_ENV, "-----BEGIN-----\nabc\n\n-----END-----\n")
         self.assertEqual(
-            err.splitlines(),
+            _commands(err),
             [
                 "::add-mask::-----BEGIN-----",
                 "::add-mask::abc",
                 "::add-mask::-----END-----",
             ],
         )
+
+    def test_a_secret_is_registered_behind_an_unfinished_line(self) -> None:
+        *_, err = self._capture_redirected(GHA_ENV, "s3cr€t", begun="a test ... ")
+        self.assertEqual(_commands(err), ["::add-mask::s3cr€t"])
 
     def test_nothing_is_printed_outside_github_actions(self) -> None:
         self.assertEqual(self._capture(NO_GHA_ENV, "s3cret"), ("", ""))

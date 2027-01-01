@@ -7,6 +7,8 @@ s1:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   bond: 1
   enabled: true
   shared: true
@@ -41,6 +43,12 @@ s1:
   mem_reservation: 3g
   mem_limit: 6g
   pids_limit: 512
+  rights:
+    user: "10003:10003"
+    writable:
+      # nocheck: volumes-path-single-spot  role meta renders before role vars and the volume lookup are bound
+      - /opt/s1/models
+      - /tmp
   ports:
     local:
       http: 8096

@@ -7,10 +7,10 @@
 #   BIN_RESOLVE_CONTAINER_ID        swarm task to container id resolver
 #
 # Read from each garbage_collector.env:
-#   DEPLOYMENT_MODE                'swarm' or 'compose' as the role resolved it
+#   DEPLOYMENT_MODE                'swarm', 'compose' or 'kubernetes' as the role resolved it
 #   GARBAGE_COLLECTOR_CONTAINER    compose container name
 #   GARBAGE_COLLECTOR_STACK        swarm stack name
-#   GARBAGE_COLLECTOR_SERVICE_KEY  swarm service key
+#   GARBAGE_COLLECTOR_SERVICE_KEY  swarm service key, on kubernetes the service whose pods are addressed
 #
 # Exported to each garbage_collector.sh:
 #   GARBAGE_COLLECTOR_ADDRESS       target for `container exec`
@@ -44,6 +44,13 @@ resolve_address() {
 		return
 	fi
 	local running
+	if [ "${DEPLOYMENT_MODE}" = "kubernetes" ]; then
+		local pods="${app}/${GARBAGE_COLLECTOR_SERVICE_KEY}"
+		running="$(container inspect --type container --format '{{.State.Running}}' "${pods}")" || return 70
+		[ "${running}" = "true" ] || return 65
+		printf '%s' "${pods}"
+		return
+	fi
 	running="$(container ps --quiet --filter "name=^/?${GARBAGE_COLLECTOR_CONTAINER}\$" --filter status=running)" || return 70
 	[ -n "${running}" ] || return 65
 	printf '%s' "${GARBAGE_COLLECTOR_CONTAINER}"
@@ -60,8 +67,9 @@ collect() {
 		case "${DEPLOYMENT_MODE:-}" in
 		swarm) required=(GARBAGE_COLLECTOR_STACK GARBAGE_COLLECTOR_SERVICE_KEY) ;;
 		compose) required=(GARBAGE_COLLECTOR_CONTAINER) ;;
+		kubernetes) required=(GARBAGE_COLLECTOR_SERVICE_KEY) ;;
 		*)
-			echo "garbage_collector.env of ${app} sets DEPLOYMENT_MODE '${DEPLOYMENT_MODE:-}', not swarm or compose" >&2
+			echo "garbage_collector.env of ${app} sets DEPLOYMENT_MODE '${DEPLOYMENT_MODE:-}', not swarm, compose or kubernetes" >&2
 			exit 78
 			;;
 		esac

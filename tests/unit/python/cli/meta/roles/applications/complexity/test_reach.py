@@ -128,13 +128,23 @@ class TestNetworks(_Fixture, unittest.TestCase):
 class TestRounds(_Fixture, unittest.TestCase):
     def test_the_modes_are_the_tested_ones(self) -> None:
         row = SimpleNamespace(
-            name=APP, variant=None, test_compose=True, test_swarm=False, test_host=True
+            name=APP,
+            variant=None,
+            test_compose=True,
+            test_swarm=False,
+            test_kubernetes=False,
+            test_host=True,
         )
         self.assertEqual(reach.rounds("roles").modes(row), {"compose", "host"})
 
     def test_a_whole_role_row_runs_round_zero(self) -> None:
         row = SimpleNamespace(
-            name=APP, variant=None, test_compose=True, test_swarm=False, test_host=False
+            name=APP,
+            variant=None,
+            test_compose=True,
+            test_swarm=False,
+            test_kubernetes=False,
+            test_host=False,
         )
         self.assertEqual(reach.rounds("roles").runs(row)[APP], 0)
 

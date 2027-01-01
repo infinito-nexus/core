@@ -17,6 +17,9 @@ from typing import TYPE_CHECKING, Any
 
 from ansible.plugins.loader import lookup_loader
 
+from utils.cache import ROLES_DIR
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
+from utils.networks.metrics import Reader, reader_of, scraped_roles
 from utils.roles.applications.services.registry import (
     build_service_registry_from_applications,
 )
@@ -28,14 +31,54 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class NetworkLookupContext:
-    """What a network lookup needs to call the renderers."""
+    """What a network lookup needs to call the renderers.
+
+    Attributes:
+        roles: the applications whose inventory group has a host.
+        local_roles: the applications of this host. The reader of metrics scrapes
+            these alone, so a role is read only by one of them.
+    """
 
     vars: dict[str, Any]
     templar: Any
     deployment_mode: str
+    roles: tuple[str, ...]
+    local_roles: tuple[str, ...]
     registry: dict[str, dict[str, Any]]
     lookup_config: Callable[[str, str, Any], Any]
     lookup_database: Callable[[str, str], Any]
+
+    def scraped(self, application_id: str) -> tuple[str, ...]:
+        """Args:
+            application_id: the role whose networks are asked for.
+
+        Returns:
+            The roles whose metrics it reads.
+        """
+        return scraped_roles(
+            self.registry,
+            application_id,
+            self.deployment_mode,
+            self.local_roles,
+            self.lookup_config,
+            ROLES_DIR,
+        )
+
+    def reader(self, application_id: str) -> Reader | None:
+        """Args:
+            application_id: the role whose networks are asked for.
+
+        Returns:
+            The role that reads its metrics, or None.
+        """
+        return reader_of(
+            self.registry,
+            application_id,
+            self.deployment_mode,
+            self.local_roles,
+            self.lookup_config,
+            ROLES_DIR,
+        )
 
 
 def build_context(
@@ -59,9 +102,14 @@ def build_context(
         mode_force = resolve_var(templar, vars_.get("compose_mode_force", ""))
         deployment_mode = str(mode_force or deployment_mode).strip()
 
+    require_arm(deployment_mode, (COMPOSE, SWARM, KUBERNETES), "network lookups")
+
     applications = lookup_loader.get(
         "applications", loader=lookup._loader, templar=templar
     ).run([], variables=vars_)[0]
+
+    groups = resolve_var(templar, vars_.get("groups", {})) or {}
+    group_names = resolve_var(templar, vars_.get("group_names", [])) or []
 
     config_lookup = lookup_loader.get("config", loader=lookup._loader, templar=templar)
     database_lookup = lookup_loader.get(
@@ -78,6 +126,10 @@ def build_context(
         vars=vars_,
         templar=templar,
         deployment_mode=deployment_mode,
+        roles=tuple(
+            name for name, hosts in groups.items() if hosts and name in applications
+        ),
+        local_roles=tuple(name for name in group_names if name in applications),
         registry=build_service_registry_from_applications(applications),
         lookup_config=_lookup_config,
         lookup_database=_lookup_database,

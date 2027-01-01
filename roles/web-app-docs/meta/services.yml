@@ -28,6 +28,8 @@ docs:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: python
   version: 3.14-slim
   follow: requires-python
@@ -76,6 +78,11 @@ docs:
   mem_reservation: 512m
   mem_limit: "{{ (lookup('resource', 'host_mem_mb') | int) * 2 // 3 }}M"
   pids_limit: 512
+  rights:
+    user: "1000:1000"
+    writable:
+      - /.ansible
+      - /tmp
 # nocheck: playwright-service-flag — design consumer, no Playwright surface (provider: web-svc-design)
 design:
   bond: 1

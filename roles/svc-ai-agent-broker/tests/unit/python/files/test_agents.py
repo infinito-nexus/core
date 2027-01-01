@@ -268,6 +268,26 @@ class TestAgentCalls(unittest.TestCase):
             broker._wait_healthy("hermes", "agent-hermes-1", "k")
         self.assertIn("connection refused", str(caught.exception))
 
+    def test_an_agent_names_the_model_for_nobody_but_itself(self):
+        broker = make_agents()
+        listed = [
+            unittest.mock.MagicMock(
+                **{"__enter__.return_value.read.return_value": body}
+            )
+            for body in (
+                b'{"data": [{"id": "crafted"}]}',
+                b'{"data": [{"id": "hermes"}]}',
+            )
+        ]
+        with unittest.mock.patch.object(
+            agents.urllib.request, "urlopen", side_effect=listed
+        ):
+            told = [
+                broker.agent_model("hermes", f"http://agent-hermes-{key}:8642", key)
+                for key in ("a", "b", "a", "b")
+            ]
+        self.assertEqual(told, ["crafted", "hermes", "crafted", "hermes"])
+
     def test_an_unlisted_agent_model_falls_back_and_is_logged(self):
         events = []
         broker = make_agents(log=lambda event, **fields: events.append((event, fields)))

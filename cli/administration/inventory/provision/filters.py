@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from utils.modes import KUBERNETES, MARKER_GROUPS, MODES
+from utils.roles.meta_lookup import get_role_mode_enabled
+
 
 def parse_roles_list(raw_roles: list[str] | None) -> set[str] | None:
     """
@@ -45,6 +48,11 @@ def _filter_inventory_children(
     return {"all": new_all}
 
 
+def _runs_only_on_kubernetes(role: str) -> bool:
+    modes = [mode for mode in MODES if get_role_mode_enabled(role, mode=mode)]
+    return modes == [KUBERNETES]
+
+
 def filter_dynamic_inventory(
     dyn_inv: dict[str, Any],
     include_filter: set[str] | None,
@@ -52,9 +60,13 @@ def filter_dynamic_inventory(
     legacy_roles_filter: set[str] | None,
 ) -> dict[str, Any]:
     """
-    Apply include/exclude/legacy role filters in the same order as before::
+    Apply the first of the filters that is given::
 
       include -> exclude -> legacy roles
+
+    A Kubernetes group switches the whole inventory to that mode, and a role
+    that runs in no other mode ends every other deploy, so only a filter that
+    names one lets it in.
     """
     if include_filter:
         print(
@@ -64,13 +76,7 @@ def filter_dynamic_inventory(
             dyn_inv, lambda name, _d: name in include_filter
         )
 
-    if exclude_filter:
-        print(f"[INFO] Ignoring application_ids: {', '.join(sorted(exclude_filter))}")
-        return _filter_inventory_children(
-            dyn_inv, lambda name, _d: name not in exclude_filter
-        )
-
-    if legacy_roles_filter:
+    if legacy_roles_filter and not exclude_filter:
         print(
             f"[INFO] Filtering inventory to roles (legacy): {', '.join(sorted(legacy_roles_filter))}"
         )
@@ -78,4 +84,7 @@ def filter_dynamic_inventory(
             dyn_inv, lambda name, _d: name in legacy_roles_filter
         )
 
-    return dyn_inv
+    ignored = (exclude_filter or set()) | MARKER_GROUPS[KUBERNETES]
+    ignored |= set(filter(_runs_only_on_kubernetes, dyn_inv["all"]["children"]))
+    print(f"[INFO] Ignoring application_ids: {', '.join(sorted(ignored))}")
+    return _filter_inventory_children(dyn_inv, lambda name, _d: name not in ignored)

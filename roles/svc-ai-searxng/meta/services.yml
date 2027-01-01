@@ -9,6 +9,8 @@ searxng:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: true
   bond: 1
   enabled: true
   shared: true
@@ -23,6 +25,10 @@ searxng:
   mem_reservation: 128m
   mem_limit: 512m
   pids_limit: 256
+  rights:
+    user: "977:977"
+    writable:
+      - /tmp
   ports:
     internal:
       http: 8080

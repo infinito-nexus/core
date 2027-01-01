@@ -1,7 +1,8 @@
 """Lookup ``container_deploy``: emit the swarm ``deploy:`` head — the replica
 count plus, for a role whose primary entity declares one, the placement
-constraint. Renders nothing outside swarm mode, so callers need no mode guard
-of their own.
+constraint. Renders the count alone on kubernetes, where no role is placed on a
+swarm manager, and nothing in compose mode, so callers need no mode guard of
+their own.
 
     {{ lookup('container_deploy') | indent(4) }}                # topology default
     {{ lookup('container_deploy', replicas=1) | indent(4) }}    # single-writer sidecar
@@ -21,6 +22,8 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
+from plugins.filter.swarm.placement import swarm_placement_rules
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.roles.meta_lookup import get_role_placement
 
 
@@ -48,7 +51,8 @@ class LookupModule(LookupBase):
         if templar is not None:
             with contextlib.suppress(Exception):
                 mode = templar.template(mode)
-        if str(mode).strip() != "swarm":
+        mode = require_arm(mode, (COMPOSE, SWARM, KUBERNETES), "container_deploy")
+        if mode == COMPOSE:
             return [""]
 
         application_id = vars_.get("application_id")
@@ -64,13 +68,25 @@ class LookupModule(LookupBase):
         override = [replicas_override] if str(replicas_override) != "" else []
         replicas = lookup_loader.get(
             "compose_replicas", loader=self._loader, templar=templar
-        ).run(override, variables={**vars_, "DEPLOYMENT_MODE": "swarm"})[0]
+        ).run(override, variables={**vars_, "DEPLOYMENT_MODE": mode})[0]
 
         lines = ["deploy:", f"  {replicas}"]
+        if mode == KUBERNETES:
+            return ["\n".join(lines)]
         placement = get_role_placement(str(application_id))
-        constraint = f"node.role == {placement}" if placement else ""
+        constraints = []
         if kwargs.get("node"):
-            constraint = f"node.id == {kwargs['node']}"
-        if constraint:
-            lines += ["  placement:", "    constraints:", f"      - {constraint}"]
+            constraints = [f"node.id == {kwargs['node']}"]
+        elif placement:
+            label = vars_.get("SWARM_NODE_LABEL_STACK_HOST", "")
+            if templar is not None and label:
+                label = templar.template(label)
+            constraints = swarm_placement_rules(
+                placement,
+                (vars_.get("groups") or {}).get("svc-swarm-manager") or [],
+                label,
+            )
+        if constraints:
+            lines += ["  placement:", "    constraints:"]
+            lines += [f"      - {constraint}" for constraint in constraints]
         return ["\n".join(lines)]

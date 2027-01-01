@@ -102,7 +102,7 @@ http {
             fastcgi_param PATH_INFO $path_info;
             fastcgi_param modHeadersAvailable true;         # Avoid sending the security headers twice
             fastcgi_param front_controller_active true;     # Enable pretty urls
-            set $php_handler {{ NEXTCLOUD_SERVICE }}:{{ NEXTCLOUD_FPM_PORT }};
+            set $php_handler {{ lookup('container_host', application_id, NEXTCLOUD_SERVICE) }}:{{ NEXTCLOUD_FPM_PORT }};
             fastcgi_pass $php_handler;
             fastcgi_intercept_errors on;
             fastcgi_request_buffering off;
@@ -124,7 +124,7 @@ http {
             try_files $uri $uri/ /index.php$request_uri;
         }
         location {{ NEXTCLOUD_WHITEBOARD_LOCATION }} {
-            set $upstream_nextcloud_whiteboard http://whiteboard:{{ NEXTCLOUD_WHITEBOARD_PORT_INTERNAL }};
+            set $upstream_nextcloud_whiteboard http://{{ NEXTCLOUD_WHITEBOARD_HOST }}:{{ NEXTCLOUD_WHITEBOARD_PORT_INTERNAL }};
             rewrite ^{{ NEXTCLOUD_WHITEBOARD_LOCATION }}(.*)$ /$1 break;
             proxy_pass         $upstream_nextcloud_whiteboard;
             proxy_http_version 1.1;
@@ -136,7 +136,7 @@ http {
         }
 {% if NEXTCLOUD_HPB_SIGNALING_ENABLED | bool %}
         location {{ NEXTCLOUD_HPB_SIGNALING_LOCATION }} {
-            set $upstream_nextcloud_talk http://{{ NEXTCLOUD_HPB_SIGNALING_SERVICE }}:{{ NEXTCLOUD_HPB_SIGNALING_PORT }};
+            set $upstream_nextcloud_talk http://{{ NEXTCLOUD_HPB_SIGNALING_HOST }}:{{ NEXTCLOUD_HPB_SIGNALING_PORT }};
             rewrite ^{{ NEXTCLOUD_HPB_SIGNALING_LOCATION }}(.*)$ /$1 break;
             proxy_pass          $upstream_nextcloud_talk;
             proxy_http_version  1.1;
@@ -150,7 +150,7 @@ http {
 {% endif %}
 {% if NEXTCLOUD_NOTIFY_PUSH_ENABLED | bool %}
         location ^~ {{ NEXTCLOUD_NOTIFY_PUSH_LOCATION }} {
-            set $upstream_nextcloud_notify_push http://{{ NEXTCLOUD_NOTIFY_PUSH_SERVICE }}:{{ NEXTCLOUD_NOTIFY_PUSH_PORT }};
+            set $upstream_nextcloud_notify_push http://{{ NEXTCLOUD_NOTIFY_PUSH_HOST }}:{{ NEXTCLOUD_NOTIFY_PUSH_PORT }};
             rewrite ^{{ NEXTCLOUD_NOTIFY_PUSH_LOCATION }}(.*)$ /$1 break;
             proxy_pass          $upstream_nextcloud_notify_push;
             proxy_http_version  1.1;

@@ -1,0 +1,102 @@
+---
+- name: "🛡️ Guard instance dir at kubernetes flush"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/guard_instance_dir.yml') }}"
+  run_once: true
+  listen:
+    - compose-up
+    - compose-service-up
+    - container-recreate
+    - kubernetes-deploy
+
+- name: "🔍 kubernetes: read what the role builds where no registry takes it"
+  ansible.builtin.slurp:
+    src: "{{ (lookup('compose_file_args', application_id, include_ca=False) | split)[1] }}"
+  register: _kubernetes_model
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  when: KUBERNETES_REGISTRY | length == 0
+  listen:
+    - compose-up
+    - compose-service-up
+    - kubernetes-deploy
+  run_once: true
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🛑 kubernetes: refuse a build whose image reaches no server"
+  ansible.builtin.assert:
+    that: (_kubernetes_model.content | b64decode | from_yaml).services.values() | selectattr('build', 'defined') | list | length == 0
+    fail_msg: >-
+      {{ application_id }} builds its own image, and KUBERNETES_REGISTRY names no
+      registry the deploying host pushes to and the servers pull from. Set it in the
+      inventory.
+    quiet: true
+  when: KUBERNETES_REGISTRY | length == 0
+  listen:
+    - compose-up
+    - compose-service-up
+    - kubernetes-deploy
+  run_once: true
+
+- name: "🔨 kubernetes: build the images of the role"
+  ansible.builtin.shell: |
+    set -euo pipefail
+    timeout -k 60 {{ lookup('timeout', 3600) | int }} compose build
+  args:
+    chdir: "{{ lookup('container', application_id, 'directories.instance') }}"
+    executable: /bin/bash
+  environment: "{{ KUBERNETES_BUILD_ENVIRONMENT }}"
+  register: _kubernetes_build
+  timeout: "{{ lookup('timeout', 3600) | int }}"
+  retries: 3
+  delay: 30
+  until: _kubernetes_build is succeeded
+  ignore_errors: true
+  listen:
+    - compose-up
+    - compose-service-up
+    - kubernetes-deploy
+  run_once: true
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🔨 kubernetes: rebuild without cache once the spaced retries are exhausted"
+  ansible.builtin.shell: |
+    set -euo pipefail
+    timeout -k 60 {{ lookup('timeout', 3600) | int }} compose build --no-cache --pull
+  args:
+    chdir: "{{ lookup('container', application_id, 'directories.instance') }}"
+    executable: /bin/bash
+  environment: "{{ KUBERNETES_BUILD_ENVIRONMENT }}"
+  register: _kubernetes_rebuild
+  timeout: "{{ lookup('timeout', 3600) | int }}"
+  retries: 3
+  delay: 30
+  until: _kubernetes_rebuild is succeeded
+  when: _kubernetes_build is failed
+  listen:
+    - compose-up
+    - compose-service-up
+    - kubernetes-deploy
+  run_once: true
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🛞 kubernetes: apply the role and wait until it runs"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/apply.yml') }}"
+    apply:
+      run_once: true
+  vars:
+    kubernetes_recreate: false
+  listen:
+    - compose-up
+    - compose-service-up
+    - kubernetes-deploy
+  run_once: true
+
+- name: "🔄 kubernetes: start every pod anew so in-container state is reloaded"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/apply.yml') }}"
+    apply:
+      run_once: true
+  vars:
+    kubernetes_recreate: true
+  listen: container-recreate
+  run_once: true

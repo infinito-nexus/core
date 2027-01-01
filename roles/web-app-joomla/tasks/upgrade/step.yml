@@ -27,7 +27,7 @@
         mkdir -p "$1/tree"
         curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 600 -o "$1/package.tar.gz" "$2"
         echo "$3  $1/package.tar.gz" | sha256sum -c -
-        tar -xzf "$1/package.tar.gz" -C "$1/tree" --no-same-owner
+        tar -xzf "$1/package.tar.gz" -C "$1/tree" --no-same-owner{{ ' --strip-components=0' if IS_KUBERNETES_MODE else '' }}
       - bash
       - "{{ JOOMLA_UPGRADE_STAGING_DIR }}"
       - "https://github.com/joomla/joomla-cms/releases/download/{{ joomla_core_step.version }}/Joomla_{{ joomla_core_step.version }}-Stable-Update_Package.tar.gz"

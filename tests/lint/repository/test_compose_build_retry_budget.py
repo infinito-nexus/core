@@ -28,9 +28,11 @@ from . import PROJECT_ROOT
 HANDLERS = PROJECT_ROOT / "roles" / "sys-svc-compose" / "handlers"
 SWARM = HANDLERS / "swarm.yml"
 COMPOSE = HANDLERS / "compose.yml"
+KUBERNETES = HANDLERS / "kubernetes.yml"
 DEPLOY_WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "call-test-deploy.yml"
 
 BUILDS = {
+    "_kubernetes_build": KUBERNETES,
     "_swarm_pre_deploy_build": SWARM,
     "compose_build": COMPOSE,
     "compose_service_up_build": COMPOSE,

@@ -9,7 +9,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from utils.modes import STACK_MODES
 from utils.roles.meta_lookup import get_role_declared_modes, get_role_mode_enabled
+
+from . import PROJECT_ROOT
 
 
 def role_has_stack(role_dir: Path) -> bool:
@@ -32,13 +35,27 @@ def role_deploy_modes(role_dir: Path, role_name: str | None = None) -> dict[str,
 
     Only a role that declares nothing falls back on its shape: a stack role
     (ships a compose template) is offered ``compose`` and ``swarm``, anything
-    else is offered ``host``.
+    else is offered ``host``. ``kubernetes`` is never offered undeclared.
     """
     role_dir = Path(role_dir)
     modes = get_role_declared_modes(role_dir, role_name=role_name) or (
-        ("compose", "swarm") if role_has_stack(role_dir) else ("host",)
+        STACK_MODES if role_has_stack(role_dir) else ("host",)
     )
     return {
         mode: get_role_mode_enabled(role_dir, mode=mode, role_name=role_name)
         for mode in modes
     }
+
+
+def role_is_swarm_only(
+    role_name: str, roles_dir: Path = PROJECT_ROOT / "roles"
+) -> bool:
+    """Args:
+        role_name: the directory name of a role.
+        roles_dir: absolute path of the directory that holds the role.
+
+    Returns:
+        Whether the role deploys into a swarm but never as a compose project.
+    """
+    modes = role_deploy_modes(roles_dir / role_name, role_name)
+    return modes.get("swarm", False) and not modes.get("compose", True)

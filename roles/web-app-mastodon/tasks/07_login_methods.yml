@@ -20,7 +20,7 @@
 
 - name: 🚪 Align the registrations mode with the registration login method
   ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
-    container exec -i -u root
+    container exec -i {{ MASTODON_SWITCH_TO_ROOT }}
     -e MASTODON_REGISTRATIONS_MODE={{ MASTODON_REGISTRATIONS.registrations_mode | quote }}
     {{ MASTODON_LOCAL_CID | quote }}
     bundle exec rails runner -

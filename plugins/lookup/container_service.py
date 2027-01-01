@@ -17,6 +17,10 @@ Returns a string safe to embed unchanged into a shell command:
   ``entity_name`` filter, mirroring how ``docker stack deploy``
   composes the stack name in
   ``sys-svc-compose/handlers/main.yml``.
+* Kubernetes mode - `<service>.<role>.svc`, the name of the Service in
+  front of the pods. As the Swarm name does, it serves as the host of a
+  URL and as the target of `container service update --force`. The
+  cluster has no `service ps`, `service logs` or service label.
 
 Both terms (application_id, service_key) are required.
 ``services.<service_key>.name`` must exist in the resolved application
@@ -32,7 +36,9 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.roles.entity.name import entity_name
+from utils.roles.pod import in_pods, pod_host, service_of
 
 
 def _as_str(value: Any) -> str:
@@ -108,7 +114,17 @@ class LookupModule(LookupBase):
         if templar is not None:
             with contextlib.suppress(Exception):
                 raw_mode = templar.template(raw_mode)
-        deployment_mode = str(raw_mode).strip()
+        deployment_mode = require_arm(
+            raw_mode, (COMPOSE, SWARM, KUBERNETES), "container_service"
+        )
+
+        if in_pods(vars_, templar, application_id):
+            services = applications[application_id]["services"]
+            service = service_of(application_id, service_key, services)
+            try:
+                return [pod_host(application_id, service)]
+            except ValueError as exc:
+                raise AnsibleError(f"container_service: {exc}") from exc
 
         if deployment_mode != "swarm":
             return [bare_name]

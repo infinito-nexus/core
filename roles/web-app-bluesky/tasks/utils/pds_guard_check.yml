@@ -1,19 +1,12 @@
 ---
-- name: "📁 Ensure the PDS guard directory exists"
-  ansible.builtin.file:
-    path: "{{ BLUESKY_PDS_GUARD_DIR }}"
-    state: directory
-    mode: "0755"
-
 - name: "📄 Stage the PDS migration guard"
-  ansible.builtin.copy:
-    src: javascript/pds_migrations.js
-    dest: "{{ [BLUESKY_PDS_GUARD_DIR, 'pds_migrations.js'] | path_join }}"
-    mode: "0644"
+  ansible.builtin.include_tasks: "utils/pds_guard_stage.yml"
 
 - name: "🛡️ Compare the applied PDS migrations with the pinned image"
   ansible.builtin.command:
-    argv:
+    argv: "{{ bluesky_pds_guard_run + BLUESKY_PDS_GUARD_ARGUMENTS }}"
+  vars:
+    bluesky_pds_guard_run:
       - container
       - run
       - --rm
@@ -24,9 +17,6 @@
       - "{{ BLUESKY_PDS_IMAGE_REF }}"
       - node
       - "{{ [BLUESKY_PDS_GUARD_MOUNT, 'pds_migrations.js'] | path_join }}"
-      - "{{ BLUESKY_PDS_DATA_DIR }}"
-      - "{{ BLUESKY_PDS_VOLUME }}"
-      - "{{ BLUESKY_PDS_IMAGE }}"
   environment:
     CA_CONTAINER_ENABLED: "0"
   register: bluesky_pds_guard

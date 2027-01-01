@@ -4,6 +4,7 @@
 
   lua_shared_dict health_containers 1m;
 
+{% if not IS_KUBERNETES_MODE %}
   init_by_lua_block {
     local ok, err = require("ngx.process").enable_privileged_agent()
     if not ok then
@@ -11,6 +12,7 @@
     end
   }
 
+{% endif %}
   init_worker_by_lua_block {
     -- lua-resty-prometheus (master) requires init() in init_worker_by_lua_block,
     -- not init_by_lua_block, so that each worker initialises its own state.
@@ -41,15 +43,18 @@
       "Overall stack availability per vhost (1=up, 0=down)",
       {"host", "app"}
     )
+{% if not IS_KUBERNETES_MODE %}
     metric_docker_health_entries = prometheus:gauge(
       "nginx_docker_health_entries",
       "Unexpired health_containers entries written by the docker-health poller"
     )
+{% endif %}
     metric_tls_handshakes = prometheus:counter(
       "nginx_tls_handshakes_total",
       "Total TLS handshakes by protocol",
       {"host", "app", "protocol"}
     )
+{% if not IS_KUBERNETES_MODE %}
 
     if require("ngx.process").type() == "privileged agent" then
       local function poll_docker_health(premature)
@@ -120,4 +125,5 @@
       -- Refresh every 15 s
       ngx.timer.every(15, poll_docker_health)
     end
+{% endif %}
   }

@@ -38,6 +38,7 @@ def play_with_fake_container(
     fake_container: Path,
     tasks: list[dict[str, Any]],
     extra: dict[str, Any],
+    inventory: dict[str, Any] | None = None,
     *,
     handlers: list[dict[str, Any]] | None = None,
     nodes: tuple[str, ...] = (),
@@ -48,6 +49,8 @@ def play_with_fake_container(
         fake_container: the script that stands in for the container command.
         tasks: the tasks of the play, which runs on this machine.
         extra: the extra variables of the play.
+        inventory: a YAML inventory for tasks that read groups or delegate to
+            other hosts; localhost alone without it.
         handlers: the handlers of the play.
         nodes: the hosts of the group svc-swarm-node the play runs on, all of
             them this machine. The stand-in finds the host a call is meant for
@@ -70,8 +73,13 @@ def play_with_fake_container(
     dump_yaml(
         base / "extra.yml", {"ansible_python_interpreter": sys.executable, **extra}
     )
-    inventory = _swarm_inventory(base, nodes) if nodes else "localhost,"
-    command = [str(PLAYBOOK), "-i", inventory, str(base / "play.yml")]
+    if nodes and inventory:
+        raise ValueError("pass nodes or an inventory, not both")
+    hosts = _swarm_inventory(base, nodes) if nodes else "localhost,"
+    if inventory:
+        hosts = str(base / "inventory.yml")
+        dump_yaml(base / "inventory.yml", inventory)
+    command = [str(PLAYBOOK), "-i", hosts, str(base / "play.yml")]
     result = subprocess.run(
         [*command, "-e", f"@{base / 'extra.yml'}"],
         cwd=str(PROJECT_ROOT),

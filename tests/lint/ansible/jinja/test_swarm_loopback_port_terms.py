@@ -7,7 +7,7 @@ feeds Discourse's ``expose:`` list; every other one carries
 its line or in the comment block above. A marker that covers no such term is
 dead and fails too; an ``open`` reason cites the open criterion that tracks it
 as ``NNN :LINE``. The ``*.env.j2`` templates belong to the consumer lint. See
-``utils/roles/swarm_loopback.py``.
+``utils/roles/swarm/loopback.py``.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from utils.roles.mapping import (
     ROLE_FILE_TEMPL_COMPOSE,
     ROLE_FILE_VARS_MAIN,
 )
-from utils.roles.swarm_loopback import (
+from utils.roles.swarm.loopback import (
     bound_terms,
     candidates,
     compose_pinned,
@@ -32,7 +32,7 @@ from utils.roles.swarm_loopback import (
     role_variables,
     vhost_reach,
 )
-from utils.roles.swarm_loopback_markers import (
+from utils.roles.swarm.loopback_markers import (
     CATEGORIES,
     RULE,
     attached_marker,

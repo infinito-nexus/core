@@ -1,0 +1,23 @@
+#!/bin/bash
+# Arguments: those of ssh, for the host "provider"
+# Environment:
+#   HERE        the backups of the host that pulls
+#   THERE       the backups of the provider
+#   MACHINE_ID  the file that names the provider
+#   WRAPPER     what answers every command at the provider
+#   LINE        how many bytes an answer may have before the line breaks, or nothing
+set -euo pipefail
+
+line="$*"
+command="${line#*provider }"
+command="${command//${HERE}/${THERE}}"
+export SSH_ORIGINAL_COMMAND="${command//\/etc\/machine-id/${MACHINE_ID}}"
+
+if [[ "${command}" != *rsync* ]]; then
+	sh "${WRAPPER}" | sed "s|^${THERE}|${HERE}|"
+	exit
+fi
+if [[ -n "${LINE}" ]]; then
+	exec > >(exec dd bs=1 count="${LINE}" status=none)
+fi
+exec sh "${WRAPPER}"

@@ -1,4 +1,4 @@
-# covers: roles/web-app-semaphore/** roles/web-app-semaphore/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml
+# covers: roles/web-app-semaphore/** roles/web-app-semaphore/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml
 from __future__ import annotations
 
 import copy
@@ -14,7 +14,7 @@ from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
 CHECK = ROLE / "tasks" / "utils" / "provision" / "sandbox.yml"
 RESOLVER = PROJECT_ROOT / "roles" / "sys-svc-compose" / "tasks" / "utils" / "swarm"
-RESOLVER_FILE = "resolve_host_cid.yml"
+RESOLVER_FILE = "resolve/host_cid.yml"
 VARIABLES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))
 PROVISION = next(
     runner["service"]
@@ -27,12 +27,16 @@ JINJA = jinja2.Environment(
 )
 COMPOSE = {
     "IS_SWARM_MODE": False,
+    "IS_CLUSTER_MODE": False,
+    "IS_KUBERNETES_MODE": False,
     "inventory_hostname": "stack",
     "STACK_HOST": "stack",
     "placement": {"semaphore": "stack", PROVISION: "stack"},
 }
 SWARM = {
     "IS_SWARM_MODE": True,
+    "IS_CLUSTER_MODE": True,
+    "IS_KUBERNETES_MODE": False,
     "inventory_hostname": "manager-1",
     "STACK_HOST": "manager-1",
     "placement": {"semaphore": "manager-1", PROVISION: "worker-2"},
@@ -94,7 +98,7 @@ def probe_node_findings(tasks, deploy):
     Returns:
         A finding when the probe task runs on another node than the
         provision runner, after the ``_HOST_NODE`` fact of
-        ``resolve_host_cid.yml`` that ``sandbox.yml`` includes.
+        ``swarm/resolve/host_cid.yml`` that ``sandbox.yml`` includes.
     """
     service = rendered(
         VARIABLES["SEMAPHORE_PROVISION_RUNNER_SERVICE"],
@@ -114,7 +118,7 @@ def probe_node_findings(tasks, deploy):
 
 def resolved_facts(parameters, facts):
     """Args:
-        parameters: the ``vars`` of the include of ``resolve_host_cid.yml``.
+        parameters: the ``vars`` of the include of ``swarm/resolve/host_cid.yml``.
         facts: the facts of the deploy.
 
     Returns:

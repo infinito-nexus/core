@@ -32,6 +32,12 @@ seaweedfs:
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"
   shared: "{{ 'web-svc-seaweedfs' in group_names }}"
 web:
+  rights:
+    user: "1000:1000"
+    writable:
+      - /app/tmp
+    filled:
+      - /tmp
   name: openproject-web
   healthcheck:
     flavor: curl
@@ -52,15 +58,27 @@ web:
   upload:
     max_size: 30M
 seeder:
+  rights:
+    user: "1000:1000"
+    writable:
+      - /app/tmp
+    filled:
+      - /tmp
   name: openproject-seeder
   cpus: "0.3"
   mem_reservation: 256m
-  mem_limit: 512m
+  mem_limit: 1g
   pids_limit: 256
   min_storage: 1GB
   # nocheck: single-replica run-once seeder. Concurrent replicas race on one Postgres (duplicate-key) and never converge; the seeder migrates/seeds once then exits.
   replicas: 1
 cron:
+  rights:
+    user: "1000:1000"
+    writable:
+      - /app/tmp
+    filled:
+      - /tmp
   name: openproject-cron
   cpus: "0.3"
   mem_reservation: 256m
@@ -70,6 +88,12 @@ cron:
   # nocheck: single-replica GoodJob scheduler. Concurrent cron replicas race to enqueue the same recurring jobs and collide on the (cron_key, cron_at) unique index; one scheduler is enough.
   replicas: 1
 worker:
+  rights:
+    user: "1000:1000"
+    writable:
+      - /app/tmp
+    filled:
+      - /tmp
   name: openproject-worker
   cpus: "2.0"
   mem_reservation: 2g
@@ -77,6 +101,10 @@ worker:
   pids_limit: 2048
   min_storage: 5GB
 proxy:
+  rights:
+    user: "1000:1000"
+    writable:
+      - /etc/caddy
   name: openproject-proxy
   cpus: "0.3"
   mem_reservation: 256m
@@ -84,6 +112,8 @@ proxy:
   pids_limit: 256
   min_storage: 1GB
 cache:
+  rights:
+    user: "11211:11211"
   # nocheck: single-replica  memcached does not replicate, and OpenProject keeps the session here: a second replica answers requests that carry a session it never stored, so the API returns 401 on every hop the login did not land on
   replicas: 1
   name: openproject-cache
@@ -148,6 +178,8 @@ openproject:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: true

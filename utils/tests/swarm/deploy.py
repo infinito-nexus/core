@@ -22,6 +22,7 @@ from utils.github.variant.parts import (
 )
 from utils.tests.swarm.extend_inventory import (
     PROXMOX_HOST,
+    SWARM_NODES,
     drop_backup_network_mode,
     drop_network_mode,
 )
@@ -40,9 +41,7 @@ _ONLY_BROWSER = (
 
 
 def reset_target() -> int:
-    nodes = [
-        arg for name in ("MGR", "WRK1", "WRK2") for arg in ("--node", os.environ[name])
-    ]
+    nodes = [arg for node in SWARM_NODES for arg in ("--node", node)]
     return run_step(
         [
             "python3",

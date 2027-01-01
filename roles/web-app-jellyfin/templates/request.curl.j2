@@ -1,0 +1,14 @@
+silent
+show-error
+noproxy = "*"
+max-time = 60
+request = {{ jellyfin_request_method | to_json }}
+url = {{ (JELLYFIN_API ~ jellyfin_request_path) | to_json }}
+write-out = "\n%{http_code}"
+{% for name, value in jellyfin_request_headers.items() %}
+header = {{ (name ~ ': ' ~ value) | to_json(ensure_ascii=False) }}
+{% endfor %}
+{% if jellyfin_request_body | default('') %}
+header = "Content-Type: application/json"
+data-binary = {{ jellyfin_request_body | to_json(ensure_ascii=False) }}
+{% endif %}

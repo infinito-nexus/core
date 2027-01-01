@@ -25,6 +25,8 @@ RUN set -eu; \
         > "${conf_dir}/99-infinito-session.ini"; \
     done
 
+RUN setcap -r /usr/sbin/apache2
+
 COPY login_search.php /usr/local/share/infinito-lam/login_search.php
 COPY entrypoint.sh /usr/local/bin/infinito-lam-entrypoint.sh
 RUN chmod 0755 /usr/local/bin/infinito-lam-entrypoint.sh

@@ -29,9 +29,10 @@
           - "{{ _super_check_ext.www_authenticate | default(_super_check_ext.headers['www-authenticate'] | default('n/a')) }}"
           - "{{ _super_check_ext.content_type | default(_super_check_ext.headers['content-type'] | default('n/a')) }}"
           - "{{ (_super_check_ext.content | default(''))[:600] | replace('\n','\\n') }}"
-          - "{{ XWIKI_CONTAINER }}"
+          - "{{ XWIKI_LOCAL_CID }}"
         stdin: "{{ XWIKI_SUPERADMIN_PASSWORD }}"
         expand_argument_vars: false
+      delegate_to: "{{ XWIKI_HOST_NODE }}"
       register: _dbg_superadmin
       changed_when: false
       failed_when: false

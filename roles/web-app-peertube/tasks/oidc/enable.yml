@@ -4,7 +4,7 @@
   changed_when: false
 
 - name: "🧭 Resolve PeerTube host node + local container id"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: "{{ entity_name }}"
     resolve_output_prefix: PEERTUBE
@@ -29,6 +29,7 @@
           --memory-swap -1 \
           {{ PEERTUBE_LOCAL_CID | quote }}
       changed_when: true
+      when: not IS_KUBERNETES_MODE
       delegate_to: "{{ PEERTUBE_HOST_NODE }}"
 
     - name: "📦 Install auth-openid-connect plugin for Peertube"
@@ -52,6 +53,7 @@
           --memory-swap {{ PEERTUBE_MEM_LIMIT }} \
           {{ PEERTUBE_LOCAL_CID | quote }}
       changed_when: true
+      when: not IS_KUBERNETES_MODE
       delegate_to: "{{ PEERTUBE_HOST_NODE }}"
 
 - name: "🔄 Update the settings column of the auth-openid-connect plugin"
@@ -83,7 +85,7 @@
   meta: flush_handlers
 
 - name: "🧭 Re-resolve PeerTube host node + local container id after the recreation"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: "{{ entity_name }}"
     resolve_output_prefix: PEERTUBE

@@ -86,6 +86,30 @@ class TestExtract(unittest.TestCase):
             ],
         )
 
+    def test_a_dockerfile_that_became_a_template_compares_its_old_path(self) -> None:
+        stable = "".join(f"RUN echo step {index}\n" for index in range(12))
+        given = "ENV APP_VERSION={{ APP }}\n"
+        jumps = self._release(
+            {
+                "roles/web-app-demo/files/Dockerfile": f"FROM python:3.12-slim\n{stable}",
+                "roles/web-app-other/templates/Dockerfile.j2": f"FROM node:25\n{given}",
+            },
+            {
+                "roles/web-app-other/templates/Dockerfile.j2": f"FROM node:26\n{given}",
+            },
+        )
+        other = Jump("web-app-other", "node", "25", "26")
+        self.assertEqual(jumps, [other])
+        (self.repo.root / "roles/web-app-demo/templates").mkdir()
+        moved = "roles/web-app-demo/templates/Dockerfile.j2"
+        self.repo.git("mv", "roles/web-app-demo/files/Dockerfile", moved)
+        self.repo.write(moved, f"FROM python:3.13-slim\n{given}{stable}")
+        self.repo.commit("move")
+        self.assertEqual(
+            extract(self.repo.root, "v1.0.0", "HEAD"),
+            [Jump("web-app-demo", "python", "3.12-slim", "3.13-slim"), other],
+        )
+
     def test_a_renamed_role_compares_its_old_path(self) -> None:
         stable = "".join(f"  key_{index}: value {index}\n" for index in range(12))
         jumps = self._release(

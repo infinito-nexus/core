@@ -7,3 +7,4 @@ nllb_models: # nocheck: embedded-state-on-nfs content-addressed checkpoint, read
   mounts:
     - service: nllb-engine
       target: /models
+      when: "{{ not IS_KUBERNETES_MODE }}"

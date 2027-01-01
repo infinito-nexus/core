@@ -43,6 +43,8 @@ mattermost:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: true
@@ -71,6 +73,13 @@ mattermost:
   mem_reservation: 512m
   mem_limit: 1g
   pids_limit: 512
+  rights:
+    user: "2000:2000"
+    writable:
+      - /tmp
+      - /var/tmp
+    filled:
+      - /mattermost/client
   ports:
     local:
       http: 8065
@@ -192,6 +201,8 @@ mattermostmcp:
   mem_reservation: 16m
   mem_limit: 24m
   pids_limit: 64
+  rights:
+    user: "10000:10000"
   healthcheck:
     flavor: http_status
     path: health

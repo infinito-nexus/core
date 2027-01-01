@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from utils.roles.deploy import role_deploy_modes
+from utils.roles.deploy import role_deploy_modes, role_is_swarm_only
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 
@@ -80,7 +80,7 @@ class TestRoleDeployModes(unittest.TestCase):
         role = self.fx.write("web-svc-probe", "probe:\n  enabled: true\n", stack=True)
         self.assertEqual(
             role_deploy_modes(role, "web-svc-probe"),
-            {"compose": True, "swarm": True},
+            {"compose": True, "swarm": True, "kubernetes": False},
         )
 
     def test_a_stackless_role_without_a_declaration_is_host_only(self) -> None:
@@ -104,6 +104,24 @@ class TestRoleDeployModes(unittest.TestCase):
             role_deploy_modes(role, "web-svc-probe"),
             {"compose": True, "swarm": False},
         )
+
+
+class TestRoleIsSwarmOnly(unittest.TestCase):
+    def test_only_a_role_that_a_swarm_alone_runs(self) -> None:
+        body = "probe:\n  modes:\n    compose:\n      enabled: {}\n    swarm:\n      enabled: {}\n"
+        for compose, swarm in ((0, 1), (1, 1), (1, 0), (0, 0)):
+            with (
+                self.subTest(compose=compose, swarm=swarm),
+                TemporaryDirectory() as tmp,
+            ):
+                modes = (str(bool(mode)).lower() for mode in (compose, swarm))
+                _RoleFixture(Path(tmp)).write(
+                    "web-svc-probe", body.format(*modes), stack=True
+                )
+                self.assertIs(
+                    role_is_swarm_only("web-svc-probe", Path(tmp)),
+                    bool(swarm and not compose),
+                )
 
 
 if __name__ == "__main__":

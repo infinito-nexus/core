@@ -112,6 +112,7 @@ def _render_env(origin: str, objstore: dict) -> dict[str, str]:
         DECIDIM_SECRET_KEY_BASE="kb",
         DECIDIM_ORGANIZATION_NAME="Org",
         DECIDIM_OIDC_ENABLED=False,
+        IS_KUBERNETES_MODE=False,
     )
     return dict(
         line.split("=", 1)

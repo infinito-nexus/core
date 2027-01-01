@@ -54,6 +54,8 @@ peertube:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: true
@@ -82,6 +84,10 @@ peertube:
   mem_reservation: 4g
   mem_limit: 8g
   pids_limit: 2048
+  rights:
+    user: "999:999"
+    writable:
+      - /home/peertube
   upload:
     video_max_size: 12G
     resumable_max_size: 0

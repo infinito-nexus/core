@@ -36,6 +36,7 @@ def command() -> list[str]:
     rendered = env.get_template(ROLE_FILE_TEMPL_COMPOSE).render(
         lookup=lambda *_terms, **_options: "",
         application_id="web-svc-seaweedfs",
+        compose_mode="compose",
         DOCKER_BIND_HOST="127.0.0.1",
         SEAWEEDFS_CONTAINER="seaweedfs",
         SEAWEEDFS_COMMAND=env.from_string(declared["SEAWEEDFS_COMMAND"]).render(

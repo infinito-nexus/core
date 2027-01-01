@@ -102,6 +102,79 @@ loki.process "classify" {
   forward_to = [loki.process.redact.receiver]
 }
 
+{% if IS_KUBERNETES_MODE %}
+local.file_match "pods" {
+  path_targets = [{__path__ = {{ (LOG_COLLECTOR_POD_LOGS ~ '/*/*/*.log') | to_json }}}]
+}
+
+discovery.relabel "pods" {
+  targets = local.file_match.pods.targets
+
+  rule {
+    source_labels = ["__path__"]
+    regex         = {{ (LOG_COLLECTOR_POD_LOGS ~ '/(' ~ (LOG_COLLECTOR_SELF_EXCLUDED | join('|')) ~ ')_.+') | to_json }}
+    action        = "drop"
+  }
+
+  rule {
+    target_label = "host"
+    replacement  = {{ inventory_hostname | to_json }}
+  }
+
+  rule {
+    target_label = "source"
+    replacement  = "pods"
+  }
+
+  rule {
+    source_labels = ["__path__"]
+    regex         = {{ (LOG_COLLECTOR_POD_LOGS ~ '/([^_]+)_.+') | to_json }}
+    target_label  = "application"
+  }
+
+  rule {
+    source_labels = ["__path__"]
+    regex         = {{ (LOG_COLLECTOR_POD_LOGS ~ '/[^/]+/([^/]+)/.+') | to_json }}
+    target_label  = "container"
+  }
+
+  rule {
+    target_label = "log_class"
+    replacement  = "application"
+  }
+
+  rule {
+    source_labels = ["application"]
+    regex         = "kube-.+"
+    target_label  = "log_class"
+    replacement   = "system"
+  }
+}
+
+loki.source.file "pods" {
+  targets    = discovery.relabel.pods.output
+  forward_to = [loki.process.pods.receiver]
+}
+
+loki.process "pods" {
+  stage.cri {}
+
+  stage.match {
+    selector = {{ ('{application=~"' ~ (LOG_COLLECTOR_ACCESS_LOG_APPLICATIONS | join('|')) ~ '",stream="stdout"}') | to_json }}
+
+    stage.static_labels {
+      values = {log_class = "access"}
+    }
+  }
+
+  stage.label_drop {
+    values = ["filename", "stream"]
+  }
+
+  forward_to = [loki.process.classify.receiver]
+}
+
+{% endif %}
 loki.process "redact" {
 {% for rule in LOG_REDACTION_RULES %}
   stage.replace {

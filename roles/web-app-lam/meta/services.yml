@@ -39,6 +39,8 @@ lam:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: true # nocheck: dynamic-flag — LDAP IS the storage backend, never local
@@ -70,6 +72,14 @@ lam:
   mem_reservation: 128m
   mem_limit: 256m
   pids_limit: 256
+  rights:
+    user: "33:33"
+    writable:
+      - /run/apache2
+      - /tmp
+    filled:
+      - /etc/php/8.4/apache2
+      - /var/lib/ldap-account-manager
 sso:
   bond: 1
   enabled: "{{ 'web-app-keycloak' in group_names }}"

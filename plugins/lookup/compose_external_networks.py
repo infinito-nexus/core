@@ -49,5 +49,6 @@ class LookupModule(LookupBase):
                 registry=ctx.registry,
                 lookup_config=ctx.lookup_config,
                 lookup_database=ctx.lookup_database,
+                scraped=ctx.scraped(str(application_id)),
             )
         ]

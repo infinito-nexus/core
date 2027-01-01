@@ -58,6 +58,7 @@ With no identity configured, the S3 gateway allows every request.
 `s3.json` is therefore assembled from the inventory identities of `s3.json.j2` plus every record of `identities.d`, and the assembly fails when it holds no `admin` identity with the `Admin` action, so the file is never empty.
 The container mounts the directory `s3/` that holds `s3.json` read-only at `/etc/seaweedfs/s3`, never the file alone: a single-file bind keeps the inode it had at start, so a renamed file would never reach the container.
 The deploy and `apply` render the new file next to the old one, rename it into place and send `SIGHUP`, on which the gateway reads the file again; the container is not restarted.
+On Kubernetes a changed `s3.json` becomes a new Secret and the pod starts anew with it, so the store is away for the time of that start.
 Every deploy fails unless an unsigned request is refused with `403`.
 The filer-stored identity configuration stays unused, because a server started without the file would allow every request until the filer copy loads.
 

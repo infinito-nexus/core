@@ -104,6 +104,7 @@ def render(template: str, mode: str) -> dict:
             OPENPROJECT_MIGRATION_WAIT_SECONDS=600,
             OPENPROJECT_MIGRATION_POLL_SECONDS=5,
             DOCKER_BIND_HOST="127.0.0.1",
+            IS_KUBERNETES_MODE=False,
             **names,
         )
     return load_yaml_str(rendered)["services"]

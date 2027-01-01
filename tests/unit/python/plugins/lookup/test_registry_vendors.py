@@ -126,8 +126,9 @@ class TestRegistryVendorsLookup(unittest.TestCase):
         self.assertEqual(vendors, unrouted())
         config.run.assert_not_called()
 
-    def test_a_swarm_deploy_routes_nothing(self):
+    def test_a_deploy_on_a_cluster_routes_nothing(self):
         for extra in (
+            {"DEPLOYMENT_MODE": "kubernetes"},
             {"DEPLOYMENT_MODE": "swarm"},
             {"compose_mode_force": "swarm"},
             {"DEPLOYMENT_MODE": "swarm", "compose_mode_force": "compose"},
@@ -142,6 +143,30 @@ class TestRegistryVendorsLookup(unittest.TestCase):
             _cache_host(),
             registries=("ghcr.io", "localhost", "registry.example.com:5000"),
         )
+        self.assertEqual(vendors["registries"], ["ghcr.io"])
+
+    def test_a_registry_only_a_swarm_role_names_gets_no_cache(self):
+        images = {
+            "gcr.io/store": {"svc-swarm-only"},
+            "ghcr.io/store": {"svc-swarm-only", "web-app-x"},
+        }
+        config_mock = mock.MagicMock()
+        config_mock.run.side_effect = lambda terms, **_k: [CONFIG[tuple(terms)]]
+        with (
+            mock.patch(
+                "utils.env.handlers.infinito.cache.registries._image_roles",
+                return_value=images,
+            ),
+            mock.patch(
+                "plugins.lookup.registry_vendors.role_is_swarm_only",
+                side_effect=lambda role: role == "svc-swarm-only",
+            ),
+            mock.patch("plugins.lookup.registry_vendors.lookup_loader") as loader,
+        ):
+            loader.get.return_value = config_mock
+            module = LookupModule()
+            module._loader = mock.MagicMock()
+            vendors = module.run([], variables=_cache_host())[0]
         self.assertEqual(vendors["registries"], ["ghcr.io"])
 
     def test_without_a_vendor_image_nothing_is_routed(self):

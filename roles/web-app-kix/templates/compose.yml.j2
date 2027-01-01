@@ -12,10 +12,14 @@
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
+    {% if IS_KUBERNETES_MODE %}
+    {{ lookup('container_healthcheck', service_name) | indent(4) }}
+    {% else %}
     # nocheck: healthcheck-timing-override  the image's own HEALTHCHECK supplies test, interval, timeout and retries; only the start window is corrected here
     healthcheck:
       start_period: {{ container_healthcheck_start_period }}
       start_interval: 5s
+    {% endif %}
 
   {% set service_name = KIX_FRONTEND_SERVICE %}
   {{ service_name }}:
@@ -28,15 +32,22 @@
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
+    {% if IS_KUBERNETES_MODE %}
+    {{ lookup('container_healthcheck', service_name) | indent(4) }}
+    {% else %}
     # nocheck: healthcheck-timing-override  the image's own HEALTHCHECK supplies test, interval, timeout and retries; only the start window is corrected here
     healthcheck:
       start_period: {{ container_healthcheck_start_period }}
       start_interval: 5s
+    {% endif %}
 
   {% set service_name = KIX_PROXY_SERVICE %}
   {{ service_name }}:
     {{ lookup('container_image', application_id, 'kix') }}
     {{ lookup('compose_only', 'container_name', KIX_PROXY_CONTAINER) }}
+    {% if IS_KUBERNETES_MODE %}
+    {{ lookup('container_healthcheck', service_name) | indent(4) }}
+    {% endif %}
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('depends_on', {KIX_BACKEND_SERVICE: 'service_healthy', KIX_FRONTEND_SERVICE: 'service_healthy'}) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}

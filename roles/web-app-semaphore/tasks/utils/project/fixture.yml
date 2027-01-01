@@ -76,7 +76,7 @@
   changed_when: "'CHANGED' in semaphore_deploy_fixture_authorize.stdout"
 
 - name: "🔍 Resolve the node and container of Gitea"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: gitea
     resolve_service_name: "{{ lookup('container_service', 'web-app-gitea', 'gitea') if IS_SWARM_MODE else '' }}"

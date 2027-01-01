@@ -28,7 +28,11 @@ NLLB_STORED: "{{ NLLB_ARTEFACTS | length > 0 }}"
 NLLB_MODEL_SOURCE: >-
   {{ ([AI_MODELS_STORE_PATH, (NLLB_ARTEFACTS | first).root] | path_join)
      if (NLLB_STORED | bool) else NLLB_MODEL }}
-NLLB_STORE_MOUNTS: "{{ [AI_MODELS_STORE_PATH ~ ':' ~ AI_MODELS_STORE_PATH ~ ':ro'] if (NLLB_STORED | bool) else [] }}"
+NLLB_SEED_DIR: "{{ [lookup('container', application_id, 'directories.volumes'), 'nllb-models'] | path_join }}"
+NLLB_STORE_MOUNTS: >-
+  {{ [] if not (NLLB_STORED | bool)
+     else ['nllb_models:' ~ AI_MODELS_STORE_PATH ~ ':ro', NLLB_SEED_DIR ~ ':' ~ AI_MODELS_STORE_PATH ~ '.seed:ro'] if IS_KUBERNETES_MODE
+     else [AI_MODELS_STORE_PATH ~ ':' ~ AI_MODELS_STORE_PATH ~ ':ro'] }}
 
 NLLB_BUILD_DIR: "{{ lookup('container', application_id, 'directories.instance') }}"
 NLLB_CACHE_CA_FILE: /opt/package-frontend-ca.crt

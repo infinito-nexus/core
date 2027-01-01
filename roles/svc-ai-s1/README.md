@@ -8,7 +8,7 @@ Self-hosted System One decision service. It answers typed questions (`choice`, `
 
 [`svc-ai-litellm`](../svc-ai-litellm/) publishes one routing alias. When this service is deployed, the gateway's pre-call hook asks it which of the eligible models should answer, passing the prompt as the state and the surviving aliases as the options of a single `choice` question. `services.litellm.router.strategy` follows `services.s1.enabled`, so deploying this role is what switches the gateway from a weighted score to a System One decision.
 
-`services.s1.flavor` selects which implementation answers that contract. `laya` runs [Laya](https://huggingface.co/convaiinnovations/laya), the default; `torch` and `onnx` run [jeff](https://github.com/logan-markewich/jeff) over a GLiFormer encoder, which is what the role carried before. Neither upstream ships a container image, so the role builds one without any checkpoint. Every flavor reads its checkpoints offline from a read-only mount of the shared model store, which `svc-ai-models` seeds at pinned digests before the container starts.
+`services.s1.flavor` selects which implementation answers that contract. `laya` runs [Laya](https://huggingface.co/convaiinnovations/laya), the default; `torch` and `onnx` run [jeff](https://github.com/logan-markewich/jeff) over a GLiFormer encoder, which is what the role carried before. Neither upstream ships a container image, so the role builds one without any checkpoint. Every flavor reads its checkpoints offline from a read-only mount of the shared model store, which `svc-ai-models` seeds at pinned digests before the container starts. Under Kubernetes the pod fills a volume of its own instead, see [svc-ai-models](../svc-ai-models/README.md).
 
 ## Features
 

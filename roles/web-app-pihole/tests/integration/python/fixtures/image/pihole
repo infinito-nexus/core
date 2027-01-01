@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+home="${IMAGE}/etc/pihole"
+trap 'touch "${home}/failed"' ERR
+[ "$*" = updateGravity ]
+mktemp -p "${IMAGE}/tmp" --suffix=.phgpb >/dev/null
+for _ in {1..20}; do
+	[ ! -s "${IMAGE}/run/pihole-FTL.pid" ] || break
+	command -p sleep 0.1
+done
+[ -s "${IMAGE}/run/pihole-FTL.pid" ]
+touch "${home}/loaded"

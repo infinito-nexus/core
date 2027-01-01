@@ -1,0 +1,4 @@
+[runsc_config]
+{% for option, value in K3S.sandbox.options.items() %}
+"{{ option }}" = "{{ value }}"
+{% endfor %}

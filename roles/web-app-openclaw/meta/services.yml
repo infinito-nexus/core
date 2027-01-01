@@ -8,6 +8,8 @@ openclaw:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   replicas: 1 # nocheck: single-replica  single-writer SQLite state on swarm-shared NFS; concurrent multi-node writers corrupt the agent's state directory
   bond: 1
   enabled: true
@@ -25,6 +27,10 @@ openclaw:
   mem_reservation: 2g
   mem_limit: 4g
   pids_limit: 2048
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
   ports:
     local:
       http: 8090
@@ -32,6 +38,9 @@ openclaw:
       sso_onion: 16536
     internal:
       http: 18789
+  run_after:
+    - web-app-keycloak
+    - web-app-matomo
   lifecycle: beta
   proxy:
     service_key: openclaw

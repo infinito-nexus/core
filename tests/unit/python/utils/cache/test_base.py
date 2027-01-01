@@ -339,11 +339,11 @@ class TestStableVariablesSignature(unittest.TestCase):
     def test_empty_variables_collapses_to_canonical_tuple(self):
         self.assertEqual(
             base._stable_variables_signature(None),
-            ("0", "0", "", "", ""),
+            ("0", "0", "", "", "", ""),
         )
         self.assertEqual(
             base._stable_variables_signature({}),
-            ("0", "0", "", "", ""),
+            ("0", "0", "", "", "", ""),
         )
 
     def test_two_hosts_of_one_play_do_not_share_a_key(self):

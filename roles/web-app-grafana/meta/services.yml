@@ -33,6 +33,7 @@ prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"
   shared: "{{ 'web-app-prometheus' in group_names }}"
+  reads: true
 loki:
   bond: 1
   enabled: "{{ 'web-svc-loki' in group_names }}"
@@ -55,6 +56,8 @@ grafana:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: true
   # nocheck: default-placement-manager  the SQLite database lives on the node-local data volume, which cannot move to NFS
   placement: manager
   update_order: stop-first
@@ -66,6 +69,10 @@ grafana:
   mem_reservation: 256m
   mem_limit: 1g
   pids_limit: 512
+  rights:
+    user: "472:0"
+    writable:
+      - /tmp
   backup:
     stop_required: true
   healthcheck:

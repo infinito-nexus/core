@@ -55,6 +55,7 @@ def check_pins(
     pin_filesystem: str | None,
     pin_architecture: str | None = None,
     pin_vpn: bool | None = None,
+    pin_topology: str | None,
     pin_migration: bool | None = None,
     baselines: Mapping[str, str],
     migration_mode: str,
@@ -151,6 +152,20 @@ def check_pins(
             f"pinned mesh state {'vpn' if pin_vpn else 'direct'} is impossible "
             f"here (only {'/'.join(VPN_DEPLOY_MODES)} meshes). A held vpn axis "
             f"overrides the pin instead and is not refused here",
+        )
+    if pin_vpn and pin_topology == "ha":
+        _reject(
+            app,
+            variant,
+            "pinned mesh state vpn is impossible on an HA db topology row "
+            "(HA rows never mesh)",
+        )
+    if pin_migration and pin_topology == "ha":
+        _reject(
+            app,
+            variant,
+            "pinned migration is impossible on an HA db topology row "
+            "(no baseline release knows the HA form)",
         )
 
 

@@ -11,5 +11,8 @@ design_css:
   mode: "0444"
   mounts:
     - service: openwebui
+      target: /app/backend/open_webui/static/custom.css
+      when: "{{ IS_KUBERNETES_MODE and lookup('config', 'web-app-openwebui', 'services.design.enabled') | bool }}"
+    - service: openwebui
       target: /app/build/static/custom.css
       when: "{{ lookup('config', 'web-app-openwebui', 'services.design.enabled') | bool }}"

@@ -6,6 +6,8 @@ map-animator:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: true
   backup:
     stop_required: true
   image: ghcr.io/versatiles-org/versatiles-map-animator
@@ -27,6 +29,10 @@ map-animator:
   mem_reservation: 1g
   mem_limit: 2g
   pids_limit: 1024
+  rights:
+    user: "10001:10001"
+    writable:
+      - /tmp
   # nocheck: single-replica the render queue and the login sessions live in the memory of one server process, so a second replica renders the same job twice and rejects the sessions of the first
   replicas: 1
   keep_days: 28

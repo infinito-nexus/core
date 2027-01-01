@@ -43,6 +43,9 @@ The purpose of this role is to provide a hands-off, production-ready Odoo ERP de
 - **LDAP Authentication:**
   Enterprise directory integration via OpenLDAP for organizations using traditional directory services.
 
+- **No root under Kubernetes:**
+  The pod runs as `100:101`, the user of the image, and writes to its volumes and `/tmp` only. Kubernetes is not enabled for this role yet.
+
 - **Login methods:** `services.odoo.login.method.*` of [`meta/services.yml`](./meta/services.yml) switches each sign-in method on its own; [`tasks/08_login_methods.yml`](./tasks/08_login_methods.yml) and [`tasks/05_oidc.yml`](./tasks/05_oidc.yml) apply the database switches.
   - `sso`: the `enabled` flag of the Keycloak `auth.oauth.provider` row ("Login with SSO").
   - `ldap`: the `res.company.ldap` row of the directory; [`tasks/06_ldap.yml`](./tasks/06_ldap.yml) writes it while the method is on and the deploy deletes it while it is off, so with SSO on LDAP accounts sign in through Keycloak's LDAP federation only.

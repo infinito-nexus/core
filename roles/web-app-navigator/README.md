@@ -16,6 +16,7 @@ The **Infinito.Nexus Presentation** role automates the setup of an environment u
 - **Dockerized Environment:** The entire process is contained within Docker, ensuring consistent builds and easy deployment.
 - **Interactive Slides:** The presentation is built with **Reveal.js**, allowing for interactive slides with advanced features like fragments, transitions, and more.
 - **Customizable:** Easily configurable to point to your own source code or documentation.
+- **No root under Kubernetes:** The pod runs as `1000:1000` with the application from its image. It writes the colour scheme into `static/css`, which each new pod gets as a copy from the image. A pod cannot see the checkout of the core repository on the server, so the deploy stages the files the slides read (`README.md` and `meta/main.yml` of each role and the bundles) with `files/shell/stage_source.sh`, and the pod mounts them read-only at `/source`. Kubernetes is not enabled for this role yet.
 
 ## Further Resources
 

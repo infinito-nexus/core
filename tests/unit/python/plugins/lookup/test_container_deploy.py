@@ -79,6 +79,12 @@ class TestContainerDeployLookup(unittest.TestCase):
         vars_ = {**SWARM, "DEPLOYMENT_MODE": "compose", "compose_mode_force": "swarm"}
         self.assertEqual(self._run(vars_), "deploy:\n  replicas: 3")
 
+    def test_kubernetes_emits_the_count_without_a_swarm_placement(self):
+        self.placement = "manager"
+        vars_ = {**SWARM, "DEPLOYMENT_MODE": "kubernetes"}
+        self.assertEqual(self._run(vars_), "deploy:\n  replicas: 1")
+        self.assertEqual(self._run(vars_, replicas=2), "deploy:\n  replicas: 2")
+
     def test_topology_default_without_an_override(self):
         self.assertEqual(self._run(SWARM), "deploy:\n  replicas: 3")
 
@@ -98,6 +104,31 @@ class TestContainerDeployLookup(unittest.TestCase):
             "    constraints:\n"
             "      - node.role == manager",
         )
+
+    def test_several_managers_pin_manager_placement_to_the_stack_host(self):
+        self.placement = "manager"
+        vars_ = {
+            **SWARM,
+            "groups": {**SWARM["groups"], "svc-swarm-manager": ["m1", "m2", "m3"]},
+            "SWARM_NODE_LABEL_STACK_HOST": "infinito.stack_host",
+        }
+        self.assertEqual(
+            self._run(vars_, replicas=1),
+            "deploy:\n"
+            "  replicas: 1\n"
+            "  placement:\n"
+            "    constraints:\n"
+            "      - node.role == manager\n"
+            "      - node.labels.infinito.stack_host == true",
+        )
+
+    def test_a_single_manager_needs_no_stack_host_pin(self):
+        self.placement = "manager"
+        vars_ = {
+            **SWARM,
+            "groups": {**SWARM["groups"], "svc-swarm-manager": ["m1"]},
+        }
+        self.assertNotIn("stack_host", self._run(vars_, replicas=1))
 
     def test_a_node_with_the_data_replaces_the_placement_of_the_role(self):
         for placement in (None, "manager"):

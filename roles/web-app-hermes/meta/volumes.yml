@@ -20,6 +20,16 @@ hermes_config_seed_hook:
   mounts:
     - service: hermes
       target: /etc/cont-init.d/00-seed-config
+      when: "{{ not IS_KUBERNETES_MODE }}"
+
+hermes_pod_start:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'start-in-pod.sh' ] | path_join }}"
+  mode: "0755"
+  mounts:
+    - service: hermes
+      target: /opt/seed/start-in-pod.sh
+      when: "{{ IS_KUBERNETES_MODE }}"
 
 hermes_access_log_manifest:
   type: config

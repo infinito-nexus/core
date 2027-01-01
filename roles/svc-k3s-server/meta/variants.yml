@@ -1,0 +1,8 @@
+---
+- services:
+    docs:
+      enabled: true
+      shared: true
+    member:
+      enabled: true
+      shared: true

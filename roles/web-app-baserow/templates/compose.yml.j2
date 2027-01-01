@@ -5,6 +5,9 @@
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('template', 'roles/sys-svc-container/templates/build.yml.j2') | indent(4) }}
+      {% if IS_KUBERNETES_MODE %}
+      target: "{{ BASEROW_POD.target }}"
+      {% endif %}
       args:
         BASEROW_IMAGE: "{{ BASEROW_IMAGE }}"
         BASEROW_VERSION: "{{ BASEROW_VERSION }}"
@@ -13,6 +16,10 @@
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_ports', ['baserow', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
+    {% if IS_KUBERNETES_MODE %}
+    working_dir: "{{ BASEROW_POD.directory }}"
+    {{ lookup('container_healthcheck', service_name) | indent(4) }}
+    {% endif %}
     {{ lookup('container_networks') | indent(4) }}
     {{ lookup('container_depends_on', application_id) | indent(4) }}
 

@@ -131,6 +131,7 @@ class TestTheUpdateLockInTheConfig(unittest.TestCase):
             variables={
                 "WORDPRESS_CONTAINER_ADDRESS": "wordpress",
                 "WORDPRESS_DOCKER_CONF_PATH": str(path),
+                "WORDPRESS_FILES_USER": "root",
             },
         ).template(trust_as_template(_tasks("01_patch_config.yml")[0]["shell"]))
         stub = 'container() { shift 4; "$@"; }\n'

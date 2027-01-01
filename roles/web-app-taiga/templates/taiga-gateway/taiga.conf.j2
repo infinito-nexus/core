@@ -3,10 +3,10 @@ server {
 
     {{ NETWORK_DOCKER_DNS_NGINX_DIRECTIVE }}
 
-    set $upstream_taiga_front     http://{{ TAIGA_FRONT_SERVICE }};
-    set $upstream_taiga_back      http://{{ TAIGA_SERVICE }}:8000;
-    set $upstream_taiga_protected http://{{ TAIGA_PROTECTED_SERVICE }}:8003;
-    set $upstream_taiga_events    http://{{ TAIGA_EVENTS_SERVICE }}:8888;
+    set $upstream_taiga_front     http://{{ TAIGA_FRONT_HOST }};
+    set $upstream_taiga_back      http://{{ TAIGA_BACK_HOST }}:8000;
+    set $upstream_taiga_protected http://{{ TAIGA_PROTECTED_HOST }}:8003;
+    set $upstream_taiga_events    http://{{ TAIGA_EVENTS_HOST }}:8888;
 
     client_max_body_size {{ TAIGA_UPLOAD_MAX_SIZE }};
     charset utf-8;

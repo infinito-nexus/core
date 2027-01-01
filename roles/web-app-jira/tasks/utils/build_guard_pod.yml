@@ -1,0 +1,39 @@
+---
+- name: "🔍 See whether the pod of '{{ application_id }}' runs"
+  ansible.builtin.shell: >-
+    container inspect --type container --format '{{ "{{.State.Running}}" }}' {{ JIRA_CONTAINER_ADDRESS }}
+  register: jira_pod_state
+  changed_when: false
+  failed_when:
+    - jira_pod_state.rc != 0
+    - "'No such container' not in jira_pod_state.stderr"
+
+- name: "🛡️ Keep the running Jira from an older image"
+  when: jira_pod_state.rc == 0
+  block:
+    - name: "🛡️ Compare the running Jira with the pinned image"
+      ansible.builtin.shell:
+        cmd: >-
+          container exec -i {{ JIRA_CONTAINER_ADDRESS }}
+          python3 - --running
+          {{ JIRA_INSTALL_DIR | quote }}
+          {{ lookup('database', application_id, 'name') | quote }}
+          {{ (JIRA_IMAGE ~ ':' ~ JIRA_VERSION) | quote }}
+        stdin: "{{ lookup('file', 'python/build_guard.py') }}"
+      register: jira_pod_guard
+      changed_when: false
+      failed_when:
+        - jira_pod_guard.rc not in [0, JIRA_GUARD_DOWNGRADE_RC]
+        - jira_pod_state.stdout | trim == 'true'
+
+    - name: "⛔ Refuse to replace a newer Jira with {{ JIRA_VERSION }}"
+      ansible.builtin.fail:
+        msg: "{{ jira_pod_guard.stdout }}"
+      when: jira_pod_guard.rc == JIRA_GUARD_DOWNGRADE_RC
+
+    - name: "⚠️ Say that the version of the stopped Jira is unknown"
+      ansible.builtin.debug:
+        msg: >-
+          The pod of {{ application_id }} does not run, so its version was not compared
+          with {{ JIRA_VERSION }}. Jira itself refuses to downgrade its data.
+      when: jira_pod_guard.rc not in [0, JIRA_GUARD_DOWNGRADE_RC]

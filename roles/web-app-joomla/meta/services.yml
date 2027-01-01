@@ -51,6 +51,8 @@ joomla:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: joomla
   version: 6.2.2-php8.3-apache
   upgrade:
@@ -113,6 +115,12 @@ joomla:
   mem_reservation: 256m
   mem_limit: 1g
   pids_limit: 512
+  rights:
+    user: "33:33"
+    writable:
+      - /run/apache2
+      - /run/lock/apache2
+      - /tmp
 design:
   bond: 1
   enabled: "{{ 'web-svc-design' in group_names }}"

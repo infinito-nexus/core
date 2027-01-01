@@ -3,7 +3,8 @@
 #
 # Env (rendered into test.env from templates/test.env.j2):
 #   PIPER_CONTAINER   resolved container of piper's server (CLI_LOCAL_CID)
-#   and every variable the docstring of probe.py names
+#   SPEECH_MODE       deployment mode; kubernetes also restarts the services, see restart.sh
+#   and every variable the docstrings of probe.py and restart.sh name
 
 set -euo pipefail
 
@@ -23,3 +24,7 @@ container exec -i \
 	-e "SPEECH_TIMEOUT=${SPEECH_TIMEOUT}" \
 	-e "SPEECH_URL=${SPEECH_URL}" \
 	"${PIPER_CONTAINER}" python3 - <"${here}/probe.py"
+
+if [ "${SPEECH_MODE}" = "kubernetes" ]; then
+	bash "${here}/restart.sh"
+fi

@@ -187,6 +187,7 @@ def problems(
                     pin_filesystem=pin.filesystem,
                     pin_architecture=pin.architecture,
                     pin_vpn=pin.vpn,
+                    pin_topology=pin.topology,
                     pin_migration=pin.migration,
                     baselines={
                         mode: baseline_tag(

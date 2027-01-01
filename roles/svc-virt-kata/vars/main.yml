@@ -1,6 +1,8 @@
 ---
 application_id: "svc-virt-kata"
 
-SVC_VIRT_KATA_RUNSC_VERSION: "20260714.0"
-SVC_VIRT_KATA_RUNSC_URL: >-
-  https://storage.googleapis.com/gvisor/releases/release/{{ SVC_VIRT_KATA_RUNSC_VERSION }}/{{ ansible_facts['architecture'] }}/runsc
+SVC_VIRT_KATA_GVISOR: "{{ lookup('config', 'svc-virt-kata', 'services.kata.gvisor') }}"
+SVC_VIRT_KATA_URL: >-
+  {{ SVC_VIRT_KATA_GVISOR.url | replace('{version}', SVC_VIRT_KATA_GVISOR.version)
+     | replace('{architecture}', ansible_facts['architecture']) | replace('{program}', virt_kata_program) }}
+SVC_VIRT_KATA_SHA512: "{{ SVC_VIRT_KATA_GVISOR.sha512.get(virt_kata_program, {}).get(ansible_facts['architecture'], '') }}"

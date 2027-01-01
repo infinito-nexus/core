@@ -117,4 +117,30 @@ AGENT_BROKER_PLATFORMS_REFUSED: "{{ (AGENT_BROKER_PLATFORMS_DECLARED | dict2item
 
 AGENT_BROKER_PLATFORMS: "{{ AGENT_BROKER_PLATFORMS_DECLARED | dict2items | rejectattr('key', 'in', AGENT_BROKER_PLATFORMS_REFUSED) | items2dict }}"
 
+AGENT_BROKER_KUBECTL: "{{ lookup('config', 'svc-k8s-api', 'services.k8s-api.kubectl') }}"
+AGENT_BROKER_NAMESPACE: "{{ AGENT_BROKER_AGENTS.pods.namespace }}"
+AGENT_BROKER_ACCOUNT: "{{ lookup('config', application_id, 'services.agent-broker.rights.account.name') }}"
+AGENT_BROKER_STORAGE: "{{ AGENT_BROKER_AGENTS.pods.storage | upper | human_to_bytes }}"
+AGENT_BROKER_PODS:
+  namespace: "{{ AGENT_BROKER_NAMESPACE }}"
+  grace: "{{ AGENT_BROKER_AGENTS.pods.grace }}"
+  gone_seconds: "{{ AGENT_BROKER_AGENTS.pods.gone_seconds }}"
+  recount_seconds: "{{ AGENT_BROKER_AGENTS.pods.recount_seconds }}"
+  pause_seconds: "{{ AGENT_BROKER_AGENTS.pods.pause_seconds }}"
+  step_attempts: "{{ AGENT_BROKER_AGENTS.pods.step_attempts }}"
+  step_resources: "{{ AGENT_BROKER_AGENTS.pods.step_resources }}"
+  handover_size: "{{ AGENT_BROKER_AGENTS.pods.handover_size }}"
+  waiter_image: "{{ KUBERNETES_BUSYBOX_IMAGE }}"
+  platforms:
+    hermes:
+      entrypoint: "{{ AGENT_BROKER_AGENTS.pods.entrypoints.hermes }}"
+      user: "{{ lookup('config', 'web-app-hermes', 'services.hermes.rights.user') }}"
+      writable: "{{ lookup('config', 'web-app-hermes', 'services.hermes.rights.writable') }}"
+      storage: "{{ AGENT_BROKER_STORAGE }}"
+    openclaw:
+      entrypoint: "{{ AGENT_BROKER_AGENTS.pods.entrypoints.openclaw }}"
+      user: "{{ lookup('config', 'web-app-openclaw', 'services.openclaw.rights.user') }}"
+      writable: "{{ lookup('config', 'web-app-openclaw', 'services.openclaw.rights.writable') }}"
+      storage: "{{ AGENT_BROKER_STORAGE }}"
+
 AGENT_BROKER_ROLE_RUNTIMES: "{{ dict(vm_capacity_agents | list | zip(vm_capacity_agents.values() | map(attribute='runtime'))) }}"

@@ -179,6 +179,7 @@ def render_deployment(
         GITEA_THEMES_OFFERED=[],
         GITEA_OIDC_ENABLED=not without_oidc,
         GITEA_LDAP_ENABLED=False,
+        IS_KUBERNETES_MODE=False,
         GITEA_IAM_ENABLED=not without_oidc,
         GITEA_OAUTH2_USERNAME_SOURCES=constants["GITEA_OAUTH2_USERNAME_SOURCES"],
         GITEA_LOGIN_OPENID2=False,

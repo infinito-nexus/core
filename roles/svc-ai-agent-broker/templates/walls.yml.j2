@@ -1,0 +1,161 @@
+{% set broker_pod = {'app.kubernetes.io/name': 'agent-broker'} %}
+{% set agent_ports = AGENT_BROKER_PLATFORMS.values() | map(attribute='port') | map('int') | unique | sort %}
+{% set images = [KUBERNETES_BUSYBOX_IMAGE] + (AGENT_BROKER_PLATFORMS.values() | map(attribute='image') | list) %}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ application_id }}
+  labels:
+    {{ SOFTWARE_DOMAIN }}/role: {{ application_id }}
+    app.kubernetes.io/managed-by: infinito
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ AGENT_BROKER_NAMESPACE }}
+  labels:
+    app.kubernetes.io/managed-by: infinito
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agents
+  namespace: {{ AGENT_BROKER_NAMESPACE }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: &broker
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ application_id }}
+          podSelector:
+            matchLabels: {{ broker_pod | to_json }}
+      ports:
+{% for port in agent_ports %}
+        - port: {{ port }}
+{% endfor %}
+  egress:
+    - {{ NETWORK_KUBERNETES_DNS_RULE | to_json }}
+    - to: *broker
+      ports:
+        - port: {{ AGENT_BROKER_PORT }}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: {{ ((NETWORK_KUBERNETES_CLOSED_CIDRS | reject('search', ':') | map('regex_replace', '^([^/]+)$', '\\1/32')) + (NETWORK_PRIVATE_CIDRS.values() | list) + [NETWORK_LINK_LOCAL_CIDR, NETWORK_CARRIER_CIDR]) | unique | list | to_json }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agents
+  namespace: {{ application_id }}
+spec:
+  podSelector:
+    matchLabels: {{ broker_pod | to_json }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: &agents
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ AGENT_BROKER_NAMESPACE }}
+      ports:
+        - port: {{ AGENT_BROKER_PORT }}
+  egress:
+    - to: *agents
+      ports:
+{% for port in agent_ports %}
+        - port: {{ port }}
+{% endfor %}
+{% for slice in agent_broker_api %}
+    - to:
+{% for address in slice.endpoints | map(attribute='addresses') | flatten %}
+        - ipBlock:
+            cidr: {{ address }}/{{ 128 if ':' in address else 32 }}
+{% endfor %}
+      ports:
+{% for port in slice.ports %}
+        - port: {{ port.port }}
+{% endfor %}
+{% endfor %}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: agents
+  namespace: {{ AGENT_BROKER_NAMESPACE }}
+spec:
+  hard:
+    pods: "{{ AGENT_BROKER_AGENTS.max_running }}"
+    count/pods: "{{ (AGENT_BROKER_AGENTS.max_running | int) + (AGENT_BROKER_AGENTS.pods.ended | int) }}"
+    limits.cpu: "{{ (AGENT_BROKER_PLATFORMS.values() | map(attribute='cpus') | map('float') | max) * (AGENT_BROKER_AGENTS.max_running | int) }}"
+    limits.memory: "{{ (AGENT_BROKER_PLATFORMS.values() | map(attribute='mem_limit') | map('int') | max) * (AGENT_BROKER_AGENTS.max_running | int) }}"
+    limits.ephemeral-storage: "{{ (AGENT_BROKER_STORAGE | int) * (AGENT_BROKER_AGENTS.max_running | int) }}"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ AGENT_BROKER_NAMESPACE }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+  variables:
+    - name: containers
+      expression: object.spec.containers + object.spec.?initContainers.orValue([])
+  validations:
+    - expression: object.spec.?runtimeClassName.orValue('') == '{{ AGENT_BROKER_RUNTIME }}'
+      message: an agent starts in the sandbox runtime {{ AGENT_BROKER_RUNTIME }} or not at all
+    - expression: "!object.spec.?automountServiceAccountToken.orValue(true)"
+      message: an agent gets no token of the cluster
+    - expression: object.spec.?volumes.orValue([]).all(volume, has(volume.emptyDir))
+      message: an agent mounts nothing but empty folders
+    - expression: variables.containers.all(container, !has(container.envFrom) && container.?env.orValue([]).all(entry, !has(entry.valueFrom)))
+      message: an agent reads no Secret and no ConfigMap
+    - expression: variables.containers.all(container, container.image in {{ images | unique | list | to_json }})
+      message: an agent starts from an image of its platform
+    - expression: variables.containers.all(container, has(container.resources.limits) && 'ephemeral-storage' in container.resources.limits)
+      message: an agent names how much disk it may use
+    - expression: "!has(object.spec.nodeName) && !has(object.spec.nodeSelector) && !has(object.spec.affinity)"
+      message: an agent chooses no server
+    - expression: object.spec.?tolerations.orValue([]).all(each, each.?key.orValue('') in ['node.kubernetes.io/not-ready', 'node.kubernetes.io/unreachable'])
+      message: an agent goes to no server that is closed to others
+    - expression: object.spec.?priority.orValue(0) == 0
+      message: an agent pushes nobody aside
+    - expression: "!has(object.metadata.finalizers) && object.spec.terminationGracePeriodSeconds <= {{ AGENT_BROKER_AGENTS.pods.grace }}"
+      message: an agent goes when it is stopped
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ AGENT_BROKER_NAMESPACE }}-end
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [DELETE]
+        resources: [pods]
+  validations:
+    - expression: request.?options.?gracePeriodSeconds.orValue(0) <= {{ AGENT_BROKER_AGENTS.pods.grace }}
+      message: a stop gives an agent {{ AGENT_BROKER_AGENTS.pods.grace }} seconds and no more
+{% for policy in [AGENT_BROKER_NAMESPACE, AGENT_BROKER_NAMESPACE ~ '-end'] %}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ policy }}
+spec:
+  policyName: {{ policy }}
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ AGENT_BROKER_NAMESPACE }}
+{% endfor %}

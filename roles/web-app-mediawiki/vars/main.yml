@@ -26,7 +26,31 @@ MEDIAWIKI_EXTENSIONS_SEED_MOUNT: "/mnt/mediawiki-extensions"
 MEDIAWIKI_EXTENSIONS_VERSION_MARKER: ".infinito-mediawiki-version"
 MEDIAWIKI_EXTENSIONS_UPDATED_MARKER: ".infinito-mediawiki-updated"
 MEDIAWIKI_EXTENSIONS_DOWNGRADE_RC: 3
+MEDIAWIKI_BUNDLED_DIR: "/usr/src/mediawiki"
 MEDIAWIKI_USER: "{{ lookup('users', 'www-data').username }}"
+MEDIAWIKI_REFRESH_COMMAND: >-
+  {{ ['exec', '-i', '--user', MEDIAWIKI_USER, MEDIAWIKI_LOCAL_CID, 'bash', '-s', '--',
+      MEDIAWIKI_BUNDLED_DIR, MEDIAWIKI_HTML_DIR ~ '/extensions'] if IS_KUBERNETES_MODE
+     else ['run', '--rm', '-i', '--user', '0:0',
+      '--mount', 'type=volume,src=' ~ MEDIAWIKI_VOLUME_EXTENSIONS ~ ',dst=' ~ MEDIAWIKI_EXTENSIONS_SEED_MOUNT,
+      '--entrypoint', 'bash', MEDIAWIKI_CUSTOM_IMAGE_REF, '-s', '--',
+      MEDIAWIKI_HTML_DIR, MEDIAWIKI_EXTENSIONS_SEED_MOUNT] }}
+MEDIAWIKI_EXTENSIONS_MOUNT: "{{ [MEDIAWIKI_HTML_DIR, 'extensions'] | path_join if IS_KUBERNETES_MODE else MEDIAWIKI_EXTENSIONS_SEED_MOUNT }}"
+MEDIAWIKI_RECORD_COMMAND: >-
+  {{ ['exec', '--user', MEDIAWIKI_USER, MEDIAWIKI_LOCAL_CID, 'cp'] if IS_KUBERNETES_MODE
+     else ['run', '--rm', '--user', '0:0',
+      '--mount', 'type=volume,src=' ~ MEDIAWIKI_VOLUME_EXTENSIONS ~ ',dst=' ~ MEDIAWIKI_EXTENSIONS_SEED_MOUNT,
+      '--entrypoint', 'cp', MEDIAWIKI_CUSTOM_IMAGE_REF] }}
+MEDIAWIKI_ADMIN_START: >-
+  {{ 'exec -i -u ' ~ MEDIAWIKI_USER if IS_KUBERNETES_MODE
+     else 'run --rm -i --network ' ~ MEDIAWIKI_NETWORK_DATABASE ~ ' -u ' ~ MEDIAWIKI_USER
+      ~ ' -v ' ~ MEDIAWIKI_VOLUME_IMAGES ~ ':' ~ MEDIAWIKI_HTML_DIR ~ '/images'
+      ~ ' -v ' ~ MEDIAWIKI_VOLUME_EXTENSIONS ~ ':' ~ MEDIAWIKI_HTML_DIR ~ '/extensions'
+      ~ ' -v ' ~ MEDIAWIKI_LOCALSETTINGS_HOST_PATH ~ ':' ~ MEDIAWIKI_LOCALSETTINGS_CONTAINER_PATH ~ ':ro'
+      ~ ' -v ' ~ MEDIAWIKI_LOCAL_MOUNT_DIR ~ ':' ~ MEDIAWIKI_LOCAL_PATH ~ ':ro' }}
+MEDIAWIKI_ADMIN_TARGET: >-
+  {{ lookup('container_address', application_id, entity_name) if IS_KUBERNETES_MODE
+     else SWARM_REGISTRY_PREFIX ~ MEDIAWIKI_CUSTOM_IMAGE ~ ':' ~ MEDIAWIKI_VERSION }}
 MEDIAWIKI_USER_GID: "{{ lookup('users', 'www-data').gid }}"
 
 MEDIAWIKI_NETWORK_DATABASE: "{{ lookup('database', application_id, 'network') }}"

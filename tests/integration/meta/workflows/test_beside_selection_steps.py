@@ -1,4 +1,4 @@
-# covers: .github/workflows/call-validation.yml
+# covers: .github/workflows/call-test-deploy.yml .github/workflows/call-validation.yml
 from __future__ import annotations
 
 import unittest
@@ -9,11 +9,13 @@ from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 
 WORKFLOW = PROJECT_ROOT / ".github/workflows/call-validation.yml"
+DEPLOY = PROJECT_ROOT / ".github/workflows/call-test-deploy.yml"
 CODE = "⬇️ Checkout the code under test"
 NO_AXIS = (
     "pr_scope",
     "whitelist",
     "custom_roles",
+    "db_topology",
     "sweep",
     "chunk_size",
     "beside",
@@ -101,6 +103,21 @@ class TestBesideSelectionSteps(unittest.TestCase):
                 "INFINITO_CI_CHUNK_SIZE": "chunk_size",
             },
         )
+
+    def test_the_planner_sees_the_database_axis_whenever_the_deploy_does(self) -> None:
+        for asked, variable, expected in (
+            ("true", "", "true"),
+            ("", "true", "true"),
+            ("", "", ""),
+        ):
+            context = {
+                "inputs": {"db_topology": asked},
+                "vars": {"INFINITO_CI_DB_TOPOLOGY": variable},
+            }
+            for path in (WORKFLOW, DEPLOY):
+                with self.subTest(path.name, asked=asked, variable=variable):
+                    switch = load_yaml_any(str(path))["env"]["INFINITO_CI_DB_TOPOLOGY"]
+                    self.assertEqual(render(switch, context), expected)
 
     def test_the_caller_reads_what_the_planner_step_wrote(self) -> None:
         output = self.call["outputs"]["beside"]["value"]

@@ -9,6 +9,8 @@ logout:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: true
   bond: 1
   enabled: true
   shared: true
@@ -20,6 +22,10 @@ logout:
   mem_reservation: 256m
   mem_limit: 512m
   pids_limit: 128
+  rights:
+    user: "10001:10001"
+    writable:
+      - /tmp
   ports:
     local:
       http: 8048

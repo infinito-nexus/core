@@ -33,6 +33,7 @@ The role follows Infinito.Nexus conventions:
 - Custom JavaScript injection
 - Desktop integration toggle
 - Health checks via HTTP
+- **No root under Kubernetes:** The forwarder and its MCP adapter run as the users of their images; nginx writes only its process id and its request buffers. Kubernetes is not enabled for this role yet.
 - Network and dependency handling via shared system roles
 
 ## Single sign-on

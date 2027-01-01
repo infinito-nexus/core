@@ -13,5 +13,4 @@ update:
 config:
   plugin_id: alertmanager
   archive: https://github.com/cpanato/mattermost-plugin-alertmanager/releases/download/v0.6.1/alertmanager-0.6.1.tar.gz
-  partner_host: "{{ lookup('container_address', 'web-app-prometheus', 'alertmanager') }}"
-  partner_port: "{{ lookup('config', 'web-app-prometheus', 'services.alertmanager.ports.internal.http') }}"
+  partner_address: "{{ lookup('scrape_target', 'web-app-prometheus', 'alertmanager') }}"

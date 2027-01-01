@@ -65,6 +65,8 @@ fusiondirectory:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: nfrastack/fusiondirectory
   version: "1.5"
   config:

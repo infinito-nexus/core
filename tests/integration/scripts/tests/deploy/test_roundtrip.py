@@ -16,6 +16,7 @@ from typing import NamedTuple
 from cli.meta.ci import roundtrip as entry_check
 from utils.cache.applications import get_variants
 from utils.cache.files import PROJECT_ROOT, read_text
+from utils.modes import KUBERNETES, SWARM
 from utils.roles.display import display_names
 
 DRILL = (
@@ -23,6 +24,7 @@ DRILL = (
 )
 GATE = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "roundtrip.sh"
 MARKER = "==> swarm drill complete: app="
+AFTER_DEPLOY = 'if [ "${INFINITO_DEPLOY_MODE}" = "swarm" ]; then'
 APP = "svc-db-postgres"
 VARIANT_APP = "web-app-nextcloud"
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -31,6 +33,8 @@ MAKE_STUB = FIXTURES / "roundtrip" / "make.sh"
 PRINTING_MAKE_STUB = FIXTURES / "roundtrip" / "make_printing.sh"
 ASSERT_STATE_STUB = FIXTURES / "roundtrip" / "assert" / "state.sh"
 ASSERT_PROXY_PAGE_STUB = FIXTURES / "roundtrip" / "assert" / "proxy_page.sh"
+PASSING_STEP_STUB = FIXTURES / "roundtrip" / "passing_step.sh"
+PROOF_APP_STUB = FIXTURES / "roundtrip" / "proof_app.sh"
 DRILL_TAIL = FIXTURES / "roundtrip" / "drill_tail.sh"
 
 
@@ -212,30 +216,34 @@ def pinned_variant(call: str) -> str:
     return found.group(1) if found else ""
 
 
-def drill_tail(assert_rc: int, page_rc: int) -> subprocess.CompletedProcess:
+def drill_tail(
+    assert_rc: int, page_rc: int = 0, mode: str = SWARM, proof_app: str = ""
+) -> subprocess.CompletedProcess:
     """
     Args:
         assert_rc: the exit status of the stubbed state assertion.
         page_rc: the exit status of the stubbed proxy page assertion.
+        mode: the cluster the lab runs.
+        proof_app: the app the lab names for its proof; empty fails the question.
 
     Returns:
-        The run of the drill from its state assertion to its end.
+        The run of the drill from the end of its deploy to its end.
     """
-    lines = read_text(str(DRILL)).splitlines()
-    start = next(
-        index
-        for index, line in enumerate(lines)
-        if line.endswith('/07_assert_state.sh"')
-    )
+    after_deploy = read_text(str(DRILL)).splitlines().index(AFTER_DEPLOY) + 1
     with tempfile.TemporaryDirectory() as tmp:
+        for step in ("05_seed_content", "06_drain_worker", "09_kill_primary"):
+            (Path(tmp) / f"{step}.sh").symlink_to(PASSING_STEP_STUB)
         (Path(tmp) / "07_assert_state.sh").symlink_to(ASSERT_STATE_STUB)
         (Path(tmp) / "08_assert_proxy_page.sh").symlink_to(ASSERT_PROXY_PAGE_STUB)
+        (Path(tmp) / "python3").symlink_to(PROOF_APP_STUB)
         return subprocess.run(
-            ["bash", str(DRILL_TAIL), str(DRILL), str(start + 1)],
+            ["bash", str(DRILL_TAIL), str(DRILL), str(after_deploy)],
             env={
-                "PATH": os.environ["PATH"],
+                "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}",
+                "STUB_PROOF_APP": proof_app,
                 "SCRIPT_DIR": tmp,
                 "APP_ID": APP,
+                "INFINITO_DEPLOY_MODE": mode,
                 "INFINITO_DISTRO": "arch",
                 "STUB_ASSERT_RC": str(assert_rc),
                 "STUB_PAGE_RC": str(page_rc),
@@ -256,6 +264,26 @@ class TestRoundtripMarker(unittest.TestCase):
             done.stdout.splitlines(),
             ["asserted", "page asserted", f"{MARKER}{APP} distro=arch"],
         )
+
+    def test_a_kubernetes_drill_skips_the_steps_of_swarm(self) -> None:
+        done = drill_tail(1, mode=KUBERNETES, proof_app=VARIANT_APP)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(
+            done.stdout.splitlines(),
+            [f"==> kubernetes drill complete: app={APP} distro=arch"],
+        )
+
+    def test_the_app_the_lab_names_takes_a_certificate_to_three_servers(self) -> None:
+        done = drill_tail(1, mode=KUBERNETES, proof_app=APP)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        tried, end = done.stdout.splitlines()
+        self.assertRegex(tried, "^ran .*test_three_servers$")
+        self.assertIn(f"app={APP}", end)
+
+    def test_a_lab_that_names_no_app_fails_the_drill(self) -> None:
+        done = drill_tail(1, mode=KUBERNETES)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual("", done.stdout)
 
     def test_a_failed_assertion_emits_no_marker(self) -> None:
         for state, page in ((1, 0), (0, 1)):

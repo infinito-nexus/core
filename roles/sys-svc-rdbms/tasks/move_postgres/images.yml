@@ -63,3 +63,4 @@
     POSTGRES_VERSION: "{{ _move_version }}"
     POSTGRES_VERSION_MAJOR: "{{ _move_version | regex_replace('^([0-9]+).*', '\\1') }}"
     POSTGRES_LIBRARIES: "{{ _move.libraries }}"
+    POSTGRES_HA: false

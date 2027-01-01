@@ -42,7 +42,6 @@ GRAFANA_LOG_ALERT_TITLE: "Critical line in an application log"
 GRAFANA_PROMETHEUS_ROLE: "web-app-prometheus"
 # nocheck: users-from-meta Grafana datasource uid, no system or container user
 GRAFANA_PROMETHEUS_DATASOURCE_UID: "prometheus"
-GRAFANA_PROMETHEUS_NETWORK: "{{ GRAFANA_PROMETHEUS_ROLE | entity_name }}"
 GRAFANA_ALERTMANAGER_RECEIVER: "alertmanager"
 
 GRAFANA_LOG_PROBE_APPLICATION: "svc-prx-openresty"

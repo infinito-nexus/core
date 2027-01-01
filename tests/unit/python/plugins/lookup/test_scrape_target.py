@@ -57,6 +57,23 @@ def _run(terms, *, variables, apps=None, **kwargs):
 
 
 class TestScrapeTargetLookup(unittest.TestCase):
+    def test_kubernetes_mode_names_the_service_of_the_pods(self):
+        variables = {"DEPLOYMENT_MODE": "kubernetes"}
+        self.assertEqual(
+            _run(["web-app-prometheus", "alertmanager"], variables=variables),
+            ["alertmanager.web-app-prometheus.svc:9093"],
+        )
+
+    def test_kubernetes_mode_leaves_the_compose_host_out(self):
+        self.assertEqual(
+            _run(
+                ["web-app-prometheus", "node-exporter"],
+                variables={"DEPLOYMENT_MODE": "kubernetes"},
+                compose_host="host.docker.internal",
+            ),
+            ["node-exporter.web-app-prometheus.svc:9100"],
+        )
+
     def test_missing_application_id_raises(self):
         with self.assertRaises(AnsibleError):
             _run([], variables={"DEPLOYMENT_MODE": "swarm"})

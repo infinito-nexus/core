@@ -1,0 +1,9 @@
+---
+- name: "🎬 Stage the files the presentation reads of {{ path_infinito_output.stdout }}"
+  ansible.builtin.script:
+    cmd: >-
+      {{ role_path }}/files/shell/stage_source.sh
+      {{ path_infinito_output.stdout | quote }}
+      {{ NAVIGATOR_POD_SOURCE | quote }}
+  register: navigator_pod_source
+  changed_when: "'CHANGED' in navigator_pod_source.stdout"

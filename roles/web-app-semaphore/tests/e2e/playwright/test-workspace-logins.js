@@ -34,6 +34,7 @@ const EXPORT_SHARED = "export-shared";
 const TENANT_EXPORT = "tenant-export";
 const PROBE_CALL_MS = 30_000;
 const PROBE_TEXT = `set -u
+# nocheck: inline-python  probe.sh runs this text from the PROBE_SCRIPT task variable on the runner, where no file of this suite exists
 exec python3 - "$@" <<'PY'
 import json, os, ssl, sys, urllib.error, urllib.request
 addr = os.environ.get("BAO_ADDR", "").rstrip("/")

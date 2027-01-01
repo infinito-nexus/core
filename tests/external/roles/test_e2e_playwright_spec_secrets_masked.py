@@ -112,7 +112,15 @@ def leaks(text: str) -> bool:
     )
 
 
-def fetch(case: unittest.TestCase, argv: list[str], seconds: int, what: str) -> None:
+def fetch(
+    case: unittest.TestCase,
+    argv: list[str],
+    seconds: int,
+    what: str,
+    *,
+    role: Path,
+    title: str,
+) -> None:
     """Run a step that reaches a registry, skipping the case on a network failure and failing it on any other.
 
     Args:
@@ -120,32 +128,36 @@ def fetch(case: unittest.TestCase, argv: list[str], seconds: int, what: str) -> 
         argv: the command, which handles no secret.
         seconds: how long it may take.
         what: the step, for the warning.
+        role: the role the test is about, for the warning.
+        title: the title of the warning.
     """
     try:
         done = subprocess.run(
             argv, capture_output=True, text=True, timeout=seconds, check=False
         )
     except subprocess.TimeoutExpired:
-        skip(case, f"{what} timed out after {seconds} s")
+        skip(case, f"{what} timed out after {seconds} s", role=role, title=title)
     if done.returncode == 0:
         return
     lines = done.stderr.strip().splitlines() or [f"exit {done.returncode}"]
     if NETWORK_FAILURE.search(done.stderr):
-        skip(case, f"{what} failed: {lines[-1]}")
+        skip(case, f"{what} failed: {lines[-1]}", role=role, title=title)
     case.fail(f"{what} failed: {lines[-1]}")
 
 
-def skip(case: unittest.TestCase, reason: str) -> NoReturn:
+def skip(case: unittest.TestCase, reason: str, *, role: Path, title: str) -> NoReturn:
     """Skip the case with a warning annotation that names the reason.
 
     Args:
         case: the test case to skip.
         reason: what kept the real run from finishing.
+        role: the role the test is about.
+        title: the title of the warning.
     """
     warning(
         f"the real run was skipped: {reason}",
-        title=TITLE,
-        file=str(ROLE.relative_to(PROJECT_ROOT) / ROLE_FILE_META_SERVICES),
+        title=title,
+        file=str(role.relative_to(PROJECT_ROOT) / ROLE_FILE_META_SERVICES),
     )
     raise unittest.SkipTest(reason)
 
@@ -160,7 +172,9 @@ def real_run(case: unittest.TestCase) -> tuple[int, str, str]:
         The masker's exit code, everything it printed and the JUnit report.
     """
     reference, version = image()
-    fetch(case, ["docker", "pull", "--quiet", reference], PULL_SECONDS, reference)
+    said = {"role": ROLE, "title": TITLE}
+    pull = ["docker", "pull", "--quiet", reference]
+    fetch(case, pull, PULL_SECONDS, reference, **said)
     user = [f"--user={os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp"]
     with tempfile.TemporaryDirectory() as tmp:
         stage, reports = Path(tmp, "stage"), Path(tmp, "reports")
@@ -185,6 +199,7 @@ def real_run(case: unittest.TestCase) -> tuple[int, str, str]:
             ],
             INSTALL_SECONDS,
             f"@playwright/test@{version} from the npm registry",
+            **said,
         )
         helper = [sys.executable, "-I", "-B", str(HELPER)]
         created = subprocess.run(

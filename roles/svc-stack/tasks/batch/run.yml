@@ -33,6 +33,7 @@
 - name: "✅ P3 | Validate the vhosts the front batch rendered"
   when:
     - IS_STACK_HOST | bool
+    - not IS_KUBERNETES_MODE
     - front_proxy_batch_vhosts | length > 0
   block:
     - name: "✅ Test the OpenResty config with every rendered vhost"

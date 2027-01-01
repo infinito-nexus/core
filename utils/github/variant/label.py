@@ -14,6 +14,7 @@ from utils.github.variant.pools import (
     FILESYSTEMS,
     MODES,
 )
+from utils.github.variant.topology import TOPOLOGIES
 from utils.networks.reachability import CLEARNET, NODE_MODES
 from utils.roles.display import VARIANT_SEPARATOR
 from utils.symbol_glossary import to_emoji, to_word
@@ -49,6 +50,7 @@ LABEL_RE = re.compile(
     r"(?P<distro>" + _alternation(DISTROS) + r")?️?"
     r"(?P<filesystem>" + _alternation(FILESYSTEMS) + r")?️?"
     r"(?P<architecture>" + _alternation(ARCHITECTURES) + r")?️?"
+    r"(?P<topology>" + _alternation(TOPOLOGIES) + r")?️?"
     r"(?P<engine>" + _alternation(ENGINES) + r")?️?"
     r"(?P<migration>" + _alternation(tuple(MIGRATION_GLYPH_WORDS)) + r")?️?"
     r"(?P<part>" + _alternation(tuple(PART_GLYPH_WORDS)) + r")?️?"
@@ -74,6 +76,7 @@ class Label(NamedTuple):
     filesystem: str = ""
     architecture: str = ""
     vpn: bool = False
+    db_topology: str = ""
     engine: str = ""
     migration: bool = False
     part: str = ""
@@ -120,6 +123,7 @@ def parse_label(name: str) -> Label | None:
         to_word(match.group("filesystem") or ""),
         to_word(match.group("architecture") or ""),
         match.group("vpn") is not None,
+        to_word(match.group("topology") or ""),
         to_word(match.group("engine") or ""),
         bool(migration) and MIGRATION_GLYPH_WORDS[to_word(migration)],
         PART_GLYPH_WORDS.get(to_word(match.group("part") or ""), ""),
@@ -137,6 +141,7 @@ def artifact_slug(
     vpn: bool = False,
     migration: bool = False,
     part: str = "",
+    db_topology: str = "",
 ) -> str:
     """What identifies one deploy job's artifacts.
 
@@ -156,6 +161,7 @@ def artifact_slug(
         distro,
         filesystem,
         architecture,
+        db_topology,
         "migration" if migration else "",
         part,
     )

@@ -12,3 +12,12 @@ dnsmasq:
   mounts:
     - service: pihole
       target: /etc/dnsmasq.d
+
+pod:
+  type: bind
+  source: "{{ [lookup('container', 'web-app-pihole', 'directories.services'), 'pod'] | path_join }}"
+  mounts:
+    - service: pihole
+      target: /opt/infinito-pod
+      read_only: true
+      when: "{{ IS_KUBERNETES_MODE }}"

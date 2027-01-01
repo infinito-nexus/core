@@ -181,7 +181,7 @@ def render_site(site, values, tasks=None, source=None):
     index = next(
         i
         for i, (task, _) in enumerate(flat)
-        if site.template in str(task.get("ansible.builtin.command", {}).get("stdin"))
+        if site.template in str(task.get("ansible.builtin.shell", {}).get("stdin"))
     )
     engine = Templar(
         loader=DataLoader(), variables={**sources(), **flat[index][1], **values}

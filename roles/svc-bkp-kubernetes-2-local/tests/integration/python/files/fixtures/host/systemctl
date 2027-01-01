@@ -1,0 +1,14 @@
+#!/bin/bash
+# Arguments: those of systemctl
+# Environment:
+#   UNIT     the unit that is installed
+#   PROGRAM  what it starts, its words with a blank between them
+set -euo pipefail
+
+if [[ "$1" == "list-unit-files" ]]; then
+    echo "${UNIT} static"
+    exit
+fi
+[[ "$*" == "start ${UNIT}" ]]
+read -ra words <<<"${PROGRAM}"
+exec "${words[@]}"

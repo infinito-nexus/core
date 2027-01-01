@@ -5,6 +5,7 @@
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_image', application_id, 'collabora') }}
     {{ lookup('compose_only', 'container_name', COLLABORA_CONTAINER) }}
+    {% if not IS_KUBERNETES_MODE %}
     security_opt:
       - "seccomp={{ COLLABORA_SECCOMP_PROFILE }}"
       - apparmor=unconfined
@@ -19,6 +20,7 @@
       - SYS_CHROOT
       - CHOWN
       - FOWNER
+    {% endif %}
     {% endif %}
     {{ lookup('container_ports', ['collabora', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}

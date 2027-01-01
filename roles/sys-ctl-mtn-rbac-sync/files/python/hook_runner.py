@@ -2,6 +2,7 @@ import contextlib
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -9,6 +10,7 @@ from pathlib import Path
 ALL_ROLES = "*"
 LAST_RUN_FILE = "last_run.json"
 MEMBERS_FILE_VARIABLE = "RBAC_SYNC_MEMBERS_FILE"
+NO_PODS = "No such container"
 
 
 def reads_members_file(hook):
@@ -41,16 +43,51 @@ def members_env(hook, members):
     return env
 
 
+def running_pods(container_bin, pods, run):
+    """Return the name of the hook's pods, or an empty string while they do not run.
+
+    Args:
+        container_bin: path of the ``container`` wrapper.
+        pods: ``<role>/<service>`` or ``<service>.<role>.svc``.
+        run: ``subprocess.run`` or a stand-in.
+
+    Raises:
+        subprocess.SubprocessError: the cluster gave no answer; it says why.
+    """
+    found = run(
+        [
+            container_bin,
+            "inspect",
+            "--type",
+            "container",
+            "--format",
+            "{{.State.Running}}",
+            pods,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if found.returncode and NO_PODS not in found.stderr:
+        raise subprocess.SubprocessError(found.stderr.strip())
+    return pods if found.stdout.strip() == "true" else ""
+
+
 def local_container(container_bin, hook, run, any_slot):
-    """Return the id of the hook's running container on this node, or an empty string.
+    """Return the id of the hook's running container on this node, its running pods, or an empty string.
 
     Args:
         container_bin: path of the ``container`` wrapper.
         hook: the parsed hook.
         run: ``subprocess.run`` or a stand-in.
         any_slot: whether a swarm container of any task slot qualifies; false restricts it to task slot 1.
+
+    Raises:
+        SubprocessError: the engine or the cluster gave no answer.
     """
     target = hook["container"]
+    if "pods" in target:
+        return running_pods(container_bin, target["pods"], run)
     if "swarm_service" in target:
         selector = f"label=com.docker.swarm.service.name={target['swarm_service']}"
     else:

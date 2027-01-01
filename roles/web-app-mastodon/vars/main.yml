@@ -16,6 +16,8 @@ MASTODON_MIGRATE_CONTAINER: "{{ lookup('config', application_id, 'services.masto
 MASTODON_MIGRATE_SERVICE_NAME: "migrate"
 
 MASTODON_RUNTIME_OWNER: "{{ lookup('users', 'mastodon').uid }}:{{ lookup('users', 'mastodon').gid }}"
+MASTODON_SWITCH_TO_ROOT: "{{ '' if IS_KUBERNETES_MODE else '-u root' }}"
+MASTODON_POD_TMPDIR: "{{ [lookup('config', application_id, 'services.mastodon.rights.filled') | first, 'cache'] | path_join }}"
 MASTODON_PUBLIC_SYSTEM_DIR: "{{ lookup('volume', application_id, 'data').target }}"
 
 MASTODON_LOG_LEVEL: "{{ 'debug' if lookup('debug') | bool else lookup('config', application_id, 'services.mastodon.log_level') }}"

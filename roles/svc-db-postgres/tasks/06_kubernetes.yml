@@ -1,0 +1,153 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "🛑 Refuse the cluster of a customer, before the first change"
+  ansible.builtin.assert:
+    that: KUBERNETES_ACCESS | length == 0
+    fail_msg: >-
+      {{ application_id }} runs on the cluster of svc-k3s-member only, so nothing was changed.
+      Its operator needs kinds and webhooks that the deploy account of a customer's cluster may not create.
+    quiet: true
+  run_once: true
+
+- name: "📊 Learn the addresses of every server"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/addresses.yml') }}"
+
+- name: "🔎 Learn what runs already"
+  include_tasks:
+    file: utils/kubernetes_clusters.yml
+    apply:
+      run_once: true
+
+- name: "🔎 Read the servers and the storage classes"
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - nodes,storageclasses
+      - --output=json
+  register: postgres_cluster_servers_read
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  changed_when: false
+
+- name: "📇 Keep what the cluster has"
+  ansible.builtin.set_fact:
+    postgres_cluster_servers: "{{ (postgres_cluster_servers_read.stdout | from_json)['items'] }}"
+  run_once: true
+
+- name: "⚠️ Name what the operator does not support, because a cluster runs already"
+  ansible.builtin.debug:
+    msg: "{{ postgres_cluster_servers | postgres_version_gaps(POSTGRES_OPERATOR_VERSIONS) }}"
+  run_once: true
+  when:
+    - postgres_clusters | length > 0
+    - postgres_cluster_servers | postgres_version_gaps(POSTGRES_OPERATOR_VERSIONS) | length > 0
+
+- name: "🛑 Refuse a cluster that cannot run the engine, before the first change"
+  ansible.builtin.assert:
+    that: postgres_cluster_lacks | length == 0
+    fail_msg: "{{ ['The cluster cannot run this PostgreSQL, so nothing was changed.'] + postgres_cluster_lacks }}"
+    quiet: true
+  run_once: true
+  vars:
+    postgres_cluster_lacks: >-
+      {{
+        (POSTGRES_VERSION | postgres_release_gaps(POSTGRES_CLUSTER.tag, postgres_clusters | map(attribute='spec.imageName')))
+        + (POSTGRES_CLUSTER.name | postgres_name_gaps(postgres_clusters | map(attribute='metadata.name')))
+        + (postgres_cluster_servers | postgres_cluster_gaps(
+          POSTGRES_CLUSTER.instances, POSTGRES_CLUSTER.storage_class, postgres_clusters
+        ))
+        + ([] if postgres_clusters else postgres_cluster_servers | postgres_version_gaps(POSTGRES_OPERATOR_VERSIONS))
+        + (POSTGRES_CLUSTER_SETTINGS | postgres_memory_gaps)
+        + (postgres_cluster_servers | postgres_volume_gaps(
+          POSTGRES_CLUSTER.storage, POSTGRES_CLUSTER.storage_class, postgres_clusters
+        ))
+      }}
+
+- name: "🕸️ Try the network before the first instance exists"
+  when: postgres_clusters | length == 0
+  block:
+    - name: "🧪 Try whether the cluster enforces the rules of the network"
+      kubernetes_probe:
+        kubeconfig: ""
+        namespace: "{{ application_id }}-check"
+        image: "{{ KUBERNETES_BUSYBOX_IMAGE }}"
+        program: "{{ lookup('file', lookup('path_absolute', 'roles/svc-k8s-api/files/shell/probe.sh')) }}"
+        pushed_image: ""
+        pull_config: ""
+        resolver: "{{ NETWORK_KUBERNETES_DNS_RESOLVER }}"
+        domain: "{{ NETWORK_KUBERNETES_DOMAIN }}"
+        dns_rule: "{{ NETWORK_KUBERNETES_DNS_RULE }}"
+        closed_ranges: "{{ NETWORK_KUBERNETES_CLOSED_CIDRS }}"
+        timeout: "{{ lookup('timeout', 120) | int }}"
+        tests:
+          - network policies
+        temporary: true
+      register: postgres_network
+      delegate_to: "{{ STACK_HOST }}"
+      run_once: true
+
+    - name: "🛑 Refuse a network without rules, before the first change"
+      ansible.builtin.assert:
+        that: postgres_network.missing | length == 0
+        fail_msg: "{{ ['The cluster cannot run this PostgreSQL, so nothing was changed.'] + postgres_network.missing }}"
+        quiet: true
+      run_once: true
+
+- name: "🪜 Keep which images the instances get one after the other"
+  ansible.builtin.set_fact:
+    postgres_images: "{{ postgres_clusters | postgres_image_steps(POSTGRES_CLUSTER.name, POSTGRES_CLUSTER_SETTINGS.image) }}"
+    postgres_lost: "{{ postgres_cluster_servers | postgres_lost_places(POSTGRES_CLUSTER.instances) }}"
+  run_once: true
+
+- name: "🛞 Run the operator that starts the instances and picks the writer"
+  include_role:
+    name: "{{ POSTGRES_OPERATOR }}"
+  when: run_once_svc_db_cloudnativepg is not defined
+
+- name: "🔎 Learn what runs now, because the operator took a while"
+  include_tasks:
+    file: utils/kubernetes_clusters.yml
+    apply:
+      run_once: true
+
+- name: "📇 Keep which settings wait for a lost server"
+  ansible.builtin.set_fact:
+    postgres_waiting: >-
+      {{
+        application_id | postgres_held_back(POSTGRES_CLUSTER_SETTINGS | combine({
+          'held': postgres_clusters, 'pods': postgres_pods, 'lost': postgres_lost,
+        }))
+      }}
+  run_once: true
+
+- name: "⚠️ Name the settings that wait for a lost server"
+  ansible.builtin.debug:
+    msg: "{{ postgres_waiting }}"
+  run_once: true
+  when: postgres_waiting | length > 0
+
+- name: "🐘 Apply the cluster and its proxies and wait until they run"
+  kubernetes_engine:
+    namespace: "{{ application_id }}"
+    labels: "{{ POSTGRES_CLUSTER_LABELS }}"
+    part: ""
+    manifests: >-
+      {{
+        application_id | postgres_engine_manifests(POSTGRES_CLUSTER_SETTINGS | combine({
+          'image': postgres_image, 'held': postgres_clusters, 'pods': postgres_pods, 'lost': postgres_lost,
+        })) | to_json
+      }}
+    kinds:
+      - "{{ POSTGRES_CLUSTER_KIND }}"
+      - ConfigMap
+    kept: "{{ ['Cluster'] + (['ConfigMap'] if postgres_waiting else []) }}"
+    lost: "{{ postgres_lost }}"
+    timeout: "{{ lookup('timeout', 1200) | int }}"
+    grace: "{{ lookup('timeout', 180) | int }}"
+  loop: "{{ postgres_images }}"
+  loop_control:
+    loop_var: postgres_image
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true

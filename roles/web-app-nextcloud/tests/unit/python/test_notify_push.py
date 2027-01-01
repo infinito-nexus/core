@@ -210,7 +210,7 @@ def _render_nginx(template: str, *, enabled: bool) -> str:
         "domain": "next.cloud.example",
         "NEXTCLOUD_PORT": 8001,
         "NEXTCLOUD_NOTIFY_PUSH_ENABLED": enabled,
-        "NEXTCLOUD_NOTIFY_PUSH_SERVICE": "notify_push",
+        "NEXTCLOUD_NOTIFY_PUSH_HOST": "notify_push",
         "NEXTCLOUD_NOTIFY_PUSH_PORT": 7867,
         "NEXTCLOUD_NOTIFY_PUSH_LOCATION": ROLE_VARS["NEXTCLOUD_NOTIFY_PUSH_LOCATION"],
     }

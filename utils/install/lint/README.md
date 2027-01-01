@@ -52,6 +52,7 @@ def ensure() -> None:
 | `ansible` | `ansible_commands`, `ansible_collections`, `ansible_lint` |
 | `python` | `shfmt`, `ruff` |
 | `shellcheck` | `shellcheck` |
+| `kubernetes` | `kubeconform` |
 | `markdown` | `markdownlint_cli2` |
 | `makefile` | `mbake` |
 | `javascript` | `eslint` |

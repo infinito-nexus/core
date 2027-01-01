@@ -22,6 +22,9 @@
       - "{{ LOG_COLLECTOR_JOURNAL_PATH }}:{{ LOG_COLLECTOR_JOURNAL_PATH }}:ro"
       - "/run/log/journal:/run/log/journal:ro"
       - "/etc/machine-id:/etc/machine-id:ro"
+      {% if IS_KUBERNETES_MODE %}
+      - "{{ LOG_COLLECTOR_POD_LOGS }}:{{ LOG_COLLECTOR_POD_LOGS }}:ro"
+      {% endif %}
       - "{{ LOG_COLLECTOR_CONFIG_HOST }}:{{ LOG_COLLECTOR_CONFIG_CONTAINER }}:ro"
       - "{{ [LOG_COLLECTOR_DIR, 'data'] | path_join }}:{{ LOG_COLLECTOR_STORAGE_CONTAINER }}"
       {% if LOG_COLLECTOR_CA_ENABLED | bool %}

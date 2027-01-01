@@ -66,6 +66,11 @@ class TestComposeRestartLookup(unittest.TestCase):
         result = lm.run([], variables=vars_)
         self.assertEqual(result, ['restart: "unless-stopped"'])
 
+    def test_kubernetes_mode_emits_the_policy_for_the_render_backend(self):
+        vars_ = {"DEPLOYMENT_MODE": "kubernetes"}
+        lm = self._make(vars_)
+        self.assertEqual(lm.run(["no"], variables=vars_), ['restart: "no"'])
+
     def test_explicit_arg_wins_over_constant(self):
         vars_ = {"DEPLOYMENT_MODE": "compose", "DOCKER_RESTART_POLICY": "always"}
         lm = self._make(vars_)

@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
+from utils.modes import SWARM
 from utils.roles.applications.services.registry import (
     build_service_registry_from_roles_dir,
 )
@@ -206,7 +207,7 @@ def parts_of(app: str, variant: str, mode: str) -> tuple[str, ...]:
         with a third job and one of :data:`BROWSER_PARTS` per browser job;
         :data:`WHOLE` for every other.
     """
-    if mode != "swarm" or not variant.isdigit():
+    if mode != SWARM or not variant.isdigit():
         return WHOLE
     if int(variant) not in declared_variants(app):
         return WHOLE

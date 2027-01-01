@@ -20,6 +20,29 @@ by `compose/swarm/playbook.yml` over `ansible_connection: docker` (Ansible never
 uses ssh here); swarm init/join itself happens inside the deploy via the
 `svc-swarm-node` role, not in any bring-up script.
 
+## Kubernetes 🛞
+
+With `INFINITO_DEPLOY_MODE=kubernetes` the same lab runs a k3s cluster in place of the swarm.
+It always has 3 control servers and 1 worker, so losing one server leaves a majority.
+[`kubernetes.override.yml`](../../../../compose/swarm/kubernetes.override.yml) gives these four containers a cgroup namespace of their own and volumes for the data of k3s, because the kubelet works neither on the runner's cgroup tree nor on an overlay filesystem.
+
+[`utils.tests.kubernetes.matrix`](../../../../utils/tests/kubernetes/matrix.py) deploys one pinned variant and deploys it again as an update.
+A CI row names every role that does not run in this mode in `disable`. A start by hand has to do the same; the validation of the inventory lists the roles that are missing there.
+The drain, the steps 05 to 08 and the backup drill of the Docker volumes exist only for swarm.
+
+The run of `svc-ai-tika` then tries what this mode promises:
+
+- [`playbook-lab-kubernetes.yml`](../../../../playbook-lab-kubernetes.yml) applies OpenResty and Tika a second time, which may change nothing. From the backup host, which is no part of the cluster, it asks OpenResty on ports 80 and 443 of every server. It calls `exec`, `logs`, `inspect` and `restart` of the container wrapper for both, and expects that both namespaces refuse a pod with root.
+- [`customer.py`](../../../../utils/tests/kubernetes/customer.py) follows the [guide for a customer's cluster](../../../../docs/administration/kubernetes.md) from the backup host, which is no part of the cluster. It takes away the version, the storage class, the network policies, the way in, a right and the level of Pod Security one after the other, and expects each time that the check names it. In the end it deploys Tika with the small account.
+- [`test_three_servers.py`](../../../../roles/sys-ctl-mtn-cert-renew/tests/integration/python/test_three_servers.py) renews the certificate of OpenResty on all servers while a client asks each of them all the time. It does so with every server on, with one server off, with a new pod that does not start and with a renewal that is killed halfway. It runs last, because it removes the namespace of OpenResty.
+
+The run of `svc-bkp-kubernetes-2-local` has Typesense beside it, an app with a volume.
+[`playbook-lab-kubernetes-backup.yml`](../../../../playbook-lab-kubernetes-backup.yml) writes a marker into that volume, starts the backup, changes the marker, runs `recover.py` and compares the marker with the one that was saved.
+It does not prove the dump and the replay of a database, because no app that runs on Kubernetes has a database of its own yet.
+
+The filesystem of the matrix row reaches Docker's data in the containers, not the data of k3s.
+The job summary says "not reached" for that reason, and that the drawn vulnerability engine scanned nothing.
+
 ## Flow
 
 ```mermaid
@@ -153,6 +176,7 @@ the cluster declaration (image, containers, network, DNS play) in
 | bring-up | `utils/topology/base.sh` | SPOT: node names + NFS export/state paths (sourced, not run) |
 | bring-up | `utils/topology/export.sh` | write the topology SPOT into `$GITHUB_ENV` |
 | bring-up | `compose/swarm/compose.yml` + `compose/swarm/Dockerfile` | declare the 5 node containers, node image + lab network (compose SPOT) |
+| bring-up | `compose/swarm/kubernetes.override.yml` | Kubernetes lab only: cgroup namespace and k3s volumes of the 4 cluster nodes |
 | bring-up | `routine/01_bootstrap.sh` | host side: pre-clean, `compose build` + one `compose up`, sudo `.deb` build, then the play |
 | bring-up | `compose/swarm/playbook.yml` | node side over docker connection: systemd wait, NFS-export wipe, lab DNS, repo + `.deb` install |
 | deploy | `routine/02_provision_inventory.sh` | provision the per-round inventory |
@@ -161,12 +185,13 @@ the cluster declaration (image, containers, network, DNS play) in
 | deploy | `routine/04_verify_reachable.sh` | probe the app is reachable in-cluster |
 | deploy | [`room.py`](../../../../utils/tests/swarm/room.py) via `matrix.py` | prune the manager and both workers before the backup host deploys, since every node shares the disk of the runner |
 | deploy | `routine/backup/base.sh` (+ per-host routines in [`routine/backup/`](routine/backup/)) | backup+restore DR drill between rounds |
-| deploy | `utils/clean/purge_stacks.sh` | remove prior-round stacks between rounds |
+| deploy | `utils/clean/purge_stacks.sh` | remove prior-round stacks, their vhosts on the stack host and their volumes between rounds |
 | chaos | `routine/05_seed_content.sh` | seed a marker on the NFS volume |
 | chaos | `routine/06_drain_worker.sh` | drain the app's worker + force reschedule |
 | chaos | `routine/07_assert_state.sh` | assert the marker + reachability survived |
 | chaos | `routine/08_assert_proxy_page.sh` | MediaWiki with Matomo only: ask the proxy for a wiki page as often as there are replicas, a sample because the proxy picks the replica, and assert the Matomo script inside its head element and no content security policy in a meta element |
 | teardown | `utils/collect/diagnostics.sh` | write stack/service diagnostics on failure, one file per topic under the rescue dir |
+| teardown | `utils/collect/kubernetes.sh` | the same for a Kubernetes lab: the k3s journal and the pod logs of every node and the tables of `kubectl`, never its descriptions, because those show the passwords of the apps |
 | teardown | `../utils/rescue/index.sh` | list the collected rescue tree so a reader knows what the artifact holds |
 | teardown | `utils/collect/playwright_reports.sh` | pull Playwright reports from the manager into `/tmp/playwright-artifacts/<distro>/<app>` |
 | teardown | `utils/collect/topology_summary.sh` | render the node list + service placement into `$GITHUB_STEP_SUMMARY` |

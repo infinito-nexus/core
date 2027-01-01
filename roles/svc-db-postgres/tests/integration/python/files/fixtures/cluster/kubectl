@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""A cluster that keeps what is applied.
+
+Environment:
+    CLUSTER: the file it is kept in. A client answers with ``said`` of that file,
+        once its login and its database are there and a rule lets it in. An
+        object listed in ``held`` cannot be deleted.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+PART = "infinito.nexus/part"
+PLURALS = {
+    "databases.postgresql.cnpg.io": "Database",
+    "databaseroles.postgresql.cnpg.io": "DatabaseRole",
+    "networkpolicies": "NetworkPolicy",
+    "secrets": "Secret",
+    "namespace": "Namespace",
+}
+
+
+def parsed() -> argparse.Namespace:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("act")
+    parser.add_argument("what", nargs="*")
+    parser.add_argument("--namespace", default="")
+    parser.add_argument("--selector", default="")
+    parser.add_argument("--for", dest="state", default="")
+    parser.add_argument("--timeout")
+    parser.add_argument("--filename")
+    parser.add_argument("--server-side", action="store_true")
+    parser.add_argument("--ignore-not-found", action="store_true")
+    return parser.parse_args()
+
+
+def chosen(objects: list[dict[str, Any]], args: argparse.Namespace) -> list[Any]:
+    kinds = {PLURALS[word] for word in args.what[0].split(",")}
+    names = args.what[1:]
+    return [
+        item
+        for item in objects
+        if item["kind"] in kinds
+        and item["metadata"].get("namespace", "") == args.namespace
+        and (not names or item["metadata"]["name"] in names)
+        and (
+            not args.selector
+            or args.selector == f"{PART}={item['metadata']['labels'].get(PART)}"
+        )
+    ]
+
+
+def reaches(objects: list[dict[str, Any]], client: dict[str, Any]) -> bool:
+    """
+    Args:
+        objects: what the cluster holds.
+        client: a Job.
+
+    Returns:
+        Whether it would get an answer: with the password of its login, for a
+        database of this login, from a namespace the engine lets in.
+    """
+    space = client["metadata"]["namespace"]
+    (container,) = client["spec"]["template"]["spec"]["containers"]
+    given = {item["name"]: item.get("value") for item in container["env"]}
+    engine = given["PGHOST"].split(".")[1]
+    secrets = {
+        (item["metadata"]["namespace"], item["metadata"]["name"]): {
+            key: base64.b64decode(value) for key, value in item["data"].items()
+        }
+        for item in objects
+        if item["kind"] == "Secret"
+    }
+    used = next(
+        secrets[space, item["valueFrom"]["secretKeyRef"]["name"]][
+            item["valueFrom"]["secretKeyRef"]["key"]
+        ]
+        for item in container["env"]
+        if item["name"] == "PGPASSWORD"
+    )
+    logins = {
+        item["spec"]["name"]: secrets[engine, item["spec"]["passwordSecret"]["name"]]
+        for item in objects
+        if item["kind"] == "DatabaseRole"
+    }
+    owners = {
+        item["spec"]["name"]: item["spec"]["owner"]
+        for item in objects
+        if item["kind"] == "Database"
+    }
+    let_in = [
+        name
+        for item in objects
+        if item["kind"] == "NetworkPolicy" and item["metadata"]["namespace"] == engine
+        for rule in item["spec"].get("ingress", [])
+        for peer in rule["from"]
+        for word in peer["namespaceSelector"]["matchExpressions"]
+        for name in word["values"]
+    ]
+    return (
+        logins[given["PGUSER"]]["password"] == used
+        and owners[given["PGDATABASE"]] == given["PGUSER"]
+        and space in let_in
+    )
+
+
+def main() -> int:
+    args = parsed()
+    path = Path(os.environ["CLUSTER"])
+    state = json.loads(path.read_text())
+    objects = state["objects"]
+    if args.act == "apply":
+        objects += json.load(sys.stdin)["items"]
+    elif args.act == "delete":
+        gone = chosen(objects, args)
+        held = [item for item in gone if item["kind"] in state["held"]]
+        if held:
+            print("timed out waiting for the condition", file=sys.stderr)
+            return 1
+        spaces = [
+            item["metadata"]["name"] for item in gone if item["kind"] == "Namespace"
+        ]
+        state["objects"] = [
+            item
+            for item in objects
+            if item not in gone and item["metadata"].get("namespace") not in spaces
+        ]
+    else:
+        jobs = [
+            item
+            for item in objects
+            if item["kind"] == "Job" and item["metadata"]["namespace"] == args.namespace
+        ]
+        is_client = args.what[0].startswith("job/")
+        if is_client and not (state["said"] and reaches(objects, jobs[0])):
+            print("no connection", file=sys.stderr)
+            return 1
+        if not is_client and not chosen(objects, args):
+            print("no matching resources found", file=sys.stderr)
+            return 1
+        if args.act == "logs":
+            print(state["said"])
+    path.write_text(json.dumps(state))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

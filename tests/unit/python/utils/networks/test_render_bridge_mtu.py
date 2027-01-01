@@ -4,7 +4,8 @@ from __future__ import annotations
 import unittest
 
 from utils.cache.yaml import load_yaml_str
-from utils.networks.render import BRIDGE_MTU_OPTION, render_compose_networks
+from utils.networks.internal import BRIDGE_MTU_OPTION
+from utils.networks.render import render_compose_networks
 
 from ._render_helpers import _const_lookup_config, _const_lookup_database, _entity_name
 

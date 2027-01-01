@@ -27,6 +27,10 @@ JITSI_PROSODY_PLUGINS_HOST_PATH: "{{ JITSI_VOLUMES_DIR }}prosody-plugins-custom"
 JITSI_WEB_CONFIG_HOST_PATH: "{{ [JITSI_VOLUMES_DIR, 'config'] | path_join }}"
 JITSI_INTERFACE_CONFIG_HOST_PATH: "{{ [JITSI_WEB_CONFIG_HOST_PATH, 'custom-interface_config.js'] | path_join }}"
 
+JITSI_POD_TOOLS_DIR: "{{ lookup('volume', application_id, 'pod_tools', field='source') }}"
+JITSI_POD_START: "{{ [lookup('volume', application_id, 'pod_tools').target, 'start.sh'] | path_join }}"
+JITSI_JVB_HOST: "{{ lookup('container_host', application_id, JITSI_JVB_SERVICE) }}"
+
 JITSI_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"
 JITSI_DESIGN_TITLE: "{{ lookup('design', application_id).title if JITSI_DESIGN_ENABLED | bool else false }}"
 JITSI_DESIGN_MARK: "{{ application_id }} design"
@@ -58,6 +62,7 @@ JITSI_JIGASI_XMPP_PASSWORD: "{{ lookup('config', application_id, 'secrets.creden
 JITSI_JIBRI_RECORDER_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.jibri_recorder_password') }}"
 JITSI_JIBRI_XMPP_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.jibri_xmpp_password') }}"
 JITSI_KEYCLOAK_ADAPTER_SERVICE: "keycloak_adapter"
+JITSI_KEYCLOAK_ADAPTER_HOST: "{{ lookup('container_host', application_id, JITSI_KEYCLOAK_ADAPTER_SERVICE) }}"
 JITSI_KEYCLOAK_ADAPTER_ENABLED: "{{ JITSI_OIDC_ENABLED and (lookup('config', application_id, 'services.' ~ JITSI_KEYCLOAK_ADAPTER_SERVICE ~ '.enabled') | bool) }}"
 JITSI_KEYCLOAK_ADAPTER_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ JITSI_KEYCLOAK_ADAPTER_SERVICE ~ '.name') }}"
 JITSI_KEYCLOAK_ADAPTER_PORT: "{{ lookup('config', application_id, 'services.' ~ JITSI_KEYCLOAK_ADAPTER_SERVICE ~ '.ports.internal.http') }}"

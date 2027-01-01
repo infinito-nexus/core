@@ -14,6 +14,7 @@ MATOMO_FIRST_START_FILE: "first_start.sh"
 MATOMO_FIRST_START_HOST: "{{ [lookup('container', application_id, 'directories.instance'), MATOMO_FIRST_START_FILE] | path_join }}"
 MATOMO_RUNTIME_USER: "{{ lookup('users', 'www-data').username }}"
 MATOMO_RUNTIME_OWNER: "{{ lookup('users', 'www-data').uid }}:{{ lookup('users', 'www-data').gid }}"
+MATOMO_FILES_USER: "{{ MATOMO_RUNTIME_USER if IS_KUBERNETES_MODE else 'root' }}"
 MATOMO_CONFIG: "{{ [MATOMO_HTML_DIR, 'config/config.ini.php'] | path_join }}"
 MATOMO_CONSOLE: "{{ [MATOMO_HTML_DIR, 'console'] | path_join }}"
 MATOMO_SERVICE_URL: "http://{{ MATOMO_SERVICE }}"
@@ -24,6 +25,7 @@ MATOMO_BOOTSTRAP_NAME: "{{ lookup('config', application_id, 'services.' ~ MATOMO
 MATOMO_BOOTSTRAP_TIMEOUT: "{{ lookup('config', application_id, 'services.' ~ MATOMO_BOOTSTRAP_SERVICE ~ '.timeout') }}"
 MATOMO_BOOTSTRAP_ENV_FILE: "{{ [lookup('container', application_id, 'directories.env'), MATOMO_BOOTSTRAP_SERVICE ~ '.env'] | path_join }}"
 MATOMO_BOOTSTRAP_ATTEMPTS: 3
+MATOMO_BOOTSTRAP_POD_TOKEN: "{{ lookup('config', application_id, 'services.' ~ MATOMO_BOOTSTRAP_SERVICE ~ '.pod_token') }}"
 
 MATOMO_NAV_TIMEOUT_MS: "{{ lookup('config', application_id, 'services.' ~ MATOMO_BOOTSTRAP_SERVICE ~ '.timeouts.nav_ms') }}"
 MATOMO_INSTALLER_READY_TIMEOUT_S: "{{ lookup('config', application_id, 'services.' ~ MATOMO_BOOTSTRAP_SERVICE ~ '.timeouts.installer_ready_seconds') }}"

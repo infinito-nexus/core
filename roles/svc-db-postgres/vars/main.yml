@@ -10,6 +10,7 @@ POSTGRES_SERVICE: "{{ lookup('container_service', application_id, entity_name) }
 POSTGRES_IMAGE: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.image') }}"
 POSTGRES_VERSION: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.version') }}"
 POSTGRES_VERSION_MAJOR: "{{ POSTGRES_VERSION | regex_replace('^([0-9]+).*', '\\1') }}"
+POSTGRES_PATRONI_VERSION: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.patroni_version') }}"
 POSTGRES_VOLUME: "{{ lookup('volume', application_id, 'data').name }}"
 POSTGRES_VOLUME_TARGET: "{{ lookup('volume', application_id, 'data').target }}"
 POSTGRES_UPGRADE_IMAGE: "{{ POSTGRES_CONTAINER }}-upgrade"
@@ -34,3 +35,144 @@ POSTGRES_TCP_KEEPALIVES_COUNT: 6
 POSTGRES_LOG_CONNECTIONS: "{{ lookup('config', application_id, 'services.postgres.log.connections') if (POSTGRES_VERSION_MAJOR | int) >= 18 else 'on' }}"
 POSTGRES_LOG_LINE_PREFIX: "{{ lookup('config', application_id, 'services.postgres.log.line_prefix') }}"
 POSTGRES_LOG_MIN_ERROR_STATEMENT: "{{ lookup('config', application_id, 'services.postgres.log.min_error_statement') }}"
+POSTGRES_TUNING:
+  max_connections: "{{ POSTGRES_MAX_CONNECTIONS }}"
+  superuser_reserved_connections: "{{ POSTGRES_SUPERUSER_RESERVED_CONNECTIONS }}"
+  shared_buffers: "{{ POSTGRES_SHARED_BUFFERS }}"
+  work_mem: "{{ POSTGRES_WORK_MEM }}"
+  maintenance_work_mem: "{{ POSTGRES_MAINTENANCE_WORK_MEM }}"
+  max_locks_per_transaction: "{{ POSTGRES_MAX_LOCKS_PER_TRANSACTION }}"
+  tcp_keepalives_idle: "{{ POSTGRES_TCP_KEEPALIVES_IDLE }}"
+  tcp_keepalives_interval: "{{ POSTGRES_TCP_KEEPALIVES_INTERVAL }}"
+  tcp_keepalives_count: "{{ POSTGRES_TCP_KEEPALIVES_COUNT }}"
+  log_connections: "{{ POSTGRES_LOG_CONNECTIONS }}"
+  log_line_prefix: "{{ POSTGRES_LOG_LINE_PREFIX }}"
+  log_min_error_statement: "{{ POSTGRES_LOG_MIN_ERROR_STATEMENT }}"
+
+POSTGRES_OPERATOR: svc-db-cloudnativepg
+POSTGRES_OPERATOR_PORTS: "{{ lookup('config', POSTGRES_OPERATOR, 'services.cloudnativepg.ports.internal') }}"
+POSTGRES_OPERATOR_VERSIONS: "{{ lookup('config', POSTGRES_OPERATOR, 'services.cloudnativepg.kubernetes_versions') }}"
+POSTGRES_CLUSTER: "{{ lookup('config', application_id, 'services.postgres.cluster') }}"
+POSTGRES_STATUS_PORT: "{{ POSTGRES_OPERATOR_PORTS.status }}"
+POSTGRES_PROXY_READY_PORT: "{{ POSTGRES_CLUSTER.alive_port }}"
+POSTGRES_PROXY_SIZES: "{{ lookup('config', 'sys-svc-compose', 'services.haproxy') }}"
+POSTGRES_CLUSTER_KIND: Cluster.postgresql.cnpg.io
+POSTGRES_CLUSTER_LABELS:
+  infinito.nexus/role: "{{ application_id }}"
+  app.kubernetes.io/managed-by: infinito
+POSTGRES_CLUSTER_SETTINGS:
+  name: "{{ POSTGRES_CLUSTER.name }}"
+  image: "{{ POSTGRES_CLUSTER.image }}:{{ POSTGRES_CLUSTER.tag }}"
+  instances: "{{ POSTGRES_CLUSTER.instances }}"
+  storage: "{{ POSTGRES_CLUSTER.storage }}"
+  storage_class: "{{ POSTGRES_CLUSTER.storage_class }}"
+  cpus: "{{ lookup('config', application_id, 'services.postgres.cpus') }}"
+  mem_reservation: "{{ lookup('config', application_id, 'services.postgres.mem_reservation') }}"
+  mem_limit: "{{ lookup('config', application_id, 'services.postgres.mem_limit') }}"
+  parameters: "{{ POSTGRES_TUNING | combine({'wal_retrieve_retry_interval': POSTGRES_CLUSTER.retry.receiver}) }}"
+  lease_retry_seconds: "{{ POSTGRES_CLUSTER.retry.lease_seconds }}"
+  node_loss_seconds: "{{ KUBERNETES_NODE_LOSS_SECONDS | int }}"
+  port: "{{ POSTGRES_INTERNAL_PORT | int }}"
+  status_port: "{{ POSTGRES_STATUS_PORT | int }}"
+  api_port: "{{ POSTGRES_OPERATOR_PORTS.api | int }}"
+  operator: "{{ POSTGRES_OPERATOR }}"
+  operator_version: "{{ lookup('config', POSTGRES_OPERATOR, 'services.cloudnativepg.version') }}"
+  consumers: "{{ lookup('network_consumers', application_id) }}"
+  closed_ranges: "{{ NETWORK_KUBERNETES_CLOSED_CIDRS }}"
+  dns_rule: "{{ NETWORK_KUBERNETES_DNS_RULE }}"
+  write_service: "{{ lookup('config', application_id, 'services.postgres.modes.kubernetes.write_service') }}"
+  proxy:
+    image: "{{ POSTGRES_PROXY_SIZES.image }}:{{ POSTGRES_PROXY_SIZES.version }}"
+    config: "{{ lookup('template', 'kubernetes/haproxy.cfg.j2') }}"
+    ready_port: "{{ POSTGRES_PROXY_READY_PORT | int }}"
+    drain_seconds: "{{ POSTGRES_CLUSTER.drain_seconds | int }}"
+    cpus: "{{ POSTGRES_PROXY_SIZES.cpus }}"
+    mem_reservation: "{{ POSTGRES_PROXY_SIZES.mem_reservation }}"
+    mem_limit: "{{ POSTGRES_PROXY_SIZES.mem_limit }}"
+  guard: >-
+    {{
+      POSTGRES_CLUSTER.receiver_guard | combine({
+        'script': lookup('file', 'shell/receiver_guard.sh'),
+        'statement': lookup('file', 'sql/end_stuck_receiver.sql'),
+        'program': lookup('file', 'shell/end_receiver.sh'),
+      })
+    }}
+
+POSTGRES_EXTENSIONS: "{{ lookup('service_extensions', 'postgres') }}"
+POSTGRES_CONSUMER_KINDS:
+  - Database.postgresql.cnpg.io
+  - DatabaseRole.postgresql.cnpg.io
+POSTGRES_CONSUMER:
+  application: "{{ database_consumer_id }}"
+  username: "{{ database_username }}"
+  password: "{{ database_password }}"
+  database: "{{ database_name }}"
+  extensions: "{{ POSTGRES_EXTENSIONS[database_consumer_id] if database_consumer_id in POSTGRES_EXTENSIONS else [] }}"
+POSTGRES_SIGN_IN: >-
+  {{
+    POSTGRES_CLUSTER.sign_in | combine({
+      'name': POSTGRES_CLUSTER.name,
+      'image': POSTGRES_CLUSTER.image ~ ':' ~ POSTGRES_CLUSTER.tag,
+      'port': POSTGRES_INTERNAL_PORT | int,
+      'write_service': lookup('config', application_id, 'services.postgres.modes.kubernetes.write_service'),
+      'dns_rule': NETWORK_KUBERNETES_DNS_RULE,
+      'statement': lookup('file', lookup('path_absolute', 'roles', application_id, 'tests/e2e/cli/kubernetes/sign_in.sql')),
+    })
+  }}
+POSTGRES_ADMIN_CALL: "{{ lookup('database', database_consumer_id, 'client') | split }}"
+
+POSTGRES_INSTANCES: "{{ lookup('db_instances', application_id) }}"
+POSTGRES_HA: "{{ POSTGRES_INSTANCES.form == 'ha' }}"
+POSTGRES_SUPERUSER: "{{ POSTGRES_OS_USER }}"
+# nocheck: users-from-meta PostgreSQL replication login role, no system or container user
+POSTGRES_REPLICATION_USER: replicator
+# nocheck: users-from-meta PostgreSQL pg_rewind login role, no system or container user
+POSTGRES_REWIND_USER: rewinder
+POSTGRES_REPLICATION_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.POSTGRES_REPLICATION_PASSWORD') }}"
+POSTGRES_REWIND_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.POSTGRES_REWIND_PASSWORD') }}"
+POSTGRES_PATRONI_RESTAPI_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.POSTGRES_PATRONI_RESTAPI_PASSWORD') }}"
+POSTGRES_PATRONI_ETCD_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.etcd_password') }}"
+POSTGRES_PATRONI_ETCD_USER: "{{ lookup('config', application_id, 'services.etcd.user') }}"
+POSTGRES_INTERNAL_PORT: "{{ lookup('config', application_id, 'services.postgres.ports.internal.postgres') }}"
+POSTGRES_PATRONI_PORT: "{{ lookup('config', application_id, 'services.postgres.ports.internal.patroni') }}"
+# nocheck: users-from-meta Patroni REST API login account, no system or container user
+POSTGRES_PATRONI_USER: patroni
+POSTGRES_PATRONI_SECRET_TARGET: "{{ lookup('volume', application_id, 'patroni_cfg').target }}"
+POSTGRES_PATRONI_ETCD_CA_TARGET: "{{ lookup('volume', application_id, 'etcd_ca').target }}"
+POSTGRES_PATRONI_CONFIG_SOURCE: "{{ lookup('volume', application_id, 'patroni_cfg', field='source') }}"
+POSTGRES_PATRONI_CONFIG: /var/run/postgresql/patroni.yml
+POSTGRES_PATRONICTL: "patronictl -c {{ POSTGRES_PATRONI_CONFIG }}"
+POSTGRES_PATRONI_BOOTSTRAP_GRACE_S: 20
+POSTGRES_DATA_DIR: "/var/lib/postgresql/{{ POSTGRES_VERSION_MAJOR }}/docker"
+POSTGRES_BIN_DIR: "/usr/lib/postgresql/{{ POSTGRES_VERSION_MAJOR }}/bin"
+POSTGRES_REPLICATION_SUBNET: "{{ lookup('config', application_id, 'networks.internal.subnet') }}"
+POSTGRES_PATRONI_KEYS: "{{ (lookup('config', 'svc-db-postgres', 'services.etcd.prefix') | regex_replace('/+$', '')) ~ '/' ~ ('svc-db-postgres' | entity_name) ~ '/' }}"
+POSTGRES_PATRONI_DYNAMIC: >-
+  {{ lookup('patroni_config', 'dynamic',
+            parameters=POSTGRES_TUNING,
+            replication_subnet=POSTGRES_REPLICATION_SUBNET,
+            replication_user=POSTGRES_REPLICATION_USER,
+            rewind_user=POSTGRES_REWIND_USER,
+            superuser=POSTGRES_SUPERUSER) }}
+POSTGRES_PATRONI_YML: >-
+  {{ lookup('patroni_config', 'file',
+            scope=entity_name,
+            namespace=lookup('config', application_id, 'services.etcd.prefix'),
+            etcd_hosts=ETCD_CLIENT_HOSTS,
+            etcd_cacert=POSTGRES_PATRONI_ETCD_CA_TARGET,
+            etcd_username=POSTGRES_PATRONI_ETCD_USER,
+            etcd_password=POSTGRES_PATRONI_ETCD_PASSWORD,
+            restapi_port=POSTGRES_PATRONI_PORT | int,
+            restapi_username=POSTGRES_PATRONI_USER,
+            restapi_password=POSTGRES_PATRONI_RESTAPI_PASSWORD,
+            superuser=POSTGRES_SUPERUSER,
+            superuser_password=POSTGRES_PASSWORD,
+            replication_user=POSTGRES_REPLICATION_USER,
+            replication_password=POSTGRES_REPLICATION_PASSWORD,
+            rewind_user=POSTGRES_REWIND_USER,
+            rewind_password=POSTGRES_REWIND_PASSWORD,
+            data_dir=POSTGRES_DATA_DIR,
+            bin_dir=POSTGRES_BIN_DIR,
+            postgres_port=POSTGRES_INTERNAL_PORT | int,
+            parameters=POSTGRES_TUNING,
+            replication_subnet=POSTGRES_REPLICATION_SUBNET) }}

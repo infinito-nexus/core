@@ -7,6 +7,8 @@ worldmonitor:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   custom: true
   repository: https://github.com/koala73/worldmonitor.git
   ref: v2.11.11
@@ -31,6 +33,10 @@ worldmonitor:
   mem_reservation: 512m
   mem_limit: 1g
   pids_limit: 512
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
 ais-relay:
   custom: worldmonitor-ais-relay
   name: worldmonitor-ais-relay
@@ -46,6 +52,10 @@ ais-relay:
   mem_reservation: 256m
   mem_limit: 768m
   pids_limit: 256
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
 redis-rest:
   custom: worldmonitor-redis-rest
   name: worldmonitor-redis-rest
@@ -62,6 +72,8 @@ redis-rest:
   mem_reservation: 128m
   mem_limit: 512m
   pids_limit: 128
+  rights:
+    user: "1000:1000"
 cache:
   name: worldmonitor-cache
   healthcheck:
@@ -76,6 +88,8 @@ cache:
   mem_reservation: 128m
   mem_limit: 320m
   pids_limit: 128
+  rights:
+    user: "999:1000"
 seeder:
   custom: worldmonitor-seeder
   name: worldmonitor-seeder
@@ -93,6 +107,10 @@ seeder:
   mem_reservation: 256m
   mem_limit: 1g
   pids_limit: 256
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
 # nocheck: playwright-service-flag, dynamic-flag  build base of every image the role builds, never run as a container
 node:
   image: node

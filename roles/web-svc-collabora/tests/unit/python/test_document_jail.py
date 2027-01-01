@@ -135,6 +135,7 @@ def role_variables(services: dict, host: Host, *, swarm: bool) -> dict:
         "lookup": lookup,
         "COLLABORA_CONTAINER": "collabora",
         "DOCKER_BIND_HOST": "127.0.0.1",
+        "IS_KUBERNETES_MODE": False,
         "IS_SWARM_MODE": swarm,
         "COLLABORA_USERNS_RESTRICTIONS": VARS["COLLABORA_USERNS_RESTRICTIONS"],
         "collabora_userns": {"skipped": True},

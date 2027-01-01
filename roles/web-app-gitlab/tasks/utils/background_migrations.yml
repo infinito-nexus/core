@@ -31,6 +31,7 @@
   vars:
     gitlab_installed_image: "{{ gitlab_service_image if IS_SWARM_MODE | bool else gitlab_container_image }}"
   when:
+    - not IS_KUBERNETES_MODE
     - gitlab_installed_image.rc == 0
     - gitlab_installed_image.stdout | trim is not search('[:@]' ~ (GITLAB_VERSION | regex_escape) ~ '(@sha256:[0-9a-f]{64})?$')
   block:

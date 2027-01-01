@@ -1,0 +1,23 @@
+---
+# Param models_consumer: the role whose pods fill their own model volume.
+# Param models_staged: the records each of its services reads, as {folder: records}; the service mounts that folder beside its volume, at the path of the volume plus ".seed".
+- name: "📦 Stage the program that fills the model volumes of {{ models_consumer }}"
+  stack_host_copy:
+    src: "{{ lookup('path_absolute', 'roles/svc-ai-models/' ~ item[1]) }}"
+    dest: "{{ item[0] }}/"
+    mode: "0644"
+  loop: "{{ models_staged | product(['files/python/seed.py', 'library/artefact_store.py']) | list }}"
+  loop_control:
+    label: "{{ item | join(' ') }}"
+
+- name: "📦 Stage the pinned files each service of {{ models_consumer }} reads"
+  stack_host_copy:
+    content: >-
+      {{ {'timeout': lookup('timeout', MODELS_FETCH_TIMEOUT | int) | int,
+          'artefacts': item.value | map(attribute='name')
+            | map('extract', lookup('cache_artefacts', base=MODELS_ARTEFACT_BASE)) | list} | to_nice_json }}
+    dest: "{{ [item.key, 'models.json'] | path_join }}"
+    mode: "0644"
+  loop: "{{ models_staged | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"

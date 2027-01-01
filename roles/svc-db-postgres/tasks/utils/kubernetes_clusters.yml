@@ -1,0 +1,23 @@
+---
+- name: "🔎 Read the cluster that holds data already"
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - "{{ POSTGRES_CLUSTER_KIND | lower }},pods"
+      - --namespace={{ application_id }}
+      - --output=json
+      - --ignore-not-found
+  register: postgres_clusters_read
+  delegate_to: "{{ STACK_HOST }}"
+  changed_when: false
+  failed_when:
+    - postgres_clusters_read.rc != 0
+    - "\"the server doesn't have a resource type\" not in postgres_clusters_read.stderr"
+
+- name: "📇 Keep what it runs"
+  ansible.builtin.set_fact:
+    postgres_clusters: "{{ postgres_clusters_found | rejectattr('kind', 'equalto', 'Pod') | list }}"
+    postgres_pods: "{{ postgres_clusters_found | selectattr('kind', 'equalto', 'Pod') | list }}"
+  vars:
+    postgres_clusters_found: "{{ (postgres_clusters_read.stdout | from_json)['items'] if postgres_clusters_read.stdout | trim else [] }}"

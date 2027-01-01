@@ -23,7 +23,7 @@ on:
         type: boolean
         default: false
       mode:
-        description: "Deploy modes rows may be drawn from: 'auto' rotates every row over the modes its role offers; a subset of 'host compose swarm' keeps only the rows those modes can take."
+        description: "Deploy modes rows may be drawn from: 'auto' rotates every row over the modes its role offers; a subset of 'host compose swarm kubernetes' keeps only the rows those modes can take."
         required: false
         type: string
         default: "auto"
@@ -102,6 +102,11 @@ on:
         required: false
         type: string
         default: "auto"
+      db_topology:
+        description: "🔱 'true' turns on the db topology axis of the deploy matrix. Empty: the INFINITO_CI_DB_TOPOLOGY repository variable decides."
+        required: false
+        type: string
+        default: ""
       vpn:
         description: "WireGuard axis of the deploy matrix: 'auto' rotates the mesh over the swarm rows, 'enforced' meshes all of them, 'disabled' meshes none."
         required: false
@@ -117,6 +122,11 @@ on:
         required: false
         type: string
         default: ""
+      failover:
+        description: "Engine whose failover suite runs beside the deploys, or 'all'. 'auto' runs every engine while INFINITO_CI_SWARM_DATA is true, and none otherwise."
+        required: false
+        type: string
+        default: "auto"
       role_skeleton:
         description: "True when the PR touches the role skeleton contract; the test and lint jobs then run against its rendered sample roles."
         required: false
@@ -143,6 +153,7 @@ jobs:
       custom_roles: ${{ inputs.custom_roles }}
       mode: ${{ inputs.mode }}
       network: ${{ inputs.network }}
+      db_topology: ${{ inputs.db_topology }}
       vpn: ${{ inputs.vpn }}
       migration: ${{ inputs.migration }}
       distros: ${{ inputs.distros }}
@@ -259,6 +270,7 @@ jobs:
       filesystem: ${{ inputs.filesystem }}
       architectures: ${{ inputs.architectures }}
       network: ${{ inputs.network }}
+      db_topology: ${{ inputs.db_topology }}
       vpn: ${{ inputs.vpn }}
       migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
@@ -308,6 +320,7 @@ jobs:
       filesystem: ${{ inputs.filesystem }}
       architectures: ${{ inputs.architectures }}
       network: ${{ inputs.network }}
+      db_topology: ${{ inputs.db_topology }}
       vpn: ${{ inputs.vpn }}
       migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
@@ -376,6 +389,7 @@ jobs:
       filesystem: ${{ inputs.filesystem }}
       architectures: ${{ inputs.architectures }}
       network: ${{ inputs.network }}
+      db_topology: ${{ inputs.db_topology }}
       vpn: ${{ inputs.vpn }}
       migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
@@ -428,6 +442,7 @@ jobs:
       filesystem: ${{ inputs.filesystem }}
       architectures: ${{ inputs.architectures }}
       network: ${{ inputs.network }}
+      db_topology: ${{ inputs.db_topology }}
       vpn: ${{ inputs.vpn }}
       migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
@@ -482,6 +497,7 @@ jobs:
       filesystem: ${{ inputs.filesystem }}
       architectures: ${{ inputs.architectures }}
       network: ${{ inputs.network }}
+      db_topology: ${{ inputs.db_topology }}
       vpn: ${{ inputs.vpn }}
       migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
@@ -537,6 +553,7 @@ jobs:
       filesystem: ${{ inputs.filesystem }}
       architectures: ${{ inputs.architectures }}
       network: ${{ inputs.network }}
+      db_topology: ${{ inputs.db_topology }}
       vpn: ${{ inputs.vpn }}
       migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
@@ -594,6 +611,7 @@ jobs:
       filesystem: ${{ inputs.filesystem }}
       architectures: ${{ inputs.architectures }}
       network: ${{ inputs.network }}
+      db_topology: ${{ inputs.db_topology }}
       vpn: ${{ inputs.vpn }}
       migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
@@ -612,6 +630,23 @@ jobs:
     with:
       ref: ${{ github.sha }}
     secrets: inherit
+
+  test-swarm-data:
+    needs:
+      - validate-selection
+      - build-ci-images
+      - images-mirror-missing
+    if: >-
+      ${{ !cancelled()
+          && (inputs.failover != 'auto' || vars.INFINITO_CI_SWARM_DATA == 'true')
+          && needs.build-ci-images.result == 'success'
+          && needs.images-mirror-missing.result == 'success' }}
+    permissions:
+      contents: read
+      packages: read
+    uses: ./.github/workflows/call-test-swarm-data.yml
+    with:
+      engine: ${{ inputs.failover != 'auto' && inputs.failover || 'all' }}
 
   test-install:
     if: ${{ inputs.part != 'deploy' }}
@@ -682,6 +717,7 @@ jobs:
       - test-deploy-chunk-5
       - test-deploy-chunk-beside
       - test-runner-smoke
+      - test-swarm-data
       - test-workspace
       - test
       - lint

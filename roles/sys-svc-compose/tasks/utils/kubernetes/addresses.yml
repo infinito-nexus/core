@@ -1,0 +1,75 @@
+---
+- name: "📇 kubernetes: keep which servers this play leaves out"
+  ansible.builtin.set_fact:
+    _kubernetes_left_out: "{{ KUBERNETES_SERVERS | difference(ansible_play_hosts_all) }}"
+
+- name: "🔎 kubernetes: ask the cluster about them"
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - nodes,networkpolicies
+      - --all-namespaces
+      - --output=json
+  register: _kubernetes_known
+  delegate_to: "{{ STACK_HOST }}"
+  changed_when: false
+  retries: 12
+  delay: 5
+  until: _kubernetes_known.rc == 0
+  when: _kubernetes_left_out | length > 0
+
+- name: "🔌 kubernetes: try to reach the ones the cluster does not hear"
+  ansible.builtin.wait_for:
+    host: "{{ hostvars[k3s_server].k3s_deploy_host }}"
+    port: "{{ hostvars[k3s_server].k3s_deploy_port }}"
+    timeout: "{{ lookup('timeout', 5) | int }}"
+  register: _kubernetes_reached
+  failed_when: false
+  delegate_to: localhost
+  become: false
+  loop: >-
+    {{
+      (_kubernetes_known.stdout | from_json)['items'] | kubernetes_unheard_servers(_kubernetes_left_out)
+      if _kubernetes_left_out else []
+    }}
+  loop_control:
+    loop_var: k3s_server
+
+- name: "📇 kubernetes: keep which servers are lost and what was closed before"
+  ansible.builtin.set_fact:
+    kubernetes_lost_servers: "{{ kubernetes_lost }}"
+    kubernetes_closed_before: "{{ (_kubernetes_known.stdout | from_json)['items'] | kubernetes_closed_before if kubernetes_lost else [] }}"
+  vars:
+    kubernetes_lost: "{{ _kubernetes_reached.results | selectattr('state', 'undefined') | map(attribute='k3s_server') | list }}"
+
+- name: "🪦 kubernetes: take the addresses of a lost server from the cluster"
+  ansible.builtin.set_fact:
+    all_ipv4_addresses: "{{ lost_server.ipv4 }}"
+    all_ipv6_addresses: "{{ lost_server.ipv6 }}"
+    kubernetes_named_by_cluster: true
+    cacheable: true
+  loop: >-
+    {{
+      (_kubernetes_known.stdout | from_json)['items'] | kubernetes_server_addresses(kubernetes_lost_servers)
+      if kubernetes_lost_servers else []
+    }}
+  loop_control:
+    loop_var: lost_server
+    label: "{{ lost_server.name }}"
+  delegate_to: "{{ lost_server.name }}"
+  delegate_facts: true
+
+- name: "📊 kubernetes: read the addresses of the others"
+  ansible.builtin.setup:
+    gather_subset:
+      - "!all"
+      - network
+  when: >-
+    hostvars[k3s_server]['ansible_facts']['all_ipv4_addresses'] is not defined
+    or hostvars[k3s_server]['ansible_facts']['kubernetes_named_by_cluster'] is defined
+  loop: "{{ KUBERNETES_SERVERS | difference(kubernetes_lost_servers) }}"
+  loop_control:
+    loop_var: k3s_server
+  delegate_to: "{{ k3s_server }}"
+  delegate_facts: true

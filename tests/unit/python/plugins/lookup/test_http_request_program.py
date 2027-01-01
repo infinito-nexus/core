@@ -1,4 +1,4 @@
-# covers: ansible.cfg roles/sys-svc-compose/files/python/http_request.py
+# covers: ansible.cfg roles/sys-svc-compose/files/python/http_request.py roles/sys-svc-compose/files/javascript/http_request.js
 """Unit tests for the http_request_program lookup plugin."""
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ import unittest
 
 from ansible.errors import AnsibleError
 
-from plugins.lookup.http_request_program import SCRIPT, LookupModule
+from plugins.lookup.http_request_program import SCRIPTS, LookupModule
 from utils.cache.files import read_text
 
 from . import PROJECT_ROOT
@@ -39,7 +39,7 @@ class TestHttpRequestProgram(unittest.TestCase):
             json.loads(base64.b64decode(namespace["HEADERS_B64"]).decode()), {}
         )
         self.assertEqual(
-            program.split("\n", 2)[2], read_text(str(PROJECT_ROOT / SCRIPT))
+            program.split("\n", 2)[2], read_text(str(PROJECT_ROOT / SCRIPTS["python"]))
         )
         compile(program, "<stdin>", "exec")
 
@@ -59,6 +59,10 @@ class TestHttpRequestProgram(unittest.TestCase):
     def test_empty_body_encodes_to_an_empty_string(self):
         preamble = _program("").split("\n", 1)[0]
         self.assertEqual(preamble, 'BODY_B64 = ""')
+
+    def test_a_language_without_a_program_is_refused_by_name(self):
+        with self.assertRaisesRegex(AnsibleError, "'perl'.*python, javascript"):
+            _program(BODY, language="perl")
 
     def test_exactly_one_term_is_required(self):
         with self.assertRaises(AnsibleError):

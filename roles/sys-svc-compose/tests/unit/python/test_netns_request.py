@@ -51,7 +51,9 @@ class TestTheInterface(unittest.TestCase):
     def test_the_assert_names_exactly_the_params_without_a_default(self) -> None:
         text = read_text(str(HELPER))
         optional = {
-            name for name in _params() if re.search(rf"{name} \| default\(", text)
+            name
+            for name in _params()
+            if re.search(rf"{name} (?:\| default\(|is defined\b)", text)
         }
         missing = _task("ansible.builtin.assert")["vars"]["netns_request_missing"]
         self.assertEqual(sorted(set(_params()) - optional), sorted(_render(missing)))

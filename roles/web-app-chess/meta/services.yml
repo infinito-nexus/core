@@ -31,6 +31,10 @@ chess:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
+  rights:
+    user: "1000:1000"
   image: ghcr.io/kevinveenbirkenbach/fedi-chess
   version: v1.2.2
   name: web-app-chess

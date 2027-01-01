@@ -40,6 +40,8 @@ mobilizon:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: docker.io/kaihuri/mobilizon
   name: mobilizon
   version: 5.3.0
@@ -60,9 +62,15 @@ mobilizon:
     - web-app-email
   lifecycle: beta
   cpus: "0.2"
-  mem_reservation: 128m
-  mem_limit: 256m
+  mem_reservation: 256m
+  mem_limit: 512m
   pids_limit: 256
+  rights:
+    user: "65534:65534"
+    writable:
+      - /tmp
+      - /var/lib/mobilizon/sitemap
+      - /var/lib/mobilizon/tzdata
   login:
     method:
       sso:

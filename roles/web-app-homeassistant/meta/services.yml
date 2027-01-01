@@ -10,6 +10,8 @@ homeassistant:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: true
   bond: 1
   enabled: true
   shared: true
@@ -23,6 +25,10 @@ homeassistant:
   mem_reservation: 1g
   mem_limit: 2g
   pids_limit: 2048
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
   # nocheck: single-replica Home Assistant guards its config directory with a PID lock, so a second replica on the shared volume aborts with "Another Home Assistant instance is already running" and crash-loops; upstream supports no multi-instance mode
   replicas: 1
   ports:

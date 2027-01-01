@@ -50,6 +50,11 @@ prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"
   shared: "{{ 'web-app-prometheus' in group_names }}"
+# nocheck: playwright-service-flag, dynamic-flag infrastructure backup consumer
+container_backup:
+  bond: 1
+  enabled: "{{ 'svc-bkp-volume-2-local' in group_names }}"
+  shared: true
 postmarks:
   healthcheck:
     flavor: tcp
@@ -58,6 +63,8 @@ postmarks:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: node
   version: 26-slim
   custom: true
@@ -72,11 +79,20 @@ postmarks:
     internal:
       http: 3000
   lifecycle: beta
+  # nocheck: single-replica  the bookmarks, the followers and the sessions are SQLite files that a second replica would write concurrently
+  replicas: 1
+  # nocheck: default-placement-manager  the SQLite files lie on a node-local volume, and on another server the app starts with an empty one
+  placement: manager
+  update_order: stop-first
+  backup:
+    stop_required: true
   min_storage: 612MB
   cpus: "0.5"
   mem_reservation: 256m
   mem_limit: 1g
   pids_limit: 512
+  rights:
+    user: "999:999"
 
 # nocheck: playwright-service-flag
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in

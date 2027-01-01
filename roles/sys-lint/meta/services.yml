@@ -6,6 +6,9 @@ actionlint:
 hadolint:
   repository: https://github.com/hadolint/hadolint.git
   ref: v2.17.0
+kubeconform:
+  repository: https://github.com/yannh/kubeconform.git
+  ref: v0.6.7
 shfmt:
   repository: https://github.com/mvdan/sh.git
   ref: v3.15.0

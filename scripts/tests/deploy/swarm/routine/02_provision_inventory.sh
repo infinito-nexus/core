@@ -47,5 +47,10 @@ fi
 
 python3 -m cli.administration.inventory.provision "${INV_DIR}" "${provision_args[@]}"
 
-python3 -m utils.tests.swarm.write.node_vars "${INV_DIR}/host_vars" "${MGR}" \
-	"${WRK1}" "${WRK2}" "${NFS_SERVER:?}" "${BACKUP_NODE:?}" "${PROXMOX_NODE:?}"
+peers=("${PROXMOX_NODE:?}")
+for node in ${SWARM_LAB_NODES:?run utils/topology/export.sh first}; do
+	if [ "${node}" != "${MGR}" ]; then
+		peers+=("${node}")
+	fi
+done
+python3 -m utils.tests.swarm.write.node_vars "${INV_DIR}/host_vars" "${MGR}" "${peers[@]}"

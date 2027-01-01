@@ -18,6 +18,7 @@ The purpose of this role is to enhance the security of your backup system by pro
 - **SSH Environment Setup:** Establishes a secure `.ssh` directory and deploys a restricted `authorized_keys` file via a Jinja2 template.
 - **SSH Wrapper Script:** Implements a custom SSH wrapper that logs and filters incoming SSH commands, enforcing security policies.
 - **Sudo Configuration:** Grants passwordless sudo for one root-owned command only, `backup-rsync-sender`, pinned to the backup root. It accepts the read-only `rsync --server --sender` shape of a pull, exactly one source directory inside the backup root, and an allowlist of options; every write-capable option (`--log-file`, `--remove-source-files`, receiver mode), symlink following, protected args and any second source path are refused.
+- **Folders Of Root:** Owns the backup tree down to the folder of each kind of backup. A folder of root with the group `backup` and the mode `0750` is one the account may only list, and the role leaves it with root.
 - **Integration:** Supports seamless integration with your backup infrastructure by limiting the backup user's permissions to only the required commands.
 
 ## Other Resources

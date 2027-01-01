@@ -16,6 +16,7 @@ svc-log-collector:
   mem_limit: 512m
   pids_limit: 256
   journal_max_age: 12h
+  pod_logs: /var/log/pods
   push:
     max_backoff_period: 5m
     max_backoff_retries: 100

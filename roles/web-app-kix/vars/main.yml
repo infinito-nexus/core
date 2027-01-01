@@ -11,6 +11,7 @@ KIX_PROXY_SERVICE: "proxy"
 KIX_BACKEND_SERVICE: "backend"
 KIX_CONFIG_VOLUME: "{{ lookup('volume', application_id, 'kix_config').name }}"
 KIX_FRONTEND_SERVICE: "frontend"
+KIX_FRONTEND_HOST: "{{ lookup('container_host', application_id, KIX_FRONTEND_SERVICE) }}"
 
 KIX_PROXY_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ KIX_PROXY_SERVICE ~ '.name') }}"
 KIX_BACKEND_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ KIX_BACKEND_SERVICE ~ '.name') }}"

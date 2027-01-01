@@ -1,0 +1,2 @@
+---
+# nocheck: info-media Self-written backup/glue role: saves the volumes and databases of a Kubernetes cluster, driven by a systemd unit; no consumer-facing upstream product.

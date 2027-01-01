@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT
+from utils.modes import KUBERNETES, SWARM
 
 BOOTSTRAP = (
     PROJECT_ROOT
@@ -26,6 +27,7 @@ BASE = "compose/swarm/compose.yml"
 CACHE = "compose/swarm/cache.override.yml"
 SHARED_CACHE = "compose/swarm/shared-cache.override.yml"
 PACMAN = "compose/swarm/pacman.override.yml"
+K3S = "compose/swarm/kubernetes.override.yml"
 FIXTURES = Path(__file__).parent / "fixtures"
 DOCKER_STUB = FIXTURES / "bootstrap_docker.sh"
 NOOP_STUB = FIXTURES / "noop.sh"
@@ -35,7 +37,10 @@ TOPOLOGY_STUB = FIXTURES / "topology.sh"
 
 
 def bootstrap(
-    frontend: bool, cache_env: dict[str, str], python: Path = PYTHON_STUB
+    frontend: bool,
+    cache_env: dict[str, str],
+    python: Path = PYTHON_STUB,
+    mode: str = SWARM,
 ) -> dict[str, list[str]]:
     """Run 01_bootstrap.sh against stubs and return the compose files per call.
 
@@ -44,6 +49,7 @@ def bootstrap(
         cache_env: the variables the run exports beyond the fixed ones; a key
             left out is missing from the environment.
         python: the ``python3`` the script calls.
+        mode: the cluster the lab runs.
 
     Returns:
         The ``-f`` files of the ``build`` and the ``up`` compose call, relative
@@ -87,6 +93,7 @@ def bootstrap(
             APP_ID="web-app-demo",
             INFINITO_DOMAIN="infinito.example",
             INFINITO_CONTAINER="own",
+            INFINITO_DEPLOY_MODE=mode,
             INFINITO_DIR_VAR_LIB="/var/lib/infinito",
             INFINITO_IMAGE="infinito-arch:latest",
             INFINITO_INSTANCE="0",
@@ -115,6 +122,12 @@ def bootstrap(
                 if word == "-f"
             ]
         return out
+
+
+class TestKubernetesLab(unittest.TestCase):
+    def test_the_nodes_get_what_the_kubelet_needs(self) -> None:
+        calls = bootstrap(False, {}, mode=KUBERNETES)
+        self.assertEqual(calls["build"], [BASE, K3S])
 
 
 class TestSwarmSharedCacheLayering(unittest.TestCase):

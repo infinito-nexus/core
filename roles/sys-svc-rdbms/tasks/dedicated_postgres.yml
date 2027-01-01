@@ -1,46 +1,7 @@
 ---
-- name: "📌 For '{{ _database_consumer_id }}': Keep the major its data was written with"
-  ansible.builtin.include_tasks: utils/keep_postgres_major.yml
-
-- name: "🔧 For '{{ _database_consumer_id }}': Note whether a move broke off"
-  ansible.builtin.set_fact:
-    _dedicated_broke_off: "{{ _dedicated_data.plan.unfinished | default([]) | length > 0 }}"
-  changed_when: false
-
-- name: "🧹 For '{{ _database_consumer_id }}': Finish or undo a move that broke off"
-  when:
-    - _dedicated_broke_off | bool
-    - not ansible_check_mode
-  block:
-    - name: "🧹 For '{{ _database_consumer_id }}': Bring one of its majors back"
-      ansible.builtin.include_tasks:
-        file: move_postgres/recover.yml
-        apply:
-          run_once: "{{ _dedicated_database.swarm | bool }}"
-
-    - name: "📌 For '{{ _database_consumer_id }}': Keep the major that move left"
-      ansible.builtin.include_tasks: utils/keep_postgres_major.yml
-
-- name: "⬆️ For '{{ _database_consumer_id }}': Move where the inventory allows it"
-  when: not ansible_check_mode
-  vars:
-    _dedicated_moves: "{{ _database_consumer_id in dedicated_postgres_majors and _dedicated_database.move }}"
-  block:
-    - name: "⬆️ For '{{ _database_consumer_id }}': Move its data to the pinned major"
-      ansible.builtin.include_tasks:
-        file: move_postgres/main.yml
-        apply:
-          run_once: "{{ _dedicated_database.swarm | bool }}"
-      when: _dedicated_moves | bool
-
-    - name: "📌 For '{{ _database_consumer_id }}': Start its database on what the move left"
-      ansible.builtin.set_fact:
-        dedicated_postgres_majors: >-
-          {{ (dedicated_postgres_majors | dict2items | rejectattr('key', 'equalto', _database_consumer_id) | items2dict)
-             if _dedicated_moves | bool else dedicated_postgres_majors }}
-      changed_when: true
-      notify: compose-up
-      when: _dedicated_broke_off | bool or _dedicated_moves | bool
+- name: "📌 For '{{ _database_consumer_id }}': Keep or move the major of its data"
+  ansible.builtin.include_tasks: dedicated_postgres_major.yml
+  when: (compose_mode_force | default('', true) or DEPLOYMENT_MODE) != 'kubernetes'
 
 - block:
     - name: "✅ Ensure initdb.d dir exists: {{ _database_initdb_dir }}"
@@ -72,6 +33,7 @@
         POSTGRES_VERSION: "{{ lookup('database', _database_consumer_id, 'version') }}"
         POSTGRES_VERSION_MAJOR: "{{ lookup('database', _database_consumer_id, 'version') | regex_replace('^([0-9]+).*', '\\1') }}"
         POSTGRES_LIBRARIES: "{{ _database_libraries }}"
+        POSTGRES_HA: false
       notify:
         - compose-build
         - compose-up

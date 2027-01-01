@@ -28,6 +28,8 @@ WORDPRESS_ADDONS_INSTALLED: "{{ (WORDPRESS_PLUGINS + WORDPRESS_MU_PLUGINS) | map
 WORDPRESS_ADDONS_REQUIRED: "{{ lookup('config', application_id, 'addons') | dict2items | selectattr('value.required', 'defined') | selectattr('value.required') |
   map(attribute='key') | list }}"
 WORDPRESS_USER: "{{ lookup('users', 'www-data').username }}"
+WORDPRESS_FILES_USER: "{{ WORDPRESS_USER if IS_KUBERNETES_MODE else 'root' }}"
+WORDPRESS_SEED_SCRIPT: "shell/core/{{ 'seed_own' if IS_KUBERNETES_MODE else 'seed' }}.sh"
 WORDPRESS_LITELLM_ENV_ID: "{{ lookup('config', application_id, 'addons.ai-engine.config.environment.id') }}"
 WORDPRESS_MCP_ENABLED: "{{ lookup('config', application_id, 'mcp.enabled') }}"
 WORDPRESS_MCP_SERVICE_KEY: "{{ lookup('config', application_id, 'mcp.endpoint.service_key') }}"

@@ -16,6 +16,16 @@ kata:
   mem_reservation: "64m"
   mem_limit: "256m"
   pids_limit: 256
+  gvisor:
+    version: "20260714.0"
+    url: https://storage.googleapis.com/gvisor/releases/release/{version}/{architecture}/{program}
+    sha512:
+      runsc:
+        x86_64: "75c092fe87d84078f06ac40937cb5207fb5a1a92511b38b4790c915801555daadc59fef33de8db4dd92e1892a6de390c8a2e390a7a3bd0e2d3731d9ed6a3a6e8"
+        aarch64: "ee39fa48121797db60919dacb77145d604c9a54616323a00304f8482fca87af20e8e78b079cb193ab7bef7230ad3f79096a3491e12c09ba11625c7be5130e084"
+      containerd-shim-runsc-v1:
+        x86_64: "7ece190ec2ee5d1218c50a1452baab095e2005553201a0775196a99c095b26b6b7883a6a0fab5745c413dcc0fe050983060cd440bf3b91b9b60143ba57b04599"
+        aarch64: "88f56fe83636b58f22eb8874132f387ec2b0feafea7c4475f1fd0f86b17e3feade2495e551d5aefe703051fe7bfb910be547cff854f15530186561b05e549c1b"
   lifecycle: beta
 
 # nocheck: variants-coverage the role has a single variant, and the guide edge is not a dimension of it: a second round would differ only by the README replay

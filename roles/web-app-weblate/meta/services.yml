@@ -67,8 +67,15 @@ weblate:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
     host:
       enabled: false
+  rights:
+    user: "1000:0"
+    writable:
+      - /run
+      - /tmp
   image: weblate/weblate
   version: "2026.12"
   min_storage: 1GB
@@ -108,6 +115,11 @@ beat:
       enabled: true
     host:
       enabled: false
+  rights:
+    user: "1000:0"
+    writable:
+      - /run
+      - /tmp
   image: weblate/weblate
   version: "2026.12"
   min_storage: 1GB
@@ -131,6 +143,11 @@ worker:
       enabled: true
     host:
       enabled: false
+  rights:
+    user: "1000:0"
+    writable:
+      - /run
+      - /tmp
   image: weblate/weblate
   version: "2026.12"
   min_storage: 1GB

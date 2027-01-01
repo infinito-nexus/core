@@ -1,12 +1,17 @@
 import os
+import shlex
 import subprocess
+import tempfile
 import types
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from utils.cache.files import read_text
 
 from . import PROJECT_ROOT
+
+shell = subprocess.run
 
 
 def load_module():
@@ -248,6 +253,107 @@ class PullSpecificHostTests(unittest.TestCase):
                 self.assertTrue(mock_run.call_args.args[0].startswith(command))
         mock_system.assert_not_called()
         mock_mkdir.assert_not_called()
+
+
+MANIFEST = "manifest.json"
+VOLUME = tuple(f"files/shop/data/{name}" for name in ("a", MANIFEST, "z"))
+
+
+class FetchedGenerationTests(unittest.TestCase):
+    def setUp(self):
+        self.mod = load_module()
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.here, self.there = root / "here", root / "there"
+        self.machine, self.backup_type = "a" * 64, "backup-kubernetes-to-local"
+        version = f"{self.machine}/{self.backup_type}/20250202000000"
+        self.fetched, self.saved = self.here / version, self.there / version
+        for name in (MANIFEST, *VOLUME):
+            self.write(self.saved / name)
+        self.lost = None
+
+    def write(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+    def names(self, generation):
+        return tuple(
+            name for name in (MANIFEST, *VOLUME) if (generation / name).exists()
+        )
+
+    def answer(self, command, **options):
+        """
+        Args:
+            command: what the program asks a shell.
+            options: how it asks.
+
+        Returns:
+            The answer of the provider, or of this host where no ssh is meant.
+        """
+        if not command.startswith("ssh "):
+            return shell(command, **options)
+        answers = {
+            "sha256sum": self.machine,
+            "find": self.backup_type,
+            "ls": str(self.fetched),
+        }
+        asked = shlex.split(command.replace(self.mod.SSH_OPTS, ""))[2:]
+        said = answers[" ".join(asked).split()[0]]
+        return subprocess.CompletedProcess(command, 0, stdout=said, stderr="")
+
+    def rsync(self, command):
+        """
+        Args:
+            command: what the program copies with. The file at the top goes first.
+
+        Returns:
+            The wait status, not 0 where the file is reached that gets lost.
+        """
+        *options, source, destination = shlex.split(command)
+        start = Path(source)
+        if ":" in source:
+            start = self.there / Path(source.split(":")[1]).relative_to(self.here)
+        asked = (MANIFEST, *VOLUME)
+        if f"--exclude=/{MANIFEST}" in options:
+            asked = VOLUME
+        if "--exclude=*" in options:
+            asked = (MANIFEST,)
+        for name in asked:
+            if name == self.lost:
+                return 12 << 8
+            if (start / name).exists():
+                self.write(Path(destination) / name)
+        return 0
+
+    def pull(self):
+        with (
+            patch("time.sleep"),
+            patch.object(subprocess, "run", side_effect=self.answer),
+            patch.object(os, "system", side_effect=self.rsync),
+        ):
+            self.mod.pull_backups("provider", str(self.here))
+
+    def test_a_fetch_that_breaks_off_leaves_no_manifest(self):
+        *arrive, self.lost = VOLUME
+        with self.assertRaises(RuntimeError):
+            self.pull()
+        self.assertEqual(self.names(self.fetched), tuple(arrive))
+
+    def test_a_whole_generation_stays_whole_when_a_later_fetch_breaks(self):
+        self.pull()
+        for self.lost in (MANIFEST, VOLUME[-1]):
+            with self.subTest(lost=self.lost):
+                with self.assertRaises(RuntimeError):
+                    self.pull()
+                self.assertEqual(self.names(self.fetched), (MANIFEST, *VOLUME))
+
+    def test_a_whole_fetch_leaves_the_manifest(self):
+        self.pull()
+        self.assertEqual(self.names(self.fetched), (MANIFEST, *VOLUME))
+
+    def test_a_generation_without_a_manifest_is_fetched_as_well(self):
+        (self.saved / MANIFEST).unlink()
+        self.pull()
+        self.assertEqual(self.names(self.fetched), VOLUME)
 
 
 if __name__ == "__main__":

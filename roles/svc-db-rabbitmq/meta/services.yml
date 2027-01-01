@@ -6,6 +6,8 @@ rabbitmq:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: true
   # nocheck: default-placement-manager  engine on-disk state (Mnesia message store + fsync/locking) cannot live on NFS, so the central engine is node-local in swarm
   placement: manager
   enabled: true
@@ -22,6 +24,10 @@ rabbitmq:
   mem_reservation: 512m
   mem_limit: 1g
   pids_limit: 1024
+  rights:
+    user: "100:101"
+    writable:
+      - /home/rabbitmq
   healthcheck:
     test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping || exit 1"]
     retries: 18

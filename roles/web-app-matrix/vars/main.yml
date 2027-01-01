@@ -177,6 +177,7 @@ MATRIX_LIVEKIT_PATH: "/livekit-server"
 MATRIX_LIVEKIT_JWT_PATH: "/livekit-jwt-service"
 MATRIX_LIVEKIT_JWT_PORT: "{{ lookup('config', application_id, 'services.livekit_jwt.ports.local.http') }}"
 MATRIX_LIVEKIT_JWT_CONTAINER_PORT: "{{ lookup('config', application_id, 'services.livekit_jwt.ports.internal.http') }}"
+MATRIX_SYNAPSE_METRICS_ENABLED: "{{ lookup('config', application_id, 'services.prometheus.native_metrics.enabled') | bool }}"
 MATRIX_SYNAPSE_METRICS_PORT: "{{ lookup('config', application_id, 'services.prometheus.native_metrics.port') }}"
 
 MATRIX_ADDON_BAIBOT_ENABLED: "{{ lookup('config', application_id, 'addons.baibot.enabled') | bool }}"

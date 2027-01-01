@@ -1,6 +1,6 @@
 ---
 - name: "🔍 Resolve the Simple Icons hosting node + container id"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: simpleicons
     resolve_service_name: "{{ lookup('container_service', 'web-svc-simpleicons', 'simpleicons') }}"
@@ -8,6 +8,7 @@
     resolve_compose_cid: "{{ DASHBOARD_SIMPLEICONS_CONTAINER_ADDRESS }}"
 
 - name: "🔍 Resolve the Simple Icons network namespace"
+  when: not IS_KUBERNETES_MODE
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns.yml') }}"
   vars:
     netns_output_prefix: DASHBOARD_SIMPLEICONS
@@ -18,7 +19,7 @@
     apply:
       run_once: true
   vars:
-    netns_request_argv: "{{ DASHBOARD_SIMPLEICONS_NETNS_PYTHON }}"
+    netns_request_argv: "{{ (DASHBOARD_SIMPLEICONS_POD_REQUEST + [netns_request_url]) if IS_KUBERNETES_MODE else DASHBOARD_SIMPLEICONS_NETNS_PYTHON }}"
     netns_request_host: "{{ DASHBOARD_SIMPLEICONS_HOST_NODE }}"
     netns_request_method: HEAD
     netns_request_url: "{{ DASHBOARD_SIMPLEICONS_SYNC_URL_BASE }}keycloak.svg"
@@ -30,11 +31,13 @@
 
 - name: "🔍 Probe Simple Icons reachability per card slug"
   ansible.builtin.command:
-    argv: "{{ DASHBOARD_SIMPLEICONS_NETNS_PYTHON }}"
+    argv: "{{ (DASHBOARD_SIMPLEICONS_POD_REQUEST + [dashboard_simpleicons_url]) if IS_KUBERNETES_MODE else DASHBOARD_SIMPLEICONS_NETNS_PYTHON }}"
     stdin: "{{ lookup('http_request_program', '') }}"
+  vars:
+    dashboard_simpleicons_url: "{{ DASHBOARD_SIMPLEICONS_SYNC_URL_BASE }}{{ item }}.svg"
   environment:
     HTTP_METHOD: HEAD
-    HTTP_URL: "{{ DASHBOARD_SIMPLEICONS_SYNC_URL_BASE }}{{ item }}.svg"
+    HTTP_URL: "{{ dashboard_simpleicons_url }}"
   register: dashboard_simpleicons_probe_raw
   loop: "{{ portfolio_cards | simpleicon_slugs }}"
   loop_control:

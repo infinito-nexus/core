@@ -15,6 +15,8 @@ nllb-engine:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
     host:
       enabled: false
   bond: 1
@@ -41,6 +43,12 @@ nllb-engine:
   mem_reservation: 3g
   mem_limit: 6g
   pids_limit: 512
+  rights:
+    user: "999:999"
+    writable:
+      # nocheck: volumes-path-single-spot  role meta renders before role vars and the volume lookup are bound
+      - /models
+      - /tmp
 # nocheck: playwright-service-flag
 tor:
   enabled: false # nocheck: dynamic-flag  an engine consumed over the internal network publishes no onion surface

@@ -1,0 +1,34 @@
+---
+- name: "📊 Learn the addresses of every server"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/addresses.yml') }}"
+
+- name: "🔎 Read where the API of the cluster answers"
+  ansible.builtin.command:
+    argv:
+      - "{{ AGENT_BROKER_KUBECTL }}"
+      - get
+      - endpointslices
+      - --namespace=default
+      - --selector=kubernetes.io/service-name=kubernetes
+      - --output=json
+  register: agent_broker_api_slices
+  changed_when: false
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🧱 Set up the walls of the agents"
+  ansible.builtin.command:
+    argv: ["{{ AGENT_BROKER_KUBECTL }}", apply, -f, "-"]
+    stdin: "{{ lookup('template', 'walls.yml.j2') }}"
+  register: agent_broker_walls
+  changed_when: agent_broker_walls.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+  delegate_to: "{{ STACK_HOST }}"
+  vars:
+    agent_broker_api: "{{ (agent_broker_api_slices.stdout | from_json)['items'] }}"
+
+- name: "🔑 Give the broker its account, once every wall stands"
+  ansible.builtin.command:
+    argv: ["{{ AGENT_BROKER_KUBECTL }}", apply, -f, "-"]
+    stdin: "{{ lookup('template', 'account.yml.j2') }}"
+  register: agent_broker_account
+  changed_when: agent_broker_account.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+  delegate_to: "{{ STACK_HOST }}"

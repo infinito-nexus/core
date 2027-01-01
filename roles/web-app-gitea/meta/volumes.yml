@@ -6,13 +6,22 @@ data:
     - service: gitea
       target: /data
 
+start_unprivileged:
+  type: config
+  source: "{{ [lookup('container', 'web-app-gitea', 'directories.config'), 'start_unprivileged.sh'] | path_join }}"
+  mode: "0555"
+  mounts:
+    - service: gitea
+      target: /usr/local/bin/start_unprivileged.sh
+      when: "{{ IS_KUBERNETES_MODE }}"
+
 design_logo_svg:
   type: config
   source: "{{ [lookup('container', 'web-app-gitea', 'directories.config'), 'design', 'logo.svg'] | path_join }}"
   mode: "0444"
   mounts:
     - service: gitea
-      target: /data/gitea/public/assets/img/logo.svg
+      target: "{{ lookup('config', 'web-app-gitea', 'services.gitea.start.design')[DEPLOYMENT_MODE] }}/public/assets/img/logo.svg"
       when: &gitea_design_logo_when >-
         {{ (lookup('config', 'web-app-gitea', 'services.design.enabled') | bool)
            and (lookup('config', 'web-app-gitea', 'services.design.logo', lookup('config', 'web-svc-design', 'services.design.logo')) | string | lower)
@@ -24,7 +33,7 @@ design_logo_png:
   mode: "0444"
   mounts:
     - service: gitea
-      target: /data/gitea/public/assets/img/logo.png
+      target: "{{ lookup('config', 'web-app-gitea', 'services.gitea.start.design')[DEPLOYMENT_MODE] }}/public/assets/img/logo.png"
       when: *gitea_design_logo_when
 
 design_favicon_svg:
@@ -33,7 +42,7 @@ design_favicon_svg:
   mode: "0444"
   mounts:
     - service: gitea
-      target: /data/gitea/public/assets/img/favicon.svg
+      target: "{{ lookup('config', 'web-app-gitea', 'services.gitea.start.design')[DEPLOYMENT_MODE] }}/public/assets/img/favicon.svg"
       when: *gitea_design_logo_when
 
 design_favicon_png:
@@ -42,7 +51,7 @@ design_favicon_png:
   mode: "0444"
   mounts:
     - service: gitea
-      target: /data/gitea/public/assets/img/favicon.png
+      target: "{{ lookup('config', 'web-app-gitea', 'services.gitea.start.design')[DEPLOYMENT_MODE] }}/public/assets/img/favicon.png"
       when: *gitea_design_logo_when
 
 design_apple_touch_icon:
@@ -51,7 +60,7 @@ design_apple_touch_icon:
   mode: "0444"
   mounts:
     - service: gitea
-      target: /data/gitea/public/assets/img/apple-touch-icon.png
+      target: "{{ lookup('config', 'web-app-gitea', 'services.gitea.start.design')[DEPLOYMENT_MODE] }}/public/assets/img/apple-touch-icon.png"
       when: *gitea_design_logo_when
 
 design_home:
@@ -60,5 +69,5 @@ design_home:
   mode: "0444"
   mounts:
     - service: gitea
-      target: /data/gitea/templates/home.tmpl
+      target: "{{ lookup('config', 'web-app-gitea', 'services.gitea.start.design')[DEPLOYMENT_MODE] }}/templates/home.tmpl"
       when: "{{ lookup('config', 'web-app-gitea', 'services.design.enabled') | bool }}"

@@ -1,0 +1,34 @@
+---
+- name: "🔍 XWIKI | Check whether the {{ application_id }} swarm service runs converged"
+  ansible.builtin.script: "{{ lookup('path_absolute', 'roles/sys-svc-compose/files/shell/swarm/service_converged.sh') }}"
+  environment:
+    SERVICE: "{{ lookup('container_service', application_id, entity_name) }}"
+  register: _xwiki_running_service
+  changed_when: false
+  failed_when: false
+  delegate_to: "{{ STACK_HOST }}"
+  when: IS_SWARM_MODE
+
+- name: "🔍 XWIKI | Check whether the {{ application_id }} container runs healthy"
+  ansible.builtin.command:
+    argv:
+      - container
+      - ps
+      - -q
+      - --filter
+      - status=running
+      - --filter
+      - health=healthy
+      - --filter
+      - "name=^{{ XWIKI_CONTAINER }}$"
+  register: _xwiki_running_container
+  changed_when: false
+  when: IS_COMPOSE_MODE
+
+- name: "🔍 XWIKI | Check whether the pod of {{ application_id }} runs healthy"
+  ansible.builtin.shell: >-
+    container inspect --type container --format '{{ "{{.State.Health.Status}}" }}' {{ XWIKI_CONTAINER_ADDRESS }}
+  register: _xwiki_running_pod
+  changed_when: false
+  failed_when: false
+  when: IS_KUBERNETES_MODE

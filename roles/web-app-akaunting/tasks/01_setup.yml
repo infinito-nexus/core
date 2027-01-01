@@ -1,38 +1,45 @@
 ---
-- name: "🧭 Akaunting | Resolve the data volume's mountpoint on this node"
-  ansible.builtin.command: >-
-    container volume inspect --format '{{ "{{.Mountpoint}}" }}'
-    {{ AKAUNTING_VOLUME | quote }}
-  register: akaunting_volume_mountpoint
-  changed_when: false
-
-- name: "🔎 Akaunting | Check if first run (marker exists?)"
-  ansible.builtin.stat:
-    path: "{{ AKAUNTING_SETUP_MARKER }}"
-  register: akaunting_marker_stat
-
-- when: not akaunting_marker_stat.stat.exists
+- name: "▶️ Akaunting | First-run install on the host"
+  when: not IS_KUBERNETES_MODE
   block:
-    - name: "▶️ Akaunting | First-run install one-shot ({{ DEPLOYMENT_MODE }})"
-      ansible.builtin.include_tasks:
-        file: "setup/{{ DEPLOYMENT_MODE }}.yml"
-        apply:
-          delegate_to: "{{ STACK_HOST }}"
+    - name: "🧭 Akaunting | Resolve the data volume's mountpoint on this node"
+      ansible.builtin.command: >-
+        container volume inspect --format '{{ "{{.Mountpoint}}" }}'
+        {{ AKAUNTING_VOLUME | quote }}
+      register: akaunting_volume_mountpoint
+      changed_when: false
 
-    - name: "📁 Akaunting | Create first-run marker to disable future setup"
-      ansible.builtin.file:
+    - name: "🔎 Akaunting | Check if first run (marker exists?)"
+      ansible.builtin.stat:
         path: "{{ AKAUNTING_SETUP_MARKER }}"
-        state: touch
-        mode: "0644"
-        modification_time: preserve
-        access_time: preserve
+      register: akaunting_marker_stat
+
+    - when: not akaunting_marker_stat.stat.exists
+      block:
+        - name: "▶️ Akaunting | First-run install one-shot ({{ DEPLOYMENT_MODE }})"
+          ansible.builtin.include_tasks:
+            file: "setup/{{ DEPLOYMENT_MODE }}.yml"
+            apply:
+              delegate_to: "{{ STACK_HOST }}"
+
+        - name: "📁 Akaunting | Create first-run marker to disable future setup"
+          ansible.builtin.file:
+            path: "{{ AKAUNTING_SETUP_MARKER }}"
+            state: touch
+            mode: "0644"
+            modification_time: preserve
+            access_time: preserve
 
 - name: "🔍 Akaunting | Resolve the hosting node and container id"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: "akaunting"
     resolve_output_prefix: AKAUNTING
     resolve_compose_cid: "{{ AKAUNTING_CONTAINER }}"
+
+- name: "▶️ Akaunting | First-run install in the pod"
+  ansible.builtin.include_tasks: setup/kubernetes.yml
+  when: IS_KUBERNETES_MODE
 
 - name: "🔑 Akaunting | Realign the administrator password with the declared one"
   ansible.builtin.command:

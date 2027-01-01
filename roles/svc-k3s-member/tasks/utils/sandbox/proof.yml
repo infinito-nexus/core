@@ -1,0 +1,33 @@
+---
+# Param: k3s_proven - the server whose sandbox starts the pod
+- name: "🚀 Start the pod"
+  ansible.builtin.command:
+    argv: "{{ K3S_KUBECTL_CALL + ['replace', '--force', '-f', '-'] }}"
+    stdin: "{{ KUBERNETES_BUSYBOX_IMAGE | k3s_proof_pod(K3S_PROOF, k3s_proven, SANDBOX_RUNTIME, K3S.sandbox.proof.resources) | to_json }}"
+  changed_when: false
+
+- name: "⏳ Wait until the pod has ended"
+  ansible.builtin.command:
+    argv: "{{ K3S_KUBECTL_CALL + ['wait', '--for=jsonpath={.status.phase}=Succeeded', '--timeout=' ~ K3S.sandbox.proof.seconds ~ 's', 'pod/' ~ K3S_PROOF] }}"
+  register: k3s_proof_wait
+  changed_when: false
+  failed_when: false
+
+- name: "🔍 Read the kernel the pod found"
+  ansible.builtin.command:
+    argv: "{{ K3S_KUBECTL_CALL + ['logs', 'pod/' ~ K3S_PROOF] }}"
+  register: k3s_proof_kernel
+  changed_when: false
+  failed_when: false
+
+- name: "🔍 Read what the cluster says about the pod"
+  ansible.builtin.command:
+    argv: "{{ K3S_KUBECTL_CALL + ['get', 'events', '--field-selector=type=Warning,involvedObject.name=' ~ K3S_PROOF, '--output=jsonpath={.items[*].message}'] }}"
+  register: k3s_proof_events
+  changed_when: false
+
+- name: "🔍 Read the kernel of the server"
+  ansible.builtin.command:
+    argv: "{{ K3S_KUBECTL_CALL + ['get', 'node', k3s_proven, '--output=jsonpath={.status.nodeInfo.kernelVersion}'] }}"
+  register: k3s_server_kernel
+  changed_when: false

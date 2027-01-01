@@ -13,6 +13,8 @@ tor-smtp: # nocheck: category-modes
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   # nocheck: default-placement-manager  relay of Stalwart, the manager-pinned mail edge, so the mail it carries stays on the manager tier; Tor does not pin it, as it dials the SOCKS listener of its own node and every node runs one
   placement: manager
   image: python

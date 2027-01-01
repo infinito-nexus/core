@@ -1,0 +1,34 @@
+node-name: "{{ inventory_hostname }}"
+node-ip: "{{ k3s_node_ip }}"
+node-external-ip: "{{ k3s_public_ip }}"
+flannel-iface: "{{ K3S_INTERFACE }}"
+token-file: "{{ K3S_TOKEN_FILE }}"
+protect-kernel-defaults: {{ (not (DOCKER_IN_CONTAINER | bool)) | lower }}
+resolv-conf: "{{ K3S_RESOLV_CONF }}"
+kubelet-arg:
+  - "pod-max-pids={{ KUBERNETES_POD_PIDS_LIMIT }}"
+  - "system-reserved=pid={{ K3S_RESERVED_PIDS }}"
+  - "kube-reserved=pid={{ K3S_RESERVED_PIDS }}"
+  - "eviction-hard={{ K3S_EVICTION_THRESHOLDS | join(',') }}"
+  - "eviction-minimum-reclaim={{ K3S_EVICTION_MARGINS | join(',') }}"
+{% if DOCKER_IN_CONTAINER | bool %}
+kube-proxy-arg:
+  - "conntrack-max-per-core=0"
+{% endif %}
+{% if K3S_IS_SERVER | bool %}
+advertise-address: "{{ k3s_node_ip }}"
+agent-token-file: "{{ K3S_AGENT_TOKEN_FILE }}"
+secrets-encryption: true
+kube-apiserver-arg:
+  - "default-not-ready-toleration-seconds={{ KUBERNETES_NODE_LOSS_SECONDS }}"
+  - "default-unreachable-toleration-seconds={{ KUBERNETES_NODE_LOSS_SECONDS }}"
+flannel-backend: wireguard-native
+cluster-cidr: "{{ NETWORK_KUBERNETES_POD_CIDR }}"
+service-cidr: "{{ NETWORK_KUBERNETES_SERVICE_CIDR }}"
+cluster-dns: "{{ NETWORK_KUBERNETES_DNS_RESOLVER }}"
+cluster-domain: "{{ NETWORK_KUBERNETES_DOMAIN }}"
+embedded-registry: true
+write-kubeconfig-mode: "0600"
+disable:
+  - traefik
+{% endif %}

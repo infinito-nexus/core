@@ -50,6 +50,7 @@
       ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns.yml') }}"
       vars:
         netns_output_prefix: JELLYFIN
+      when: not IS_KUBERNETES_MODE
 
     - name: "🎨 Apply the corporate design of {{ application_id }}"
       vars:

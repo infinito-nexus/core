@@ -159,6 +159,22 @@ class TestComposeReplicasLookup(unittest.TestCase):
             with self.subTest(term=term), self.assertRaises(AnsibleError):
                 lm.run([term], variables=vars_)
 
+    def test_kubernetes_defaults_to_one_pod_whatever_the_group_holds(self):
+        vars_ = {
+            "DEPLOYMENT_MODE": "kubernetes",
+            "application_id": "web-app-x",
+            "groups": {"web-app-x": ["h1", "h2", "h3"]},
+        }
+        lm = self._make(vars_)
+        self.assertEqual(lm.run([], variables=vars_), ["replicas: 1"])
+        self.assertEqual(lm.run([2], variables=vars_), ["replicas: 2"])
+
+    def test_an_unknown_mode_raises(self):
+        vars_ = {"DEPLOYMENT_MODE": "nomad"}
+        lm = self._make(vars_)
+        with self.assertRaises(ValueError):
+            lm.run([1], variables=vars_)
+
     def test_too_many_terms_raises(self):
         vars_ = {"DEPLOYMENT_MODE": "swarm"}
         lm = self._make(vars_)

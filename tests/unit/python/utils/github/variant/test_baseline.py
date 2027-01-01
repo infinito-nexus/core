@@ -5,6 +5,7 @@ import functools
 import unittest
 
 from utils.github.variant import baseline, pools
+from utils.modes import KUBERNETES
 
 _TAGS = ("v1.0.0", "v1.1.0", "v2.0.0", "v2.1.0", "v3.0.0")
 
@@ -227,8 +228,13 @@ class TestResolve(unittest.TestCase):
 
 
 class TestModeTags(unittest.TestCase):
-    def test_every_deploy_mode_names_its_pass_one_entry(self) -> None:
-        self.assertEqual(set(baseline.PASS_ONE_ENTRIES), set(pools.MODES))
+    def test_every_mode_with_an_upgrade_names_its_pass_one_entry(self) -> None:
+        self.assertEqual(
+            set(baseline.PASS_ONE_ENTRIES), set(pools.MODES) - {KUBERNETES}
+        )
+
+    def test_kubernetes_has_no_release_to_upgrade_from(self) -> None:
+        self.assertEqual(baseline.mode_tags(KUBERNETES), ())
 
 
 class TestArchitectureTags(unittest.TestCase):

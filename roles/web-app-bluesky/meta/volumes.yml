@@ -22,3 +22,13 @@ pdsadmin:
     - service: pds
       target: /usr/local/bin/pdsadmin
       read_only: true
+      when: "{{ not IS_KUBERNETES_MODE }}"
+
+pds_guard:
+  type: bind
+  source: "{{ [lookup('container', 'web-app-bluesky', 'directories.services'), 'pds-guard'] | path_join }}"
+  mounts:
+    - service: pds
+      target: /opt/infinito-pds-guard
+      read_only: true
+      when: "{{ IS_KUBERNETES_MODE }}"

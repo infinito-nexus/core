@@ -20,6 +20,7 @@ The role builds a lean custom image on top of the official Jira Software image, 
 - **Health Checks:** Container healthcheck for quicker failure detection and stable automation.
 - **CSP & Canonical Domains:** Integrates with platform CSP and domain management.
 - **Backup Ready:** Persistent data under `{{ JIRA_STORAGE_PATH }}`.
+- **No root under Kubernetes:** The pod runs as `2001:0`: the user of the image, with the group that may read every folder of `conf`, whose copy the pod writes its settings to. The downgrade guard asks the running pod for its version. Where the pod does not run, the deploy says that nothing was compared and goes on, and Jira itself refuses to downgrade its data. Kubernetes is not enabled for this role yet.
 
 ## Further Resources
 

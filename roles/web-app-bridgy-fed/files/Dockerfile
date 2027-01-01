@@ -30,18 +30,7 @@ RUN git init -q . && \
 RUN pip install --upgrade pip && \
     pip install --no-cache-dir -r requirements.txt
 
-RUN python - <<'PY'
-import oauth_dropins, pathlib, os
-target = pathlib.Path(oauth_dropins.__file__).parent / 'static'
-link = pathlib.Path('/app/oauth_dropins_static')
-try:
-    if link.exists() or link.is_symlink():
-        link.unlink()
-    os.symlink(str(target), str(link))
-except FileExistsError:
-    pass
-print('Symlinked oauth_dropins_static ->', target)
-PY
+RUN ln -sfn "$(python -c 'import os, oauth_dropins; print(os.path.join(os.path.dirname(oauth_dropins.__file__), "static"))')" /app/oauth_dropins_static
 
 FROM ${PY_BASE}
 

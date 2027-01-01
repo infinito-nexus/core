@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import contextlib
 import re
-import shlex
 from typing import Any
 
 from ansible.errors import AnsibleError
@@ -10,6 +9,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.manager.credential_key import OVERRIDE_SECTION
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.roles.applications.config import config_value, get
 from utils.roles.applications.services.database import (
     REALIGN_CONFIG_KEY,
@@ -17,16 +17,40 @@ from utils.roles.applications.services.database import (
     get_database_service_config,
     resolve_database_service_key,
 )
+from utils.roles.db.instances import DbInstancesError
+from utils.roles.db.kubernetes import CLIENTS, admin_call, write_host
+from utils.roles.db.primary import (
+    client_command,
+    ha_client_service,
+    ha_primary_address,
+    resolver_subshell,
+)
 from utils.roles.entity.name import entity_name
+from utils.roles.pod import pod_target
 
 DATABASE_SECRET_WANTS = ("all", "password", "url_full")
 
+HA_UNAVAILABLE = {
+    "reach_host": "no database port is published, exec into 'address' instead",
+    "service_name": (
+        "it would name the HAProxy endpoint, resolve the primary via "
+        "roles/sys-svc-compose/tasks/utils/swarm/resolve/primary.yml instead"
+    ),
+    "container": (
+        "the engine has no single container, exec into 'address' or run "
+        "'client' instead"
+    ),
+}
 
-def _swarm_address(bin_resolver: str, stack_name: str, service_key: str) -> str:
-    return (
-        f'"$({shlex.quote(bin_resolver)} '
-        f'{shlex.quote(stack_name)} {shlex.quote(service_key)})"'
-    )
+CONTAINER_WANTS = (
+    "address",
+    "client",
+    "client_service",
+    "container",
+    "reach_host",
+    "service_name",
+)
+POD_WANTS = ("address", "client", "client_service", "container")
 
 
 class LookupModule(LookupBase):
@@ -40,9 +64,24 @@ class LookupModule(LookupBase):
     Notes:
       - want-path is optional and MUST be the second positional argument if used
       - kwarg want= is NOT supported (use positional want-path)
+      - client_service, client_host, client_port: valid in every form; the
+        swarm service whose local container runs the engine client and the
+        host and port that client connects to. Standalone: service_name and
+        two empty strings (local socket). HA form: the instance service on
+        STACK_HOST (else the first instance) and the write endpoint.
+      - kubernetes mode, central engine: host is the engine's write Service.
+        The values that name a container are empty, and asking for one other
+        than client raises. client is the call that reaches the pod of the
+        writer, empty for an engine without a SQL client in this mode.
+      - kubernetes mode, engine of the role itself: address, container and
+        client_service are its pod, ``<role>/database``, which the
+        ``container`` wrapper takes. reach_host and service_name are empty,
+        and asking for one raises.
       - 'version' follows the major a deploy keeps, 'pinned_version' does not
       - 'move_major' is resolved only when it is asked for by name
       - 'node' is the swarm node id the data of an own database is bound to
+      - 'own_container' is the container of an own database, empty for a
+        central one
     """
 
     def run(
@@ -108,6 +147,7 @@ class LookupModule(LookupBase):
                 "service_name": "",
                 "host": "",
                 "container": "",
+                "own_container": "",
                 "network": "",
                 "username": consumer_entity,
                 "password": "",
@@ -126,6 +166,10 @@ class LookupModule(LookupBase):
                 "pinned_version": "",
                 "node": "",
                 "reach_host": "127.0.0.1",
+                "client_service": "",
+                "client_host": "",
+                "client_port": "",
+                "client": "",
             }
             return [resolved if want == "all" else resolved.get(want, "")]
 
@@ -225,10 +269,6 @@ class LookupModule(LookupBase):
         initdb_dir = f"{path_instances}{entity_name(consumer_id)}/.initdb.d/"
         build_dir = f"{path_instances}{entity_name(consumer_id)}/.postgres-build/"
 
-        jdbc_scheme = dbtype if dbtype == "mariadb" else "postgresql"
-        url_jdbc = f"jdbc:{jdbc_scheme}://{host}:{port}/{name}"
-        url_full = f"{dbtype}://{username}:{password}@{host}:{port}/{name}"
-
         volume_prefix = f"{consumer_entity}_" if not central_enabled else ""
         volume = f"{volume_prefix}{host}"
 
@@ -242,7 +282,35 @@ class LookupModule(LookupBase):
 
         cluster_mode = _templated(vars_.get("DEPLOYMENT_MODE", "compose"))
         forced = _templated(vars_.get("compose_mode_force", ""))
-        deployment_mode = cluster_mode if central_enabled else (forced or cluster_mode)
+        deployment_mode = require_arm(
+            cluster_mode if central_enabled else (forced or cluster_mode),
+            (COMPOSE, SWARM, KUBERNETES),
+            "database",
+        )
+        on_kubernetes = deployment_mode == KUBERNETES
+        own_pod = on_kubernetes and not central_enabled
+        unnamed = [
+            key
+            for key in CONTAINER_WANTS
+            if on_kubernetes and not (own_pod and key in POD_WANTS)
+        ]
+        pod_client = ""
+        if want in unnamed and want != "client":
+            raise AnsibleError(
+                f"database: {want} names a container, and kubernetes mode has none; "
+                "connect to 'host' instead"
+            )
+        if on_kubernetes and central_enabled:
+            try:
+                host = write_host(applications, db_id, dbtype)
+                if want == "client" or dbtype in CLIENTS:
+                    pod_client = admin_call(applications, db_id, dbtype)
+            except ValueError as exc:
+                raise AnsibleError(f"database: {exc}") from exc
+
+        jdbc_scheme = dbtype if dbtype == "mariadb" else "postgresql"
+        url_jdbc = f"jdbc:{jdbc_scheme}://{host}:{port}/{name}"
+        url_full = f"{dbtype}://{username}:{password}@{host}:{port}/{name}"
 
         db_stack = dbtype if central_enabled else consumer_entity
         db_service_key = dbtype if central_enabled else "database"
@@ -262,9 +330,53 @@ class LookupModule(LookupBase):
                 if bin_resolver
                 else "/usr/bin/resolve-container-id"
             )
-            address = _swarm_address(bin_resolver, db_stack, db_service_key)
+            address = resolver_subshell(bin_resolver, db_stack, db_service_key)
+        elif own_pod:
+            address = container = pod_target(consumer_id, db_service_key)
         else:
             address = container
+
+        try:
+            primary = (
+                ha_primary_address(
+                    db_id,
+                    vars_.get("groups"),
+                    deployment_mode,
+                    bin_resolver=_templated(vars_.get("BIN_RESOLVE_DB_PRIMARY", "")),
+                    stack=db_stack,
+                    engine=dbtype,
+                )
+                if central_enabled and not on_kubernetes
+                else None
+            )
+        except DbInstancesError as exc:
+            raise AnsibleError(f"database: {exc}") from exc
+        reach_host = "127.0.0.1"
+        client_service = address if own_pod else service_name
+        client_host = ""
+        client_port = ""
+        if primary is not None:
+            if want in HA_UNAVAILABLE:
+                raise AnsibleError(
+                    f"database: {want} is unavailable for {db_id} in HA form; "
+                    f"{HA_UNAVAILABLE[want]}"
+                )
+            try:
+                client_service = ha_client_service(
+                    db_id,
+                    vars_.get("groups"),
+                    deployment_mode,
+                    stack=db_stack,
+                    stack_host=_templated(vars_.get("STACK_HOST", "")),
+                )
+            except DbInstancesError as exc:
+                raise AnsibleError(f"database: {exc}") from exc
+            client_host = host
+            client_port = str(port)
+            address = primary
+            container = ""
+            reach_host = ""
+            service_name = ""
 
         resolved = {
             "id": db_id,
@@ -279,6 +391,7 @@ class LookupModule(LookupBase):
             "service_name": service_name,
             "host": host,
             "container": container,
+            "own_container": "" if central_enabled else dedicated_container,
             "network": network,
             "username": username,
             "password": password,
@@ -296,8 +409,24 @@ class LookupModule(LookupBase):
             "version": version,
             "pinned_version": pinned_version,
             "node": node,
-            "reach_host": "127.0.0.1",
+            "reach_host": reach_host,
+            "client_service": client_service,
+            "client_host": client_host,
+            "client_port": client_port,
+            "client": client_command(
+                dbtype,
+                address=address,
+                ha=primary is not None,
+                bin_client=_templated(vars_.get("BIN_DB_CLIENT", "")),
+                stack=db_stack,
+                network=network,
+                host=host,
+                port=port,
+            ),
         }
+        resolved.update(dict.fromkeys(unnamed, ""))
+        if pod_client:
+            resolved["client"] = pod_client
 
         return [resolved if want == "all" else resolved.get(want, "")]
 

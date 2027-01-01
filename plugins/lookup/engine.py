@@ -11,11 +11,19 @@ rabbitmq, elasticsearch, typesense, qdrant, unbound). When the consumer declares
 ``svc-db-*`` / ``svc-dns-*`` stack with the consumer's own provisioned credentials;
 otherwise it points at the embedded sidecar inside the consumer's own stack.
 
+``address`` is the ``container exec`` target: the container name in compose
+mode, a ``resolve-container-id`` subshell in swarm mode and a primary-resolving
+subshell when the shared engine runs in HA form. ``container`` stays a plain
+name and is unavailable in HA form. On kubernetes both are unavailable and a
+shared engine's ``host`` is its Service, the write Service for an engine that
+can run in HA form.
+
 See ``docs/architecture/central-engines.md``.
 """
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 from urllib.parse import quote
 
@@ -24,6 +32,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.manager.credential_key import OVERRIDE_SECTION
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.roles.applications.config import config_value, get
 from utils.roles.applications.services.engines import (
     ENGINES,
@@ -31,6 +40,9 @@ from utils.roles.applications.services.engines import (
     is_engine_enabled,
     is_engine_shared,
 )
+from utils.roles.db.instances import DbInstancesError, ha_engines
+from utils.roles.db.kubernetes import service_host, write_host
+from utils.roles.db.primary import ha_primary_address, resolver_subshell
 from utils.roles.entity.name import entity_name
 
 _FIELDS = (
@@ -46,6 +58,7 @@ _FIELDS = (
     "prefix",
     "url",
     "container",
+    "address",
     "session_path",
 )
 ENGINE_SECRET_FIELDS = {
@@ -67,13 +80,12 @@ def redis_session_path(
         username: ACL user, sent only together with a password.
         password: redis password; empty for an embedded sidecar.
     """
-    path = f"tcp://{host}:{port}?prefix={quote(prefix, safe='')}:session:"
-    if password:
-        path += (
-            f"&auth[user]={quote(username, safe='')}"
-            f"&auth[pass]={quote(password, safe='')}"
-        )
-    return path
+    auth = (
+        f"&auth[user]={quote(username, safe='')}&auth[pass]={quote(password, safe='')}"
+        if password
+        else ""
+    )
+    return f"tcp://{host}:{port}?prefix={quote(prefix, safe='')}:session:{auth}"
 
 
 def credential(
@@ -236,7 +248,35 @@ class LookupModule(LookupBase):
             )
             else ""
         )
+        templar = getattr(self, "_templar", None)
+
+        def _templated(value: Any) -> str:
+            if templar is not None:
+                with contextlib.suppress(Exception):
+                    value = templar.template(value)
+            return str(value or "").strip()
+
+        deployment_mode = require_arm(
+            _templated(vars_.get("DEPLOYMENT_MODE", "compose")),
+            (COMPOSE, SWARM, KUBERNETES),
+            "engine",
+        )
+        on_kubernetes = deployment_mode == KUBERNETES
+        if on_kubernetes and want in ("address", "container"):
+            raise AnsibleError(
+                f"engine: {want} names a container, and kubernetes mode has none; "
+                "connect to 'host' instead"
+            )
         host = central_name if shared else engine
+        if on_kubernetes and shared:
+            try:
+                host = (
+                    write_host(applications, svc_id, engine)
+                    if svc_id in ha_engines()
+                    else service_host(engine, svc_id)
+                )
+            except ValueError as exc:
+                raise AnsibleError(f"engine: {exc}") from exc
         instance = central_name if shared else entity
 
         if engine == "rabbitmq":
@@ -266,6 +306,40 @@ class LookupModule(LookupBase):
             or ""
         ).strip()
         container = central_name if shared else (consumer_name or f"{entity}-{engine}")
+        stack = entity_name(svc_id) if shared else entity
+        address = container
+        if deployment_mode == "swarm":
+            address = resolver_subshell(
+                _templated(vars_.get("BIN_RESOLVE_CONTAINER_ID", ""))
+                or "/usr/bin/resolve-container-id",
+                stack,
+                engine,
+            )
+
+        if shared and not on_kubernetes:
+            try:
+                primary = ha_primary_address(
+                    svc_id,
+                    vars_.get("groups"),
+                    deployment_mode,
+                    bin_resolver=_templated(vars_.get("BIN_RESOLVE_DB_PRIMARY", "")),
+                    stack=stack,
+                    engine=engine,
+                )
+            except DbInstancesError as exc:
+                raise AnsibleError(f"engine: {exc}") from exc
+            if primary is not None:
+                if want == "container":
+                    raise AnsibleError(
+                        f"engine: container is unavailable for {svc_id} in HA form; "
+                        "the engine has no single container, exec into 'address' "
+                        "instead"
+                    )
+                address = primary
+                container = ""
+
+        if on_kubernetes:
+            address = container = ""
 
         resolved = {
             "engine": engine,
@@ -280,6 +354,7 @@ class LookupModule(LookupBase):
             "prefix": prefix,
             "url": url,
             "container": container,
+            "address": address,
             "session_path": (
                 redis_session_path(
                     host,

@@ -10,8 +10,12 @@
       {% for device in ROBOT_DEVICE_ALLOWLIST %}
       - {{ device }}
       {% endfor %}
-    {% elif lookup('config', application_id, 'services.kata.enabled') | bool %}
+    {% elif IS_KUBERNETES_MODE or lookup('config', application_id, 'services.kata.enabled') | bool %}
     {{ lookup('compose_only', 'runtime', SANDBOX_RUNTIME) }}
+    {% endif %}
+    {% if IS_KUBERNETES_MODE %}
+    init: true
+    entrypoint: {{ HERMES_POD_START | to_json }}
     {% endif %}
     command: ["gateway"]
     healthcheck:

@@ -7,6 +7,8 @@ proxmox:
       enabled: true
     swarm:
       enabled: false
+    kubernetes:
+      enabled: false
   requires_devices:
     - /dev/kvm
   bond: 1

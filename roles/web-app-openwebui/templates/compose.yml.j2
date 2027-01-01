@@ -12,4 +12,4 @@
 
 {{ lookup('compose_networks') }}
 
-{{ lookup('compose_volumes') }}
+{{ lookup('compose_volumes', extra_volumes=OPENWEBUI_MODEL_VOLUMES) }}

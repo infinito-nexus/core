@@ -59,6 +59,7 @@ from utils.github.variant import (
     parts,
     pools,
     selection,
+    topology,
     vpn,
 )
 from utils.roles.display import display_names
@@ -200,6 +201,7 @@ def assigned(
         filesystems=filesystems,
         architectures=architectures,
         variants_per_app=get_variants(),
+        db_topology=topology.resolve_db_topology(),
         migration_mode=migration_mode,
     )
 

@@ -8,6 +8,14 @@
     {{ lookup('compose_only', 'container_name', SEAWEEDFS_CONTAINER) }}
     command: {{ SEAWEEDFS_COMMAND | to_json }}
     {{ lookup('container_ports', ['seaweedfs', 'http', DOCKER_BIND_HOST]) | indent(4) }}
+    {% if compose_mode == 'kubernetes' %}
+    expose:
+      - "{{ SEAWEEDFS_FILER_PORT_INTERNAL }}"
+      - "{{ SEAWEEDFS_MASTER_PORT_INTERNAL }}"
+    x-caller:
+      "{{ SEAWEEDFS_FILER_PORT_INTERNAL }}": web-app-seaweedfs
+      "{{ SEAWEEDFS_MASTER_PORT_INTERNAL }}": web-app-seaweedfs
+    {% endif %}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
 

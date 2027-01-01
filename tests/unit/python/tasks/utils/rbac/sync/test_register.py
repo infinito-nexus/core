@@ -13,10 +13,14 @@ from . import PROJECT_ROOT
 TASKS = PROJECT_ROOT / "tasks/utils/rbac/sync/register.yml"
 
 
-def _written_names() -> list[str]:
+def _copy() -> dict:
     tasks = DataLoader().load_from_file(str(TASKS), trusted_as_template=True)
     flat = [inner for task in tasks for inner in task.get("block", [task])]
-    copy = next(task for task in flat if "ansible.builtin.copy" in task)
+    return next(task for task in flat if "ansible.builtin.copy" in task)
+
+
+def _written_names() -> list[str]:
+    copy = _copy()
     variables = {
         "rbac_sync_script_name": "main.py",
         "rbac_sync_script": "print('hook')",
@@ -25,6 +29,30 @@ def _written_names() -> list[str]:
     }
     templar = Templar(loader=DataLoader(), variables=variables)
     return [item["name"] for item in templar.template(_trust_as_template(copy["loop"]))]
+
+
+def _container(mode: str) -> dict[str, str]:
+    copy = _copy()
+    variables = {
+        "rbac_sync_mode": mode,
+        "rbac_sync_application_id": "web-app-penpot",
+        "rbac_sync_service_key": "database",
+        "rbac_sync_container": "penpot-database",
+        "rbac_sync_swarm_service": "penpot_database",
+    }
+    templar = Templar(loader=DataLoader(), variables=variables)
+    expression = copy["vars"]["rbac_sync_hook"]["container"]
+    return templar.template(_trust_as_template(expression))
+
+
+class TestTheHookNamesItsContainer(unittest.TestCase):
+    def test_each_mode_names_what_its_runner_looks_for(self) -> None:
+        for mode, expected in (
+            ("compose", {"name": "penpot-database"}),
+            ("swarm", {"swarm_service": "penpot_database"}),
+        ):
+            with self.subTest(mode):
+                self.assertEqual(expected, _container(mode))
 
 
 class TestTheHookDefinitionComesFirst(unittest.TestCase):

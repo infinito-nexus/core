@@ -113,6 +113,7 @@ OIDC = {
 MANIFEST = 'http://plugins.test/mani"fest.json'
 SEARCH_FILTER = "(&(objectclass=inetOrgPerson)(memberOf=cn=apps,dc=test))"
 PLUGIN_FILE = "LDAP-Auth.dll"
+PLUGIN_TRANSLATION = "locale/meta.json"
 PLUGIN_VERSION = "23.0.0.0"
 
 
@@ -154,6 +155,7 @@ def _directory_env(root: Path) -> dict[str, str]:
     plugin = root / "plugin.zip"
     with zipfile.ZipFile(plugin, "w") as archive:
         archive.writestr(PLUGIN_FILE, "current")
+        archive.writestr(PLUGIN_TRANSLATION, "{}")
     packed = plugin.read_bytes()  # nocheck: cache-read tempdir
     digest = hashlib.md5(packed, usedforsecurity=False).hexdigest()
     return {
@@ -536,6 +538,7 @@ class TestConfigureAuthInstallsTheDirectoryPlugin(unittest.TestCase):
                     current = plugins / f"LDAP Authentication_{PLUGIN_VERSION}"
                     plugin = (current / PLUGIN_FILE).read_text()  # nocheck: cache-read
                     self.assertEqual(plugin, "current")
+                    self.assertTrue((current / PLUGIN_TRANSLATION).is_file())
                     text = settings.read_text()  # nocheck: cache-read tempdir
                     written = ET.fromstring(text)  # noqa: S314 - written by the script under test
                     self.assertEqual(

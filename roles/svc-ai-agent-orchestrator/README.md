@@ -6,7 +6,7 @@ Agent Orchestrator is the agents control plane: it loads the routines of the dep
 
 ## Overview
 
-This role deploys a single self-built, standard-library container in Compose and Swarm. The container wraps the committed, stack-free control-plane libraries under `utils/orchestrator/` and exposes them over an OpenAPI management API. Checkpoints and the audit trail live in `svc-db-postgres`; model nodes relay through the shared `svc-ai-litellm` gateway with the orchestrator's own virtual key. The orchestrator reaches each agent workspace through a per-workspace token, so one workspace cannot reach another, and graph state carries secret handles, never secret values.
+This role deploys a single self-built, standard-library container in Compose and Swarm. Its form for Kubernetes is written but still switched off (`modes.kubernetes.enabled`). It reaches no Docker engine there, so it measures no load, and a schedule with a load condition does not start. The container wraps the committed, stack-free control-plane libraries under `utils/orchestrator/` and exposes them over an OpenAPI management API. Checkpoints and the audit trail live in `svc-db-postgres`; model nodes relay through the shared `svc-ai-litellm` gateway with the orchestrator's own virtual key. The orchestrator reaches each agent workspace through a per-workspace token, so one workspace cannot reach another, and graph state carries secret handles, never secret values.
 
 ## Features
 

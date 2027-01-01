@@ -71,6 +71,8 @@ jitsi:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: jitsi/web
   version: "stable-11031"
   min_storage: 315MB
@@ -100,6 +102,14 @@ web:
   mem_reservation: 128m
   mem_limit: 512m
   pids_limit: 512
+  rights:
+    user: "33:33"
+    writable:
+      # nocheck: volumes-path-single-spot  role meta renders before role vars and the volume lookup are bound
+      - &config /config
+      - /run
+      - /var/lib/nginx
+      - /var/tmp/nginx
 # nocheck: playwright-service-flag - internal sub-component (XMPP server, not a user-facing surface)
 prosody:
   healthcheck:
@@ -117,6 +127,12 @@ prosody:
   mem_reservation: 512m
   mem_limit: 1g
   pids_limit: 1024
+  rights:
+    user: "100:102"
+    writable:
+      - *config
+      - /run
+      - /tmp
 # nocheck: playwright-service-flag - internal sub-component (conference focus)
 # nocheck: image-healthcheck  XMPP component, no internal port declared
 jicofo:
@@ -127,6 +143,12 @@ jicofo:
   mem_reservation: 512m
   mem_limit: 1g
   pids_limit: 1024
+  rights:
+    user: "999:1000"
+    writable:
+      - *config
+      - /run
+      - /tmp
 # nocheck: playwright-service-flag - internal sub-component (video bridge, media plane)
 # nocheck: image-healthcheck  media bridge on UDP, no internal port declared
 jvb:
@@ -137,6 +159,12 @@ jvb:
   mem_reservation: 1g
   mem_limit: 2g
   pids_limit: 2048
+  rights:
+    user: "998:1000"
+    writable:
+      - *config
+      - /run
+      - /tmp
 # nocheck: dynamic-flag  operator switch for the JWT moderator path; vars/main.yml also requires services.sso.enabled, so the adapter never runs without Keycloak
 # nocheck: dockerfile-custom  built from the upstream nordeck/jitsi-keycloak-adapter sources at `ref` on the multi-arch Deno image, because the published ghcr.io image is amd64-only and its stock context.ts issues a moderator token to every realm user
 keycloak_adapter:
@@ -163,6 +191,8 @@ keycloak_adapter:
   mem_reservation: 64m
   mem_limit: 256m
   pids_limit: 128
+  rights:
+    user: "1993:1993"
 
 # nocheck: playwright-service-flag
 tor:

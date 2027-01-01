@@ -197,7 +197,9 @@ def _compose(applications: dict, mode: str) -> str:
     return env.get_template(COMPOSE_TEMPLATE).render(
         lookup=lookup,
         query=query,
+        IS_COMPOSE_MODE=mode == "compose",
         IS_SWARM_MODE=mode == "swarm",
+        IS_KUBERNETES_MODE=mode == "kubernetes",
         OPENRESTY_IMAGE="openresty/openresty",
         OPENRESTY_VERSION="pinned",
         OPENRESTY_PROMETHEUS_ENABLED="false",

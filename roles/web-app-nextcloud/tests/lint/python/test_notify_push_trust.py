@@ -29,6 +29,7 @@ from jinja2.nativetypes import NativeEnvironment
 
 from plugins.lookup.applications import LookupModule as ApplicationsLookup
 from plugins.lookup.container_networks import LookupModule as ContainerNetworksLookup
+from plugins.lookup.provider_network import LookupModule as ProviderNetworkLookup
 from plugins.lookup.proxy_hops import LookupModule as ProxyHopsLookup
 from utils.cache.base import _fingerprint_scope
 from utils.cache.files import PROJECT_ROOT, read_text
@@ -174,6 +175,7 @@ class _Stack:
             ),
             "network_siblings": lambda domain: [domain],
             "container_networks": lambda: self.container_networks,
+            "provider_network": lambda key: self._lookup(ProviderNetworkLookup, [key]),
         }
         env.globals["lookup"] = lambda name, *args, **_kwargs: lookups[name](*args)
         scope = {

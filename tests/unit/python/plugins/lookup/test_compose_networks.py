@@ -102,6 +102,38 @@ class TestComposeNetworksLookup(unittest.TestCase):
 
         self.assertTrue(render_mock.call_args.kwargs["swarm_encrypted"])
 
+    def test_only_applications_with_a_host_reach_the_renderer(self):
+        vars_ = {
+            "application_id": "web-app-x",
+            "DEPLOYMENT_MODE": "kubernetes",
+            "groups": {
+                "all": ["node"],
+                "web-app-x": ["node"],
+                "svc-db-postgres": [],
+                "svc-k3s-member": ["node"],
+            },
+        }
+        lm = _make_lookup(vars_)
+        applications = {"web-app-x": {}, "svc-db-postgres": {}}
+
+        with (
+            mock.patch(
+                "utils.networks.lookup_context.build_service_registry_from_applications",
+                return_value={},
+            ),
+            mock.patch("utils.networks.lookup_context.lookup_loader") as loader_mock,
+            mock.patch(
+                "plugins.lookup.compose_networks.render_compose_networks",
+                return_value="RENDERED",
+            ) as render_mock,
+        ):
+            loader_mock.get.return_value = mock.MagicMock(
+                run=lambda *_a, **_k: [applications]
+            )
+            lm.run([], variables=vars_)
+
+        self.assertEqual(render_mock.call_args.kwargs["roles"], ("web-app-x",))
+
     def test_the_daemon_mtu_reaches_the_renderer(self):
         for daemon_mtu, expected in (
             ("1400", 1400),

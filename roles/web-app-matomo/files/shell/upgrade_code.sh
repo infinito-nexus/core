@@ -1,7 +1,7 @@
 #!/bin/sh
 # Param: $1 directory holding the Matomo release the image ships.
 # Param: $2 directory holding the Matomo installation of the data volume.
-# Param: $3 owner the installation's files get, as user:group.
+# Param: $3 owner the installation's files get, as user:group. Only root can give files away.
 # Output: "current <version>" when $2 already runs the release of $1, else "upgraded <old> <new>" once the release replaced the code in $2.
 set -eu
 
@@ -13,9 +13,15 @@ release_of() {
 	sed -n "s/^[[:space:]]*\(public[[:space:]]\{1,\}\)\{0,1\}const VERSION = '\([^']*\)';.*/\2/p" "$1/core/Version.php"
 }
 
+may_change() {
+	[ "$(id -u)" = 0 ] || [ "$(id -u)" = "$(stat -c %u "$1")" ]
+}
+
 copy_release_without_version() {
 	test ! -L "$2/core"
-	chmod --reference="$1" "$2"
+	if may_change "$2"; then
+		chmod --reference="$1" "$2"
+	fi
 	mkdir -p "$2/core"
 	find "$1" -mindepth 1 -maxdepth 1 ! -name core -exec cp -a --remove-destination -t "$2" {} +
 	find "$1/core" -mindepth 1 -maxdepth 1 ! -name Version.php -exec cp -a --remove-destination -t "$2/core" {} +
@@ -90,7 +96,9 @@ copy_release_without_version "${source_dir}" "${target_dir}"
 } | while IFS= read -r tree; do
 	prune_gone_files "${tree}"
 done
-chown -R "${owner}" "${target_dir}"
+if may_change "${target_dir}"; then
+	chown -R "${owner}" "${target_dir}"
+fi
 sync -f "${target_dir}"
 publish_version_after_its_updates "${source_dir}" "${target_dir}"
 rm -f "${marker}"

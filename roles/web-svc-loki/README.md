@@ -27,6 +27,7 @@ Grafana reads Loki over the shared network of the `loki` service bond (`http://l
   - **Access line:** the access line of a visit to `/panic` that a container writes is stored in the class `access` and fires no ruler alert.
   - **Ruler:** a container's synthetic critical line fires the ruler alert for its own application label.
   - **Notification:** with the Alertmanager deployed, that alert is active there.
+- **No root under Kubernetes:** Loki runs as `10001:10001` and the gateway as `473:473`, the users of their images. The image of Loki has no shell, so its volume starts empty (`rights.empty`), and the deploy and the role test ask Loki from the pod of the gateway with `tests/e2e/cli/http_get.sh`. The logs of the pods come from the [log collector](../sys-svc-log-collector/README.md) of each server of the own cluster; the servers of a customer's cluster (`svc-k8s-api`) run none, so the logs of its pods do not reach Loki.
 
 ## Configuration
 

@@ -38,6 +38,7 @@ STUBBED = {
     "PROMETHEUS_CONTAINER": "prometheus",
     "BLACKBOX_CONTAINER": "prometheus-blackbox",
     "ALERTMANAGER_CONTAINER": "prometheus-alertmanager",
+    "ALERTMANAGER_PORT": 9093,
     "CADVISOR_CONTAINER": "prometheus-cadvisor",
     "NODE_EXPORTER_CONTAINER": "prometheus-node-exporter",
     "DOCKER_BIND_HOST": "127.0.0.1",
@@ -69,13 +70,13 @@ def render_services(deployment_mode: str) -> dict[str, dict]:
     """Render ``compose.yml.j2`` with the real per-service network attachment.
 
     Args:
-        deployment_mode: ``compose`` or ``swarm``.
+        deployment_mode: ``compose``, ``swarm`` or ``kubernetes``.
 
     Returns:
         The rendered ``services`` mapping.
     """
 
-    def _lookup(name, *_terms, **kwargs):
+    def _lookup(name, *_terms, metrics=False, **kwargs):
         if name == "container_networks":
             return render_container_networks(
                 application_id=APPLICATION_ID,
@@ -88,8 +89,6 @@ def render_services(deployment_mode: str) -> dict[str, dict]:
             )
         if name == "volume":
             return SimpleNamespace(target="/stub", targets=defaultdict(lambda: "/stub"))
-        if name == "native_metrics_apps":
-            return []
         return ""
 
     env = Environment(
@@ -106,7 +105,9 @@ def render_services(deployment_mode: str) -> dict[str, dict]:
     env.filters["entity_name"] = entity_name
     env.globals["lookup"] = _lookup
     rendered = env.from_string(read_text(str(ROLE / ROLE_FILE_TEMPL_COMPOSE))).render(
-        **STUBBED, IS_COMPOSE_MODE=deployment_mode == "compose"
+        **STUBBED,
+        IS_COMPOSE_MODE=deployment_mode == "compose",
+        IS_KUBERNETES_MODE=deployment_mode == "kubernetes",
     )
     return load_yaml_str(rendered)["services"]
 
@@ -135,6 +136,15 @@ class TestAlertmanagerNetworks(unittest.TestCase):
                     f"{', '.join(CONSUMERS)} join only the {shared!r} network, so "
                     "the Alertmanager name falls through to the host resolver "
                     "and every notification is refused",
+                )
+
+    def test_the_alertmanager_declares_the_port_its_consumers_call(self):
+        for mode, ports in (("kubernetes", ["9093"]), ("compose", None)):
+            with self.subTest(mode=mode):
+                self.assertEqual(
+                    ports,
+                    render_services(mode)["alertmanager"].get("expose"),
+                    "kubernetes mode opens declared ports only, the others need none",
                 )
 
     def test_the_alertmanager_does_not_answer_for_prometheus(self):

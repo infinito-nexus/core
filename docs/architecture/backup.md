@@ -67,6 +67,13 @@ Per-role recover procedures live in each role's `## Recover` README
 section; `svc-bkp-remote-2-local` documents its one-way opt-out in
 `files/python/recover.py.nocheck`.
 
+## Kubernetes
+
+A cluster has no volumes a host could copy, so [svc-bkp-kubernetes-2-local](../../roles/svc-bkp-kubernetes-2-local/) takes the place of the volume and NFS units.
+It runs on `STACK_HOST`, reads the volumes through a Job and the databases as dumps, and writes `<hash>/backup-kubernetes-to-local/<gen>/<role>/<claim>/{files,sql}`.
+From there the chain is the same: the backup host fetches the newest generation, and retention treats it like every other repository.
+`recover full` names such a generation and skips it, because only the `recover.py` of the role on `STACK_HOST` reaches the cluster.
+
 ## Deploy-time trigger flow
 
 When the backup units actually run during a deploy, keyed on `BACKUP`
@@ -97,3 +104,7 @@ A failing pre-state snapshot aborts the deploy (no `suppress_flush`):
 no update proceeds without a successful backup of the state it is about
 to change. `svc-bkp-local-2-device` is never started at deploy time (no
 device present); it stays plug-triggered via its `.mount` unit.
+
+`svc-bkp-kubernetes-2-local` starts at once when its repository already holds a
+generation. On a first install it waits for the end of the play, because a run
+that saves nothing fails and the cluster is still empty before that.

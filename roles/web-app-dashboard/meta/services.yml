@@ -43,6 +43,8 @@ dashboard:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   bond: 1
   enabled: true
   shared: true
@@ -55,6 +57,10 @@ dashboard:
   mem_reservation: 256m
   mem_limit: 512m
   pids_limit: 256
+  rights:
+    user: "65534:65534"
+    writable:
+      - /app/static/cache
   ports:
     local:
       http: 8029

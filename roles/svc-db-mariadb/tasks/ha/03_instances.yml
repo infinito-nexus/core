@@ -1,0 +1,103 @@
+---
+- name: "⏳ MariaDB HA | Wait until every instance task runs"
+  ansible.builtin.command:
+    argv:
+      - "{{ BIN_RESOLVE_CONTAINER_ID }}"
+      - "{{ entity_name }}"
+      - "{{ item.service }}"
+  register: _mariadb_ha_running
+  until: _mariadb_ha_running.rc == 0
+  retries: 60
+  delay: 5
+  changed_when: false
+  delegate_to: "{{ item.host }}"
+  loop: "{{ MARIADB_INSTANCES.instances }}"
+  loop_control:
+    label: "{{ item.service }}"
+
+- name: "🔍 MariaDB HA | Read each instance's seeding state"
+  ansible.builtin.shell: |
+    container exec -i {{ lookup('container_address', application_id, entity_name, instance=item) }} {{ MARIADB_HA_STATE }}
+  args:
+    stdin: "{{ lookup('file', role_path ~ '/files/shell/instance_state.sh') }}"
+  register: _mariadb_ha_state
+  until: _mariadb_ha_state.rc == 0
+  retries: 30
+  delay: 5
+  changed_when: false
+  delegate_to: "{{ item.host }}"
+  loop: "{{ MARIADB_INSTANCES.instances }}"
+  loop_control:
+    label: "{{ item.service }}"
+
+- name: "🔧 MariaDB HA | Remember ready and pending instances"
+  ansible.builtin.set_fact:
+    _mariadb_ha_ready: "{{ _mariadb_ha_state.results | selectattr('stdout', 'equalto', 'ready') | map(attribute='item') | list }}"
+    _mariadb_ha_pending: "{{ _mariadb_ha_state.results | rejectattr('stdout', 'equalto', 'ready') | list }}"
+    _mariadb_ha_bootstrap: "{{ lookup('db_instances', application_id, founder=true) }}"
+
+- name: "🔑 MariaDB HA | Carry rotated passwords into the seeded instances"
+  include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/svc-db-mariadb/tasks/utils/rotate_apply.yml') }}"
+    apply:
+      delegate_to: "{{ mariadb_rotate_instance.host }}"
+  loop: "{{ _mariadb_ha_ready }}"
+  loop_control:
+    loop_var: mariadb_rotate_instance
+    label: "{{ mariadb_rotate_instance.service }}"
+
+- name: "🌱 MariaDB HA | Bootstrap the first writer"
+  include_tasks:
+    file: 04_bootstrap.yml
+    apply:
+      delegate_to: "{{ _mariadb_ha_first_writer.host }}"
+  vars:
+    _mariadb_ha_first_writer: "{{ _mariadb_ha_bootstrap }}"
+  when: _mariadb_ha_ready | length == 0
+
+- name: "🏁 MariaDB HA | Wait for the writer the ready instances elect"
+  include_tasks: "{{ lookup('path_absolute', 'roles/svc-db-mariadb/tasks/utils/seeding_writer.yml') }}"
+  when: _mariadb_ha_ready | length > 0
+
+- name: "🔍 MariaDB HA | Resolve the writer"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/primary.yml') }}"
+  vars:
+    primary_application_id: "{{ application_id }}"
+    primary_output_prefix: "MARIADB"
+
+- name: "🌱 MariaDB HA | Wait for the remaining instances to seed and catch up"
+  include_tasks: 05_seed.yml
+  loop: >-
+    {{ (_mariadb_ha_pending | rejectattr('item.service', 'equalto', _mariadb_ha_bootstrap.service) | list)
+       if (_mariadb_ha_ready | length == 0) else _mariadb_ha_pending }}
+  loop_control:
+    loop_var: mariadb_seed
+    label: "{{ mariadb_seed.item.service }}"
+
+- name: "🧹 MariaDB HA | Drop the root option file of the previous password"
+  ansible.builtin.file: # nocheck: stack-host-consumer (00_core includes this file only when IS_STACK_HOST)
+    path: "{{ MARIADB_HA_PREVIOUS_ROOT_CNF }}"
+    state: absent
+  changed_when: false
+
+- name: "🔒 MariaDB HA | Require a majority from now on"
+  ansible.builtin.shell: |
+    container exec {{ lookup('container_address', application_id, entity_name, instance=item) }} rm -f {{ MARIADB_HA_BOOTSTRAP_MARKER | quote }}
+  changed_when: false
+  delegate_to: "{{ item.host }}"
+  loop: "{{ MARIADB_INSTANCES.instances }}"
+  loop_control:
+    label: "{{ item.service }}"
+
+- name: "👤 MariaDB HA | Reconcile the replication and elector users on the writer"
+  ansible.builtin.shell: >
+    container exec -i {{ MARIADB_PRIMARY_CID | quote }}
+    {{ MARIADB_HA_SQL }}
+  args:
+    stdin: |
+      SET @replication_pwd := {{ MARIADB_REPLICATION_PWD | mariadb_sql_literal }};
+      SET @elector_pwd := {{ MARIADB_ELECTOR_PWD | mariadb_sql_literal }};
+      {{ lookup('template', role_path ~ '/templates/sql/ha/users.sql.j2') }}
+  delegate_to: "{{ MARIADB_PRIMARY_NODE }}"
+  changed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

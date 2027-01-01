@@ -8,8 +8,9 @@ its own consumers write through.
 
 Env (rendered into test.env from templates/test.env.j2):
     SEAWEEDFS_TEST_LOCAL_URL              compose only: S3 gateway on its published host port
-    SEAWEEDFS_TEST_LOOPBACK_URL           swarm only: S3 gateway inside the engine's container
+    SEAWEEDFS_TEST_LOOPBACK_URL           swarm and kubernetes: S3 gateway inside the engine's container
     SEAWEEDFS_TEST_SWARM_SERVICE          swarm only: the engine's swarm service
+    SEAWEEDFS_TEST_POD                    kubernetes only: the engine's pods as <role>/<service>
     SEAWEEDFS_TEST_BIND_HOST              host address the console ports must not answer on
     SEAWEEDFS_TEST_REGION                 SigV4 credential-scope region
     SEAWEEDFS_TEST_FILER_PORT             filer port, expected unpublished
@@ -49,6 +50,7 @@ from access_checks import (
 from restart_race import (
     check_restart_serves_no_anonymous_write,
     restart_container,
+    restart_pod,
     restart_service,
     running_container,
 )
@@ -82,6 +84,12 @@ def gateway(env: Mapping[str, str]) -> tuple[Engine, Callable[[], list[str]]]:
             lambda: running_container(service),
         )
         return engine, lambda: restart_service(service)
+    pod = env.get("SEAWEEDFS_TEST_POD", "")
+    if pod:
+        engine = ContainerEngine(
+            env["SEAWEEDFS_TEST_LOOPBACK_URL"], region, lambda: pod
+        )
+        return engine, lambda: restart_pod(pod)
     container = env["SEAWEEDFS_TEST_CONTAINER"]
     engine = Engine(env["SEAWEEDFS_TEST_LOCAL_URL"], region)
     return engine, lambda: restart_container(container)

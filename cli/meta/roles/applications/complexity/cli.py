@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from operator import attrgetter
 from typing import TYPE_CHECKING, Any
 
 from utils import PROJECT_ROOT
@@ -18,6 +19,7 @@ if TYPE_CHECKING:
 
 from .filter import FilterError, compile_predicate
 from .model import (
+    MODE_COLUMNS,
     TESTED_LIFECYCLES,
     ComplexityRow,
     attach_siblings,
@@ -38,13 +40,7 @@ _SORT_KEYS = {
     "id": lambda r: r.id,
     "covered_by": lambda r: r.covered_by,
     "lifecycle": lambda r: r.lifecycle,
-    "compose": lambda r: int(r.compose),
-    "swarm": lambda r: int(r.swarm),
-    "host": lambda r: int(r.host),
-    "stack": lambda r: int(r.stack),
-    "test_compose": lambda r: int(r.test_compose),
-    "test_swarm": lambda r: int(r.test_swarm),
-    "test_host": lambda r: int(r.test_host),
+    **{column: attrgetter(column) for column in MODE_COLUMNS},
     "integrated": lambda r: int(r.integrated),
     "clone": lambda r: int(r.clone),
 }
@@ -69,13 +65,7 @@ def _row_fields(r: ComplexityRow) -> dict[str, Any]:
         "variant": r.variant if r.variant is not None else -1,
         "siblings": len(r.siblings),
         "random": r.random,
-        "compose": r.compose,
-        "swarm": r.swarm,
-        "host": r.host,
-        "stack": r.stack,
-        "test_compose": r.test_compose,
-        "test_swarm": r.test_swarm,
-        "test_host": r.test_host,
+        **{column: getattr(r, column) for column in MODE_COLUMNS},
         "integrated": r.integrated,
     }
 
@@ -193,11 +183,9 @@ def build_parser() -> argparse.ArgumentParser:
             "Boolean filter expression over row fields. Operators: '%%' "
             "(contains / set membership), '==' '!=' '<' '>' '<=' '>=', "
             "combined with 'and' 'or' 'xor' 'not' and parentheses; set "
-            "literals like {alpha,beta} are allowed. Fields: name, "
-            "lifecycle, base, embeds, embeds_direct, consumers, "
-            "consumers_direct, weight, variants, id, covered_by, "
-            "variant, siblings, random, compose, swarm, stack. "
-            "compose/swarm/stack are "
+            "literals like {alpha,beta} are allowed. Fields: "
+            f"{', '.join(sorted(FILTER_FIELDS))}. "
+            f"{', '.join(MODE_COLUMNS)}, clone and integrated are "
             "booleans (compare with ==true / ==false). 'stack' is True when the "
             "role ships its own compose stack template. "
             "String compares are "
@@ -215,7 +203,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="STAGE",
         help=(
-            "Lifecycle envelope the 'compose'/'swarm' columns treat as "
+            "Lifecycle envelope the mode columns treat as "
             "CI-tested: a role scores True for a mode only if its "
             "meta/services.yml lifecycle is in this set (and it is invokable "
             "and not skipped for the mode). Comma- or whitespace-separated, "

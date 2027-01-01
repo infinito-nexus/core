@@ -58,8 +58,8 @@ ALLOWLIST: dict[tuple[str, str], str] = {
 
 INLINE = (
     re.compile(r"\bhttp_request_program\b"),
-    re.compile(r"\b[A-Z][A-Z0-9_]*_NETNS_PYTHON\b"),
-    re.compile(r"\bhttp_request\.py\b"),
+    re.compile(r"\b[A-Z][A-Z0-9_]*_NETNS_(?:PYTHON|INTERPRETER)\b"),
+    re.compile(r"\bhttp_request\.(?:py|js)\b"),
 )
 INDIRECT = re.compile(r"""\b(?:lookup|q|query)\s*\(\s*(?!['"\s])""")
 INDIRECT_ALLOWLIST: dict[tuple[str, str], str] = {
@@ -69,7 +69,7 @@ INDIRECT_ALLOWLIST: dict[tuple[str, str], str] = {
     ): "picks the template or the file lookup",
 }
 PARAM = re.compile(r"\bnetns_request_\w+")
-MARKERS = ("http_request", "_NETNS_PYTHON", "netns_request")
+MARKERS = ("http_request", "_NETNS_PYTHON", "_NETNS_INTERPRETER", "netns_request")
 INCLUDES = (
     "ansible.builtin.include_tasks",
     "include_tasks",
@@ -150,7 +150,7 @@ def _offenders(
 
     Returns:
         One entry per inline call outside the allowlist, per template that
-        names http_request_program, a NETNS_PYTHON fact or http_request.py, per
+        names http_request_program, a NETNS_PYTHON or NETNS_INTERPRETER fact or a program of it, per
         task or file that names a lookup through a variable, per
         netns_request_* name outside the vars of a helper include, per helper
         include with its own when, and per when-guarded helper include whose
@@ -261,6 +261,18 @@ FIXTURES = {
     argv: "{{ APP_NETNS_ENTER + ['python3', '-'] }}"
     stdin: "{{ lookup('file', playbook_dir ~ '/roles/sys-svc-compose/files/python/http_request.py') }}"
 """,
+    "pod_exec_with_script": """
+- name: probe
+  ansible.builtin.command:
+    argv: "{{ ['container', 'exec', '-i', 'web-app-x/app', 'node', '-'] }}"
+    stdin: "{{ lookup('file', playbook_dir ~ '/roles/sys-svc-compose/files/javascript/http_request.js') }}"
+""",
+    "pod_with_own_program": """
+- name: probe
+  ansible.builtin.command:
+    argv: "{{ APP_NETNS_INTERPRETER }}"
+    stdin: "{{ lookup('file', 'own.js') }}"
+""",
     "split_lookup": """
 - name: probe
   ansible.builtin.shell:
@@ -321,6 +333,12 @@ FIXTURES = {
 FIXTURE_FINDINGS = {
     "classic": [f"{FIXTURE_PATH}: task 'probe' calls the namespace inline"],
     "netns_enter_with_script": [
+        f"{FIXTURE_PATH}: task 'probe' calls the namespace inline"
+    ],
+    "pod_exec_with_script": [
+        f"{FIXTURE_PATH}: task 'probe' calls the namespace inline"
+    ],
+    "pod_with_own_program": [
         f"{FIXTURE_PATH}: task 'probe' calls the namespace inline"
     ],
     "split_lookup": [f"{FIXTURE_PATH}: task 'probe' calls the namespace inline"],

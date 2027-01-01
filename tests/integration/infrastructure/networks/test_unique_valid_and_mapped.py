@@ -1,6 +1,7 @@
 """Per: subnets declared per-role under
-``meta/networks.yml.local.subnet`` and ``overlay.stream_relay.subnet`` MUST
-be valid, unique, and non-overlapping across the role tree."""
+``meta/networks.yml.local.subnet``, ``overlay.stream_relay.subnet`` and
+``internal.subnet`` MUST be valid, unique, and non-overlapping across the
+role tree."""
 
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ class TestNetworksUniqueValidAndMapped(unittest.TestCase):
             pinned = (
                 (role_path.name, networks_data.get("local")),
                 (f"{role_path.name}:{STREAM_RELAY}", relay),
+                (f"{role_path.name}:internal", networks_data.get("internal")),
             )
             for owner, block in pinned:
                 if not isinstance(block, dict):
@@ -50,6 +52,13 @@ class TestNetworksUniqueValidAndMapped(unittest.TestCase):
 
     def test_a_stream_relay_subnet_is_checked_and_allocated_like_a_role_subnet(self):
         owner = f"svc-db-openldap:{STREAM_RELAY}"
+        self.assertIn(owner, self.role_to_subnet)
+        self.assertEqual(dict(iter_subnets())[owner], self.role_to_subnet[owner])
+
+    def test_an_engine_overlay_subnet_is_checked_and_allocated_like_a_role_subnet(
+        self,
+    ):
+        owner = "svc-db-postgres:internal"
         self.assertIn(owner, self.role_to_subnet)
         self.assertEqual(dict(iter_subnets())[owner], self.role_to_subnet[owner])
 

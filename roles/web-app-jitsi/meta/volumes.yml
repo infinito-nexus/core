@@ -5,6 +5,7 @@ prosody_config:
   mounts:
     - service: prosody
       target: &config_target /config
+      when: &on_the_host "{{ not IS_KUBERNETES_MODE }}"
 
 prosody_plugins:
   type: bind
@@ -12,6 +13,7 @@ prosody_plugins:
   mounts:
     - service: prosody
       target: /prosody-plugins-custom
+      when: *on_the_host
 
 jicofo_config:
   type: bind
@@ -19,6 +21,7 @@ jicofo_config:
   mounts:
     - service: jicofo
       target: *config_target
+      when: *on_the_host
 
 jvb_config:
   type: bind
@@ -26,6 +29,7 @@ jvb_config:
   mounts:
     - service: jvb
       target: *config_target
+      when: *on_the_host
 
 web_config:
   type: bind
@@ -33,6 +37,7 @@ web_config:
   mounts:
     - service: web
       target: *config_target
+      when: *on_the_host
 
 web_transcripts:
   type: bind
@@ -40,3 +45,79 @@ web_transcripts:
   mounts:
     - service: web
       target: /usr/share/jitsi-meet/transcripts
+      when: *on_the_host
+
+pod_tools:
+  type: bind
+  source: "{{ [lookup('container', 'web-app-jitsi', 'directories.services'), 'pod'] | path_join }}"
+  read_only: true
+  mounts:
+    - service: prosody
+      target: &pod_tools /opt/infinito-pod
+      when: &in_a_pod "{{ IS_KUBERNETES_MODE }}"
+    - service: jicofo
+      target: *pod_tools
+      when: *in_a_pod
+    - service: jvb
+      target: *pod_tools
+      when: *in_a_pod
+    - service: web
+      target: *pod_tools
+      when: *in_a_pod
+
+design_branding:
+  type: config
+  source: "{{ [lookup('container', 'web-app-jitsi', 'directories.volumes'), 'config', 'infinito-design-branding.json'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: web
+      target: /config/infinito-design-branding.json
+      when: &design_in_a_pod "{{ IS_KUBERNETES_MODE and lookup('config', 'web-app-jitsi', 'services.design.enabled') | bool }}"
+
+design_title:
+  type: config
+  source: "{{ [lookup('container', 'web-app-jitsi', 'directories.volumes'), 'config', 'infinito-design-title.html'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: web
+      target: /config/infinito-design-title.html
+      when: *design_in_a_pod
+
+design_nginx:
+  type: config
+  source: "{{ [lookup('container', 'web-app-jitsi', 'directories.volumes'), 'config', 'nginx-custom', 'infinito-design.conf'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: web
+      target: /config/nginx-custom/infinito-design.conf
+      when: *design_in_a_pod
+
+design_interface:
+  type: config
+  source: "{{ [lookup('container', 'web-app-jitsi', 'directories.volumes'), 'config', 'custom-interface_config.js'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: web
+      target: /config/custom-interface_config.js
+      when: "{{ IS_KUBERNETES_MODE and lookup('config', 'web-app-jitsi', 'services.design.enabled') | bool and lookup('design', 'web-app-jitsi').title is string }}"
+
+adapter_nginx:
+  type: config
+  source: "{{ [lookup('container', 'web-app-jitsi', 'directories.volumes'), 'config', 'nginx-custom', 'infinito-keycloak-adapter.conf'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: web
+      target: /config/nginx-custom/infinito-keycloak-adapter.conf
+      when: &adapter_in_a_pod >-
+        {{ IS_KUBERNETES_MODE
+           and lookup('config', 'web-app-jitsi', 'services.sso.enabled') | bool
+           and lookup('config', 'web-app-jitsi', 'services.keycloak_adapter.enabled') | bool }}
+
+adapter_page:
+  type: config
+  source: "{{ [lookup('container', 'web-app-jitsi', 'directories.volumes'), 'config', 'infinito-oidc-adapter.html'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: web
+      target: /config/infinito-oidc-adapter.html
+      when: *adapter_in_a_pod

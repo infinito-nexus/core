@@ -53,6 +53,7 @@ webui_bundle:
   mounts:
     - service: stalwart
       target: /etc/stalwart/webui.zip
+      when: "{{ not IS_KUBERNETES_MODE }}"
 certs:
   type: bind
   source: "{{ [ lookup('container', 'web-app-stalwart', 'directories.volumes'), 'certs' ] | path_join }}"

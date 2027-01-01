@@ -1,0 +1,6 @@
+#!/bin/sh
+trap '' TERM
+: >"${STARTED}"
+sleep 3
+trap - TERM
+exec sleep 50

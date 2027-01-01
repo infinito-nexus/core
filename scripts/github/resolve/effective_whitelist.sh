@@ -7,8 +7,9 @@
 #   INPUT_WHITELIST  caller-provided whitelist (space-separated), as role ids
 #                    or as the display names utils.roles.display renders. A
 #                    token may pin deploy axes onto the role, in ASCII form
-#                    (`#variant`, `@mode`, `+network`, ...) or as the glyphs
-#                    of a pasted job label, see
+#                    (`#variant`, `@mode`, `+network`, `%distro`,
+#                    `/filesystem`, `:architecture`, `&vpn`, `~topology`) or
+#                    as the glyphs of a pasted job label, see
 #                    utils.github.variant.selection; every token is rewritten
 #                    to ASCII form, and only the role id in front of its axes
 #                    is the directory this checks for.
@@ -51,7 +52,7 @@ if [[ -n "${input_trimmed}" ]]; then
 	input="$("${PYTHON}" -m utils.github.variant.selection "${input}")"
 	unknown=()
 	for role in ${input}; do
-		[[ -d "roles/${role%%[#@+%/:&]*}" ]] || unknown+=("${role}")
+		[[ -d "roles/${role%%[#@+%/:&~]*}" ]] || unknown+=("${role}")
 	done
 	if ((${#unknown[@]})); then
 		echo "[ERROR] Unknown role id(s) in the caller-supplied whitelist: ${unknown[*]}" >&2

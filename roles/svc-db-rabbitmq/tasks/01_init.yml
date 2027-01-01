@@ -59,7 +59,7 @@
 - name: "📁 Create user: {{ rabbitmq_consumer_username }}"
   ansible.builtin.shell:
     cmd: >
-      container exec -i {{ RABBITMQ_CONTAINER_ADDRESS }} sh -lc
+      container exec -i {{ RABBITMQ_CONTAINER_ADDRESS }} sh -c
       'rabbitmqctl -q add_user {{ rabbitmq_consumer_username | quote }}'
     stdin: "{{ rabbitmq_consumer_password }}"
   register: rmq_add_user
@@ -73,7 +73,7 @@
 - name: "✅ Ensure user password matches inventory: {{ rabbitmq_consumer_username }}"
   ansible.builtin.shell:
     cmd: >
-      container exec -i {{ RABBITMQ_CONTAINER_ADDRESS }} sh -lc
+      container exec -i {{ RABBITMQ_CONTAINER_ADDRESS }} sh -c
       'rabbitmqctl -q change_password {{ rabbitmq_consumer_username | quote }}'
     stdin: "{{ rabbitmq_consumer_password }}"
   register: rmq_change_password

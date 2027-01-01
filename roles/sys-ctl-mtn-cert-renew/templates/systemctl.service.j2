@@ -5,4 +5,10 @@ OnFailure={{ SYS_SERVICE_ON_FAILURE_COMPOSE }}
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/certbot renew --quiet --agree-tos
+{% if IS_KUBERNETES_MODE %}
+{% set renew = lookup('config', 'svc-prx-openresty', 'services.openresty.cert_renew') %}
+ExecStopPost={{ system_service_script_exec }} --role svc-prx-openresty --workload {{ 'svc-prx-openresty' | entity_name }} --folder {{ LETSENCRYPT_LIVE_PATH }} --archive {{ LETSENCRYPT_ARCHIVE_PATH }} --timeout {{ renew.rollout_seconds }} --state {{ CERT_RENEW_STATE }} --kubectl {{ renew.kubectl }} --kubeconfig={{ renew.kubeconfig }} --account={{ renew.account }}
+TimeoutStopSec={{ renew.rollout_seconds | int + 660 }}
+{% else %}
 ExecStartPost=/bin/sh -c 'container exec {{ lookup('container_address', 'svc-prx-openresty', 'openresty') }} openresty -s reload'
+{% endif %}

@@ -7,7 +7,8 @@ from utils.cache.yaml import load_yaml_any
 from . import PROJECT_ROOT
 
 TASKS = PROJECT_ROOT / "roles" / "web-app-fider" / "tasks"
-MODES = ("compose", "swarm")
+CLUSTER_MODES = ("swarm", "kubernetes")
+MODES = ("compose", *CLUSTER_MODES)
 
 _TRUTHY = frozenset({"1", "true", "yes", "y", "on"})
 
@@ -34,6 +35,7 @@ def _run_tasks(*, sso: bool, stack_host: bool, mode: str, tenants: int) -> list:
         "DEPLOYMENT_MODE": mode,
         "IS_COMPOSE_MODE": mode == "compose",
         "IS_SWARM_MODE": mode == "swarm",
+        "IS_CLUSTER_MODE": mode in CLUSTER_MODES,
         "fider_tenant_count": {"rows": [[tenants]]},
     }
     executed: list = []

@@ -101,6 +101,10 @@ GITEA_SESSION_IDLE_TIMEOUT_SECONDS: "{{ lookup('config', application_id, 'servic
 GITEA_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"
 GITEA_DESIGN_DIR: "{{ [lookup('container', application_id, 'directories.config'), 'design'] | path_join }}"
 GITEA_THEME_DIR: "/data/gitea/public/assets/css"
+GITEA_OVERLAY_DIR: "{{ lookup('config', application_id, 'services.gitea.start.overlay') }}"
+GITEA_SETUP_PROGRAM: "{{ lookup('config', application_id, 'services.gitea.start.setup') }}"
+GITEA_START_ABS: "{{ [lookup('container', application_id, 'directories.config'), 'start_unprivileged.sh'] | path_join }}"
+GITEA_START_TARGET: "{{ (lookup('volume', application_id, 'start_unprivileged').mounts | first).target }}"
 GITEA_THEMES:
   auto: corporate-auto
   light: corporate-light

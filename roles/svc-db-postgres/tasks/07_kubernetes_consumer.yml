@@ -1,0 +1,58 @@
+---
+- name: "✅ Assert correct context"
+  ansible.builtin.assert:
+    that:
+      - application_id == 'svc-db-postgres'
+      - database_consumer_id != 'svc-db-postgres'
+    quiet: true
+
+- name: "📁 Give {{ database_consumer_id }} its login and its database"
+  kubernetes_engine:
+    namespace: "{{ application_id }}"
+    labels: "{{ POSTGRES_CLUSTER_LABELS }}"
+    part: "{{ database_consumer_id }}"
+    manifests: "{{ application_id | postgres_consumer_manifests(POSTGRES_CLUSTER, POSTGRES_CONSUMER) | to_json }}"
+    kinds: "{{ POSTGRES_CONSUMER_KINDS }}"
+    kept: []
+    lost: []
+    timeout: "{{ lookup('timeout', 300) | int }}"
+    grace: "{{ lookup('timeout', 60) | int }}"
+  register: postgres_consumer_applied
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+
+- name: "🕰️ Read since when the login of {{ database_consumer_id }} is valid"
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - secret
+      - --namespace={{ application_id }}
+      - --selector=infinito.nexus/part={{ database_consumer_id }}
+      - --output=jsonpath={.items[*].metadata.creationTimestamp}
+  register: postgres_consumer_since
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  changed_when: false
+  when: (postgres_consumer_applied.changed_objects + postgres_consumer_applied.deleted_objects) | select('match', '(DatabaseRole|Secret)/') | list | length == 0
+
+- name: "🔌 Close the connections {{ database_consumer_id }} opened with an older password"
+  ansible.builtin.command:
+    argv: >-
+      {{
+        POSTGRES_ADMIN_CALL + [
+          '--quiet',
+          '--tuples-only',
+          '--no-align',
+          '--set=login=' ~ POSTGRES_CONSUMER.username,
+          '--set=since=' ~ ('' if postgres_consumer_since is skipped else postgres_consumer_since.stdout),
+        ]
+      }}
+    stdin: "{{ lookup('file', 'sql/close_older_connections.sql') }}"
+  register: postgres_consumer_closed
+  retries: "{{ POSTGRES_RETRIES }}"
+  delay: 5
+  until: postgres_consumer_closed is succeeded
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  changed_when: postgres_consumer_closed.stdout | trim != '0'

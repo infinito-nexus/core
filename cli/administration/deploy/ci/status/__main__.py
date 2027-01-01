@@ -1,4 +1,4 @@
-"""Per-role compose ("docker") and swarm deploy status of a CI run."""
+"""Per-role deploy status of a CI run, one column per deploy mode."""
 
 from __future__ import annotations
 
@@ -7,53 +7,55 @@ import sys
 
 from cli.administration.deploy.ci import gh, runs
 
+_COLUMNS = (*runs.MODES, "total")
+
 
 def _build_rows(
     statuses: dict[str, dict[str, str]], urls: dict[str, dict[str, str]]
-) -> list[tuple[str, str, str, str, str]]:
+) -> list[tuple[str, ...]]:
     rows = []
     for app, modes in sorted(statuses.items()):
         url = urls.get(app, {})
-        run = " ".join(u for u in (url.get("docker"), url.get("swarm")) if u)
         rows.append(
             (
                 app,
-                runs.cell(modes.get("docker", "missing")),
-                runs.cell(modes.get("swarm", "missing")),
+                *(runs.cell(modes.get(mode, "missing")) for mode in runs.MODES),
                 runs.cell(runs.total_state(modes)),
-                run,
+                " ".join(url[mode] for mode in runs.MODES if mode in url),
             )
         )
     return rows
 
 
-def _render_table(rows: list[tuple[str, str, str, str, str]]) -> str:
+def _render_table(rows: list[tuple[str, ...]]) -> str:
+    """Align the columns; a state emoji fills two terminal cells, hence ``- 1``."""
     if not rows:
         return ""
     name_w = max(len("role"), max(len(r[0]) for r in rows))
     lines = [
-        f"{'role':<{name_w}}  docker  swarm  total  run",
-        f"{'-' * name_w}  ------  -----  -----  ---",
+        "  ".join((f"{'role':<{name_w}}", *_COLUMNS, "run")),
+        "  ".join(("-" * name_w, *("-" * len(title) for title in _COLUMNS), "---")),
     ]
-    for app, docker, swarm, totalc, run in rows:
-        lines.append(f"{app:<{name_w}}    {docker}      {swarm}      {totalc}    {run}")
+    for app, *cells, run in rows:
+        padded = (
+            f"{cell:^{len(title) - 1}}"
+            for cell, title in zip(cells, _COLUMNS, strict=True)
+        )
+        lines.append("  ".join((f"{app:<{name_w}}", *padded, run)))
     return "\n".join(lines)
 
 
-def _render_string(rows: list[tuple[str, str, str, str, str]]) -> str:
-    return "\n".join(
-        f"{app} {docker} {swarm} {totalc} {run}"
-        for app, docker, swarm, totalc, run in rows
-    )
+def _render_string(rows: list[tuple[str, ...]]) -> str:
+    return "\n".join(" ".join(row) for row in rows)
 
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="infinito administration deploy ci status",
         description=(
-            "Show every role's compose (docker) and swarm deploy result from a "
-            "CI run, plus an aggregated 'total' column (green when every mode "
-            "that ran is green; a mode the role skips is N/A)."
+            "Show every role's deploy result per mode (compose is called "
+            "'docker') from a CI run, plus an aggregated 'total' column (green "
+            "when every mode that ran is green; a mode the role skips is N/A)."
         ),
     )
     p.add_argument(
@@ -69,19 +71,19 @@ def main(argv: list[str] | None = None) -> int:
         nargs="?",
         const="total",
         default=None,
-        choices=("total", "swarm", "compose", "docker", "host"),
-        metavar="{total,swarm,compose,host}",
+        choices=("compose", *_COLUMNS),
         help=(
             "Show only roles that were not green. Optional scope: 'total' "
-            "(default; failed in any mode), 'swarm', 'compose', or 'host'."
+            "(default; failed in any mode) or one mode; 'compose' and 'docker' "
+            "are the same."
         ),
     )
     p.add_argument(
         "--format",
         choices=("table", "string"),
         default="table",
-        help="Output format. 'table' (default) is aligned; 'string' is "
-        "whitespace-separated 'role docker swarm total' per line.",
+        help="Output format. 'table' (default) is aligned; 'string' is the same "
+        "columns, whitespace-separated and without titles.",
     )
     args = p.parse_args(argv)
 
@@ -105,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
 
     statuses = runs.parse_role_statuses(jobs)
     if not statuses:
-        print("No compose/swarm deploy jobs in that run.", file=sys.stderr)
+        print("No deploy jobs in that run.", file=sys.stderr)
         return 1
 
     if args.failed is not None:

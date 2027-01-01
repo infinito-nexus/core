@@ -11,6 +11,7 @@ CERTBOT_FLAVOR: san # Possible options: san (recommended, with a dns flavor like
 LETSENCRYPT_WEBROOT_PATH: "/var/lib/letsencrypt/" # Path where Certbot stores challenge webroot files
 LETSENCRYPT_BASE_PATH: "/etc/letsencrypt/" # Base directory containing Certbot configuration, account data, and archives
 LETSENCRYPT_LIVE_PATH: "{{ LETSENCRYPT_BASE_PATH }}live/" # Symlink directory for the current active certificate and private key
+LETSENCRYPT_ARCHIVE_PATH: "{{ LETSENCRYPT_BASE_PATH }}archive/" # Directory the links of the live directory lead to
 CA_ROOT:
   base_dir: "/etc/{{ SOFTWARE_DOMAIN }}/ca"
   cert_host: "{{ SOFTWARE_DOMAIN | ca_cert_host }}"

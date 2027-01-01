@@ -23,6 +23,7 @@ This role deploys Collabora Online (CODE) in Docker and enables real-time, in-br
 - **TLS Termination:** The proxy terminates TLS.
 - **Automatic Updates:** Changes reload NGINX and recreate the Docker Compose stack.
 - **Document Jails:** In compose mode the container runs under the seccomp profile Collabora ships and, where the kernel lets it, without any capability.
+- **No root under Kubernetes:** Collabora runs as the user of its image, without added rights and with the standard seccomp filter of the cluster. It then separates its documents with [Landlock](https://docs.kernel.org/userspace-api/landlock.html), and does not start on a server whose kernel lacks it. Kubernetes is not enabled for this role yet.
 
 ## Developer Notes
 

@@ -41,8 +41,14 @@
   ansible.builtin.include_tasks: 03_install_modules/swarm_drain_restart.yml
   when: IS_SWARM_MODE
 
+- name: "♻️ Restart Odoo so only the entrypoint runs `-u all` (kubernetes)"
+  ansible.builtin.command: "container service update --force {{ lookup('container_service', application_id, ODOO_SERVICE) }}"
+  changed_when: true
+  timeout: "{{ lookup('timeout', 600) | int }}"
+  when: IS_KUBERNETES_MODE
+
 - name: "🔍 Re-resolve Odoo hosting node + container id after the update restart"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: "{{ ODOO_SERVICE }}"
     resolve_output_prefix: ODOO

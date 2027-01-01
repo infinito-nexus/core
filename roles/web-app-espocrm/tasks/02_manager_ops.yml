@@ -27,7 +27,7 @@
   meta: flush_handlers
 
 - name: "🧭 Resolve EspoCRM host node + local container id"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: "{{ entity_name }}"
     resolve_output_prefix: ESPOCRM
@@ -36,7 +36,7 @@
 - name: 🔎 Check if config.php exists in EspoCRM
   shell: |
     # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
-    container exec --user root {{ ESPOCRM_LOCAL_CID | quote }} test -f {{ ESPOCRM_CONFIG_FILE_PRIVATE }}
+    container exec --user {{ ESPOCRM_FILES_USER }} {{ ESPOCRM_LOCAL_CID | quote }} test -f {{ ESPOCRM_CONFIG_FILE_PRIVATE }}
   register: config_file_exists
   changed_when: false
   failed_when: false
@@ -63,7 +63,7 @@
 - name: "🧹 Drop the cache a copy of the previous version filled during the update"
   ansible.builtin.shell:
     cmd: >- # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
-      container exec --user root {{ ESPOCRM_LOCAL_CID | quote }}
+      container exec --user {{ ESPOCRM_FILES_USER }} {{ ESPOCRM_LOCAL_CID | quote }}
       sh -c {{ lookup('file', 'shell/drop_cache.sh') | quote }} drop_cache
       {{ ESPOCRM_CACHE_DIR | quote }}
   register: espocrm_cache_drop

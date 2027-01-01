@@ -11,6 +11,10 @@
       - SYNAPSE_REPORT_STATS={{ MATRIX_SYNAPSE_REPORT_STATS }}
       - PYTHONPATH={{ MATRIX_SYNAPSE_LOG_FORMAT_DIR }}
     {{ lookup('container_ports', ['synapse', 'http', DOCKER_BIND_HOST]) | indent(4) }}
+    {% if IS_KUBERNETES_MODE and MATRIX_SYNAPSE_METRICS_ENABLED | bool %}
+    expose:
+      - "{{ MATRIX_SYNAPSE_METRICS_PORT }}"
+    {% endif %}
     {{ lookup('container_extra_hosts') | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     {{ lookup('container_depends_on', application_id) | indent(4) }}
@@ -37,6 +41,10 @@
     {{ lookup('template', 'roles/sys-svc-container/templates/logging.yml.j2') | indent(4) }}
     user: "{{ MATRIX_SYNAPSE_UID }}:{{ MATRIX_SYNAPSE_GID }}"
     command: ["/usr/bin/mautrix-{{ item.bridge_name }}", "--config", "{{ MATRIX_BRIDGE_CONFIG_TARGET }}", "--no-update"]
+    {% if IS_KUBERNETES_MODE %}
+    expose:
+      - "{{ item.appservice_port }}"
+    {% endif %}
     {{ lookup('container_volumes', service_name, extra_secrets=lookup('matrix_bridge_mounts', 'bridge', item.bridge_name)) | indent(4) }}
     healthcheck:
       test: ["CMD", "curl", "--noproxy", "*", "-fsS", "http://127.0.0.1:{{ item.appservice_port }}/_matrix/mau/live"]

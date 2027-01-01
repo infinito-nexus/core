@@ -7,6 +7,8 @@ speech:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   bond: 1
   enabled: true
   shared: true
@@ -32,6 +34,10 @@ speech:
   mem_reservation: 1g
   mem_limit: 3g
   pids_limit: 256
+  rights:
+    user: "65534:65534"
+    writable:
+      - /tmp
   ports:
     internal:
       http: 8080
@@ -67,6 +73,10 @@ piper:
   mem_reservation: 512m
   mem_limit: 2g
   pids_limit: 128
+  rights:
+    user: "999:999"
+    writable:
+      - /tmp
   ports:
     internal:
       http: 5000

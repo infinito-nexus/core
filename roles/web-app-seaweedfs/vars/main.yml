@@ -3,12 +3,13 @@ application_id: "web-app-seaweedfs"
 entity_name: seaweedfs-console
 
 SEAWEEDFS_ENGINE_ID: "web-svc-seaweedfs"
-SEAWEEDFS_ENGINE_HOST: "{{ lookup('config', SEAWEEDFS_ENGINE_ID, 'services.seaweedfs.name') }}"
+SEAWEEDFS_ENGINE_HOST: "{{ lookup('container_host', SEAWEEDFS_ENGINE_ID, 'seaweedfs') }}"
 
 SEAWEEDFS_ENGINE_FILER_PORT: "{{ lookup('config', SEAWEEDFS_ENGINE_ID, 'services.seaweedfs.ports.internal.filer') }}"
 SEAWEEDFS_ENGINE_MASTER_PORT: "{{ lookup('config', SEAWEEDFS_ENGINE_ID, 'services.seaweedfs.ports.internal.master') }}"
 
 SEAWEEDFS_CONSOLE_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.name') }}"
+SEAWEEDFS_CONSOLE_PORT: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.ports.internal.http') }}"
 SEAWEEDFS_CONSOLE_HEALTH_PATH: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.healthcheck.path') }}"
 
 SEAWEEDFS_UPLOAD_MAX_SIZE: "{{ lookup('config', application_id, 'services.seaweedfs.upload.max_size') }}"

@@ -17,6 +17,15 @@
       - "{{ KEYCLOAK_LOCAL_CID }}" # nocheck: container-exec-resolver  KEYCLOAK_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
   register: kc_rest_script_pid
   changed_when: false
+  when: not IS_KUBERNETES_MODE
+
+- name: "🔍 Keycloak REST | Resolve the way to the port of the Keycloak pod"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns.yml') }}"
+  vars:
+    netns_output_prefix: KEYCLOAK
+    netns_pod_connect: bash
+    netns_pod_port: "{{ lookup('config', 'web-app-keycloak', 'services.keycloak.ports.internal.http') }}"
+  when: IS_KUBERNETES_MODE
 
 - name: "📁 Keycloak REST | Create the staging directory of {{ rest_script }}"
   ansible.builtin.tempfile:
@@ -32,29 +41,31 @@
         src: "python/{{ kc_rest_script_file }}"
         dest: "{{ kc_rest_script_dir.path }}/{{ kc_rest_script_file | basename }}"
         mode: "0600"
-      loop:
-        - keycloak_admin.py
-        - "{{ rest_script }}"
+      loop: >-
+        {{ ['keycloak_admin.py', rest_script] + (['pod_rest.py'] if IS_KUBERNETES_MODE else []) }}
       loop_control:
         loop_var: kc_rest_script_file
       changed_when: false
 
-    - name: "▶️ Keycloak REST | Run {{ rest_script }} in the Keycloak network namespace"
+    - name: "▶️ Keycloak REST | Run {{ rest_script }} beside the port of Keycloak"
       ansible.builtin.command:
-        argv:
+        argv: "{{ kc_rest_script_pod_argv if IS_KUBERNETES_MODE else kc_rest_script_netns_argv }}"
+        stdin: "{{ rest_script_stdin }}"
+      environment: "{{ rest_script_env | combine(kc_rest_script_base_env, {'KC_PODS': KEYCLOAK_LOCAL_CID} if IS_KUBERNETES_MODE else {}) }}"
+      vars:
+        kc_rest_script_path: "{{ kc_rest_script_dir.path }}/{{ rest_script | basename }}"
+        kc_rest_script_netns_argv:
           - nsenter
           - --target
           - "{{ kc_rest_script_pid.stdout | trim }}"
           - --net
           - --
           - python3
-          - "{{ kc_rest_script_dir.path }}/{{ rest_script | basename }}"
-        stdin: "{{ rest_script_stdin }}"
-      environment: "{{ rest_script_env | combine(kc_rest_script_base_env) }}"
-      vars:
+          - "{{ kc_rest_script_path }}"
+        kc_rest_script_pod_argv: "{{ KEYCLOAK_NETNS_ENTER + ['python3', kc_rest_script_dir.path ~ '/pod_rest.py', kc_rest_script_path] }}"
         kc_rest_script_base_env:
           KC_URL: "{{ KEYCLOAK_SERVER_INTERNAL_URL }}"
-          KC_PID: "{{ kc_rest_script_pid.stdout | trim }}"
+          KC_PID: "{{ 'self' if IS_KUBERNETES_MODE else kc_rest_script_pid.stdout | trim }}"
           KC_REALM: "{{ KEYCLOAK_REALM }}"
           PYTHONPATH: "{{ kc_rest_script_dir.path }}"
       register: kc_rest_script_result

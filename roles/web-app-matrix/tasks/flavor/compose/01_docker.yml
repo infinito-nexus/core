@@ -82,6 +82,7 @@
     cmd: "container run --rm --mount type=volume,src={{ MATRIX_SYNAPSE_VOLUME }},dst=/data,volume-label=com.docker.compose.project={{ application_id | entity_name
       }} -e SYNAPSE_SERVER_NAME={{ MATRIX_SYNAPSE_DOMAIN }} -e SYNAPSE_REPORT_STATS={{ MATRIX_SYNAPSE_REPORT_STATS }} --entrypoint /bin/sh {{ MATRIX_SYNAPSE_IMAGE }} -c 'chown -vR {{ MATRIX_SYNAPSE_UID
       }}:{{ MATRIX_SYNAPSE_GID }} /data'"
+  when: not IS_KUBERNETES_MODE
 
 - name: ➕ add compose.yml
   stack_host_template:
@@ -97,7 +98,7 @@
   meta: flush_handlers
 
 - name: "🔍 Resolve the Synapse hosting node + container id"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: synapse
     resolve_output_prefix: MATRIX_SYNAPSE

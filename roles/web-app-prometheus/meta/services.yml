@@ -62,6 +62,8 @@ prometheus:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: true
   bond: 1
   # nocheck: default-placement-manager  TSDB on-disk data; node-local in swarm
   placement: manager
@@ -76,6 +78,8 @@ prometheus:
   mem_reservation: 512m
   mem_limit: 1536m
   pids_limit: 256
+  rights:
+    user: "65534:65534"
   alerting:
     telegram:
       chat_id: 0
@@ -103,6 +107,8 @@ alertmanager:
   mem_reservation: 64m
   mem_limit: 128m
   pids_limit: 64
+  rights:
+    user: "65534:65534"
   min_storage: 240MB
   ports:
     internal:
@@ -118,6 +124,8 @@ blackbox-exporter:
   mem_reservation: 16m
   mem_limit: 24m
   pids_limit: 64
+  rights:
+    user: "65534:65534"
   min_storage: 218MB
   ports:
     internal:
@@ -180,6 +188,8 @@ prometheusmcp:
   mem_reservation: 16m
   mem_limit: 24m
   pids_limit: 64
+  rights:
+    user: "10000:10000"
   ports:
     internal:
       http: 8080

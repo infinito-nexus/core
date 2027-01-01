@@ -9,6 +9,8 @@ transitive deps will need at deploy time.
 locally-built images, but not declared as a meta-dep so it stays
 out of compose-mode deploys) are added explicitly because the
 dep-walker only knows roles that are in the ``applications`` dict.
+With ``INFINITO_DEPLOY_MODE=kubernetes`` the cluster is
+``svc-k3s-member`` and ``svc-k3s-server`` instead.
 The DR-drill backup roles arrive implicitly: the apps'
 ``container_backup`` service declaration pulls
 ``svc-bkp-volume-2-local`` into the closure, and
@@ -24,6 +26,10 @@ provision step pulling them in from the variant-free base config.
 In-process callers that already hold the round map pass it as
 ``derive_includes(app_id, variants=...)``; the env var is read only when
 that argument is omitted.
+
+``SWARM_LAB_CONSUMER=lightest`` adds the lightest Playwright-tested
+consumer of APP_ID and that consumer's hard dependencies, ignoring its
+optional co-deploys (see ``lab_consumer.lightest_consumer``).
 
 DB-provider services are exempt from that pruning: the dep walk applies
 the same force-shared view as ``utils.tests.swarm.force_shared_db``.
@@ -42,12 +48,18 @@ from utils.cache.applications import (
     get_variants,
     with_variants,
 )
+from utils.modes import KUBERNETES
 from utils.roles.applications.in_group_deps import applications_if_group_and_all_deps
 from utils.roles.applications.services.registry import (
     build_service_registry_from_applications,
 )
 from utils.roles.applications.variants import primary_only
+from utils.roles.db.instances import coordination_store
 from utils.tests.swarm.force_shared_db import db_provider_service_keys, pinned_local_db
+from utils.tests.swarm.lab_consumer import (
+    lightest_consumer,
+    without_optional_codeploys,
+)
 
 _ROLES_DIR = PROJECT_ROOT / "roles"
 
@@ -56,6 +68,17 @@ _EXPLICIT_INCLUDES: tuple[str, ...] = (
     "svc-storage-nfs-client",
     "svc-registry-docker",
 )
+
+_KUBERNETES_INCLUDES: tuple[str, ...] = ("svc-k3s-member", "svc-k3s-server")
+
+KUBERNETES_BESIDE: dict[str, str] = {"svc-bkp-kubernetes-2-local": "svc-db-typesense"}
+
+
+def _explicit_includes() -> tuple[str, ...]:
+    """Return the roles of the cluster itself, by ``INFINITO_DEPLOY_MODE``."""
+    if os.environ.get("INFINITO_DEPLOY_MODE") == KUBERNETES:
+        return _KUBERNETES_INCLUDES
+    return _EXPLICIT_INCLUDES
 
 
 def _active_variant_map(override: dict[str, int] | None = None) -> dict[str, int]:
@@ -203,18 +226,66 @@ def derive_includes(
         ),
         app_id,
     )
-    disabled_roles = _disabled_provider_roles(service_registry) - {app_id}
+    left_out = _left_out_roles(service_registry) - {app_id}
     transitive = applications_if_group_and_all_deps(
         applications,
         [app_id],
         project_root=str(PROJECT_ROOT),
         roles_dir=str(_ROLES_DIR),
         service_registry=service_registry,
-        blocked=disabled_roles,
+        blocked=left_out,
     )
-    found = set(transitive) | set(_EXPLICIT_INCLUDES) | {app_id}
-    found -= disabled_roles
+    found = set(transitive) | set(_explicit_includes()) | {app_id}
+    found |= set(lab_consumer_closure(app_id, base_applications, service_registry))
+    found -= left_out
     return sorted(found)
+
+
+def lab_consumer_closure(
+    app_id: str,
+    base_applications: dict[str, Any] | None = None,
+    service_registry: dict[str, Any] | None = None,
+) -> list[str]:
+    """Return the lab consumer of APP_ID plus its hard dependencies.
+
+    Active only with ``SWARM_LAB_CONSUMER=lightest``, and in the Kubernetes lab
+    for the roles of ``KUBERNETES_BESIDE``. The consumer is judged
+    on its base config, never a variant: a variant may pin optional
+    co-deploys to ``true`` that the lab does not deploy.
+
+    Args:
+        app_id: engine role the consumer must use, or role that serves it.
+        base_applications: rendered base configs; read when omitted.
+        service_registry: service key -> provider entry; built when omitted.
+
+    Returns:
+        the consumer first, then the roles it cannot run without; empty when
+        the lab mode is off or no consumer qualifies.
+    """
+    is_kubernetes = os.environ.get("INFINITO_DEPLOY_MODE") == KUBERNETES
+    beside = KUBERNETES_BESIDE.get(app_id) if is_kubernetes else None
+    if not beside and os.environ.get("SWARM_LAB_CONSUMER") != "lightest":
+        return []
+    if base_applications is None:
+        base_applications = get_merged_applications(roles_dir=str(_ROLES_DIR))
+    if service_registry is None:
+        service_registry = build_service_registry_from_applications(base_applications)
+    blocked = _left_out_roles(service_registry) - {app_id}
+    minimal = without_optional_codeploys(_force_shared_db_view(base_applications))
+    consumer = beside or lightest_consumer(
+        app_id, minimal, service_registry, blocked=blocked
+    )
+    if not consumer:
+        return []
+    deps = applications_if_group_and_all_deps(
+        minimal,
+        [consumer],
+        project_root=str(PROJECT_ROOT),
+        roles_dir=str(_ROLES_DIR),
+        service_registry=service_registry,
+        blocked=blocked,
+    )
+    return [consumer, *sorted(set(deps) - {consumer})]
 
 
 def variant_scope(app_id: str, *, variants: dict[str, int] | None = None) -> list[str]:
@@ -224,12 +295,30 @@ def variant_scope(app_id: str, *, variants: dict[str, int] | None = None) -> lis
         app_id: role whose closure is resolved.
         variants: active ``{app_id: variant_index}`` map, as ``derive_includes``.
     """
-    explicit = set(_EXPLICIT_INCLUDES) - {app_id}
+    explicit = (set(_explicit_includes()) | set(lab_consumer_closure(app_id)[:1])) - {
+        app_id
+    }
     return [
         role
         for role in derive_includes(app_id, variants=variants)
         if role not in explicit
     ]
+
+
+def _left_out_roles(service_registry: dict[str, Any]) -> set[str]:
+    """
+    Args:
+        service_registry: service key -> provider entry.
+
+    Returns:
+        The roles a lab does not deploy although an app of it names them: those
+        the ``disable`` env removes, and on Kubernetes the coordination store,
+        which no engine uses there (see ``coordination_store_needed``).
+    """
+    disabled = _disabled_provider_roles(service_registry)
+    if os.environ.get("INFINITO_DEPLOY_MODE") == KUBERNETES:
+        return disabled | {coordination_store()}
+    return disabled
 
 
 def _disabled_provider_roles(service_registry: dict[str, Any]) -> set[str]:

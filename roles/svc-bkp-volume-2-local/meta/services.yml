@@ -8,6 +8,8 @@ volume-2-local:
       enabled: false
     swarm:
       enabled: false
+    kubernetes:
+      enabled: false
   bond: 1
   enabled: true
   shared: true

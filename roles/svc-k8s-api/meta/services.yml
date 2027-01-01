@@ -1,0 +1,38 @@
+---
+# nocheck: garbage-collector-required  the role holds the access to a cluster and no data of an app
+k8s-api:
+  modes:
+    compose:
+      enabled: false
+    swarm:
+      enabled: false
+    kubernetes:
+      enabled: true
+    host:
+      enabled: false
+  name: k8s-api
+  namespaces: []
+  access_dir: /etc/infinito/kubernetes
+  kubectl: /usr/local/bin/kubectl
+  lifecycle: alpha
+  bond: 1
+  enabled: true
+  shared: true
+  min_storage: "1GB"
+  cpus: "0.5"
+  mem_reservation: "128m"
+  mem_limit: "512m"
+  pids_limit: 256
+
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: false # nocheck: semaphore-contract  the role runs no container, so Semaphore has nothing to pause
+  status: started

@@ -22,6 +22,10 @@ x-op-app: &app
     {{ lookup('compose_only', 'container_name', OPENPROJECT_PROXY_CONTAINER) }}
     {{ lookup('compose_only', 'pull_policy', 'never') }}
     command: "./docker/prod/proxy"
+    {% if IS_KUBERNETES_MODE %}
+    cap_add:
+      - NET_BIND_SERVICE
+    {% endif %}
     {{ lookup('container_ports', ['openproject', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('depends_on', [OPENPROJECT_WEB_SERVICE]) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}

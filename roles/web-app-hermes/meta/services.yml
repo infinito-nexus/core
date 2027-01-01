@@ -8,6 +8,8 @@ hermes:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   # nocheck: single-replica the agent keeps its kanban board in one embedded SQLite file on the shared volume, and its runtime turns WAL off on a network filesystem because the shared-memory index WAL coordinates writers through is per-host and not coherent between nodes
   replicas: 1
   bond: 1
@@ -31,6 +33,14 @@ hermes:
   mem_reservation: 2g
   mem_limit: 4g
   pids_limit: 2048
+  rights:
+    user: "10000:10000"
+    writable:
+      - /tmp
+  pod_start:
+    prepare: /opt/hermes/docker/stage2-hook.sh
+    webui: /opt/hermes/docker/s6-rc.d/dashboard/run
+    main: /opt/hermes/docker/main-wrapper.sh
   ports:
     local:
       http: 8092
@@ -43,6 +53,9 @@ hermes:
     onion:
       # nocheck: onion-flag  this port carries the web UI, which answers on the root of the proxy vhost that the node onion already forwards; a direct forward would bypass the proxy, its sign-in gate and its CSP
       agent: false
+  run_after:
+    - web-app-keycloak
+    - web-app-matomo
   lifecycle: beta
   proxy:
     service_key: hermes

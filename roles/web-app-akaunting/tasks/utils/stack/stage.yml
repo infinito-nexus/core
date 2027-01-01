@@ -1,0 +1,11 @@
+---
+- name: "🎬 Stage the script that starts Akaunting in its pod"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
+  vars:
+    role_templates:
+      - src: "{{ lookup('path_absolute', 'roles/web-app-akaunting/files/shell/pod/start.sh') }}"
+        dest: "{{ AKAUNTING_POD_START_HOST }}"
+        mode: "0644"
+        notify: []
+  when: IS_KUBERNETES_MODE

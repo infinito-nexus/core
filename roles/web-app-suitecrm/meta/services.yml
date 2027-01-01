@@ -54,6 +54,8 @@ suitecrm:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: true
@@ -80,6 +82,12 @@ suitecrm:
   mem_reservation: 1.2g
   mem_limit: 2g
   pids_limit: 768
+  rights:
+    user: "33:33"
+    writable:
+      - /run/apache2
+      - /run/lock/apache2
+      - /tmp
   email:
     from_name: Customer Relationship Management (SuiteCRM, {{ DOMAIN_PRIMARY }})
   login:

@@ -1,0 +1,31 @@
+---
+application_id: svc-db-cloudnativepg
+entity_name: cloudnativepg
+
+CLOUDNATIVEPG: "{{ lookup('config', application_id, 'services.cloudnativepg') }}"
+CLOUDNATIVEPG_MANIFEST_DIR: "{{ lookup('container', application_id, 'directories.instance') }}"
+CLOUDNATIVEPG_MANIFEST: "{{ [CLOUDNATIVEPG_MANIFEST_DIR, 'operator.yaml'] | path_join }}"
+CLOUDNATIVEPG_KINDS:
+  - ClusterRole.rbac.authorization.k8s.io
+  - ClusterRoleBinding.rbac.authorization.k8s.io
+  - ConfigMap
+  - CustomResourceDefinition.apiextensions.k8s.io
+  - MutatingWebhookConfiguration.admissionregistration.k8s.io
+  - Role.rbac.authorization.k8s.io
+  - RoleBinding.rbac.authorization.k8s.io
+  - ServiceAccount
+  - ValidatingWebhookConfiguration.admissionregistration.k8s.io
+CLOUDNATIVEPG_SETTINGS:
+  role: "{{ application_id }}"
+  image: "{{ CLOUDNATIVEPG.image }}:{{ CLOUDNATIVEPG.version }}"
+  replicas: "{{ CLOUDNATIVEPG.replicas }}"
+  cpus: "{{ CLOUDNATIVEPG.cpus }}"
+  mem_reservation: "{{ CLOUDNATIVEPG.mem_reservation }}"
+  mem_limit: "{{ CLOUDNATIVEPG.mem_limit }}"
+  engines: "{{ CLOUDNATIVEPG.engines }}"
+  node_loss_seconds: "{{ KUBERNETES_NODE_LOSS_SECONDS | int }}"
+  webhook_port: "{{ CLOUDNATIVEPG.ports.internal.webhook }}"
+  status_port: "{{ CLOUDNATIVEPG.ports.internal.status }}"
+  api_port: "{{ CLOUDNATIVEPG.ports.internal.api }}"
+  closed_ranges: "{{ NETWORK_KUBERNETES_CLOSED_CIDRS }}"
+  dns_rule: "{{ NETWORK_KUBERNETES_DNS_RULE }}"

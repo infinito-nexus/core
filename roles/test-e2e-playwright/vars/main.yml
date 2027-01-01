@@ -77,7 +77,7 @@ TEST_E2E_PLAYWRIGHT_PARALLEL_BUDGET: >-
   {{ ns.total }}
 
 TEST_E2E_PLAYWRIGHT_IS_ONION: "{{ (_playwright_pass_domain | network_of) == 'tor' }}"
-TEST_E2E_PLAYWRIGHT_PROXY: "{{ ('socks5://' ~ lookup('tor_socks', '127.0.0.1' if IS_SWARM_MODE else 'host.docker.internal')) if (TEST_E2E_PLAYWRIGHT_IS_ONION | bool)
+TEST_E2E_PLAYWRIGHT_PROXY: "{{ ('socks5://' ~ lookup('tor_socks', '127.0.0.1' if IS_CLUSTER_MODE else 'host.docker.internal')) if (TEST_E2E_PLAYWRIGHT_IS_ONION | bool)
   else '' }}"
 
 TEST_E2E_PLAYWRIGHT_ONION_RUN_TIMEOUT: 5400
@@ -96,6 +96,8 @@ TEST_E2E_PLAYWRIGHT_ONION_PROBE_MAX_TIME: 120
 TEST_E2E_PLAYWRIGHT_RBAC_HOOK_DIR: "{{ [ DIR_RBAC_SYNC, 'hooks', application_id ] | path_join }}"
 TEST_E2E_PLAYWRIGHT_RBAC_SYNC_UNIT: "playwright-rbac-sync"
 TEST_E2E_PLAYWRIGHT_RBAC_SYNC_INTERVAL: 60
+TEST_E2E_PLAYWRIGHT_RBAC_SYNC_NODES: >-
+  {{ [STACK_HOST] | union(groups['svc-swarm-node'] | default([]) | intersect(groups['svc-db-openldap'] | default([]))) }}
 TEST_E2E_PLAYWRIGHT_RBAC_SYNC_START:
   - systemd-run
   - --unit

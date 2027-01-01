@@ -48,6 +48,33 @@ class TestApplicationGidLookup(unittest.TestCase):
         )
         self.assertEqual(result, [20002])  # 2nd index in sorted list
 
+    def test_a_role_no_single_server_can_run_moves_no_other_number(self):
+        before = {
+            name: self.lookup.run([name], roles_dir=self.roles_dir)
+            for name in self.application_ids
+        }
+        grown = str(Path(self.temp_dir) / "grown")
+        shutil.copytree(self.roles_dir, grown)
+        meta = Path(grown) / "svc-dcs-store" / "meta"
+        meta.mkdir(parents=True)
+        dump_yaml(
+            str(meta / "services.yml"),
+            {
+                "store": {
+                    "modes": {"compose": {"enabled": False}, "swarm": {"enabled": True}}
+                }
+            },
+        )
+        after = {
+            name: self.lookup.run([name], roles_dir=grown)
+            for name in self.application_ids
+        }
+        self.assertEqual(after, before)
+        self.assertEqual(
+            self.lookup.run(["svc-dcs-store"], roles_dir=grown),
+            [10000 + len(self.application_ids)],
+        )
+
     def test_application_id_not_found(self):
         with self.assertRaises(Exception) as context:
             self.lookup.run(["unknownapp"], roles_dir=self.roles_dir)

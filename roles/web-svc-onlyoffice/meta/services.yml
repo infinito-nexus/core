@@ -28,6 +28,8 @@ onlyoffice:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   # nocheck: default-placement-manager  embedded postgres/redis/rabbitmq engine state; node-local in swarm
   placement: manager
   bond: 1

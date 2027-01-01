@@ -1,16 +1,15 @@
 """Shared helpers for the CI deploy-run status/trigger commands.
 
 Reads GitHub Actions runs via the ``gh`` CLI and maps the per-app
-compose ("docker") and swarm deploy jobs to pass/fail/abort states.
-A mode job that ran but did not finish successfully (cancelled, timed out,
-still running) counts as a failure; a mode the role has no job for is N/A
+deploy jobs of every mode (compose is called "docker") to pass/fail/abort
+states. A mode job that ran but did not finish successfully (cancelled, timed
+out, still running) counts as a failure; a mode the role has no job for is N/A
 and never fails the aggregated ``total`` column.
 
-Deploy jobs are matched by the compose/swarm/host glyph (from the symbol
-glossary, the single source of truth) their test-deploy-{compose,swarm,host}.yml
-matrix titles them with -- NOT the words "Compose"/"Swarm"/"Host", which no
-real job carries (matching those made ``--failed swarm`` silently find
-nothing). What follows the glyph is the role's display name
+Deploy jobs are matched by the mode glyph (from the symbol glossary, the
+single source of truth) the deploy matrix titles them with -- NOT the words
+"Compose"/"Swarm"/"Host", which no real job carries (matching those made
+``--failed swarm`` silently find nothing). What follows the glyph is the role's display name
 (``utils.roles.display``), decoded back to the role id; a bare role id from a
 run that predates the display names decodes just as well. The orchestrator
 prepends a "caller / " prefix and the shard suffix (e.g. " 0,1") rides along
@@ -30,6 +29,8 @@ from utils.cache import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.github import run_name
 from utils.github.variant import axes
+from utils.modes import COMPOSE
+from utils.modes import MODES as DEPLOY_MODES
 from utils.roles.display import display_names, split_axes
 from utils.symbol_glossary import to_emoji
 
@@ -39,7 +40,6 @@ ABORT = "🚫"
 RUNNING = "⏳"
 MISSING = "➖"
 
-MODES = ("docker", "swarm", "host")
 
 ENTRY_WORKFLOW = ".github/workflows/entry-manual-steer.yml"
 
@@ -98,15 +98,13 @@ symbol back into a value; the log holds the word the operator picked. Reading
 it there keeps the retrigger honest even if the title's marker changes shape.
 """
 
-MODE_GLYPHS = {
-    "docker": to_emoji("compose"),
-    "swarm": to_emoji("swarm"),
-    "host": to_emoji("host"),
-}
-
-_STATUS_MODE = {"compose": "docker", "swarm": "swarm", "host": "host"}
+_STATUS_MODE = {mode: "docker" if mode == COMPOSE else mode for mode in DEPLOY_MODES}
 """The status table keeps calling compose 'docker'; the deploy axis calls it
 'compose'. Translate at the boundary instead of renaming either vocabulary."""
+
+MODES = tuple(_STATUS_MODE.values())
+
+MODE_GLYPHS = {status: to_emoji(mode) for mode, status in _STATUS_MODE.items()}
 
 
 def _effective(job: dict) -> str:

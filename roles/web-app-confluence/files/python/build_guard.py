@@ -1,10 +1,12 @@
 """Refuse a Confluence image that is older than the build its home was written by.
 
-Usage: build_guard.py HOME INSTALL_DIR VOLUME IMAGE
+Usage: build_guard.py [--running] HOME INSTALL_DIR VOLUME IMAGE
 
 Runs inside the pinned Confluence image with the home volume mounted.
 
 Args:
+    --running: the script runs inside the Confluence that serves the home
+        now, so its version is compared with the tag of the pinned image.
     HOME: Confluence home directory, the mount point of the home volume.
     INSTALL_DIR: Confluence installation directory of the image.
     VOLUME: name of the home volume, quoted in the report.
@@ -22,6 +24,7 @@ import zipfile
 from pathlib import Path
 
 DOWNGRADE_EXIT = 3
+TAG_VERSION = re.compile(r":(\d+(?:\.\d+)*)[^/:]*$")
 HOME_CONFIG = "confluence.cfg.xml"
 BUILD_NUMBER = re.compile(r"<buildNumber>\s*(\d*)\s*</buildNumber>")
 JAR_GLOB = "confluence/WEB-INF/lib/com.atlassian.confluence.confluence-[0-9]*.jar"
@@ -95,13 +98,61 @@ def downgrade_report(
     )
 
 
+def is_newer(version: str, image: str) -> bool:
+    """Return whether a version is newer than the tag of an image.
+
+    Args:
+        version: version of the running Confluence.
+        image: reference of the pinned image; only the numbers both name count,
+            and a tag that starts with no number is never older.
+    """
+    tag = TAG_VERSION.search(image.partition("@")[0])
+    if not tag:
+        return False
+    running, pinned = (
+        [int(number) for number in re.findall(r"\d+", text)]
+        for text in (version, tag[1])
+    )
+    shared = min(len(running), len(pinned))
+    return running[:shared] > pinned[:shared]
+
+
+def replaced_report(*, volume: str, image: str, version: str) -> str:
+    """Return the message that stops the deploy over a running Confluence.
+
+    Args:
+        volume: name of the home volume.
+        image: reference of the pinned image.
+        version: version of the running Confluence.
+    """
+    return (
+        f"web-app-confluence: the home in volume {volume} is in use by Confluence "
+        f"{version}, but the pinned image {image} is older. Confluence refuses to "
+        f"start on a home of a newer build. Set "
+        f"applications.web-app-confluence.services.confluence.version to {version} "
+        f"or newer, or restore {volume} and the database from a backup taken before "
+        f"that release."
+    )
+
+
 def main(argv: list[str]) -> int:
+    running = argv[:1] == ["--running"]
+    argv = argv[running:]
     if len(argv) != 4:
-        print("usage: build_guard.py HOME INSTALL_DIR VOLUME IMAGE", file=sys.stderr)
+        print(
+            "usage: build_guard.py [--running] HOME INSTALL_DIR VOLUME IMAGE",
+            file=sys.stderr,
+        )
         return 2
     home_dir, install_dir, volume, image = argv
     recorded = home_build(Path(home_dir))
     pinned, version = image_build(Path(install_dir))
+    if running:
+        if recorded and is_newer(version, image):
+            print(replaced_report(volume=volume, image=image, version=version))
+            return DOWNGRADE_EXIT
+        print(f"CURRENT: Confluence {version} runs on {volume}, {image} is not older")
+        return 0
     if recorded > pinned:
         print(
             downgrade_report(

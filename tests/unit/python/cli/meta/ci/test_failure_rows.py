@@ -21,6 +21,7 @@ from cli.meta.ci.failure_rows import (
 from utils.github.variant.migration import migration_glyph
 from utils.github.variant.parts import ALL_PARTS, PARTS, WHOLE
 from utils.github.variant.pools import ARCHITECTURES, DISTROS, FILESYSTEMS, MODES
+from utils.github.variant.topology import TOPOLOGIES
 from utils.networks.reachability import NODE_MODES
 
 ROLE = "web-app-nextcloud"
@@ -36,6 +37,7 @@ EVERY_ROW = [
         ("", *FILESYSTEMS),
         ("", *ARCHITECTURES),
         (False, True),
+        ("", *TOPOLOGIES),
         (False, True),
         (*WHOLE, *ALL_PARTS),
     )
@@ -183,6 +185,7 @@ class TestProof(unittest.TestCase):
             "mode": ("swarm",),
             "variant": ("0", "0-1", ""),
             "architecture": ("arm64",),
+            "db_topology": TOPOLOGIES,
             "migration": (True,),
         }
         for axis, values in others.items():

@@ -1,0 +1,12 @@
+---
+- name: "🔍 Check the lab cluster from a host outside of it"
+  hosts: svc-k8s-api
+  become: true
+  pre_tasks:
+    - name: "🔀 Merge variables"
+      ansible.builtin.include_tasks: "tasks/utils/constructor/variables.yml"
+
+    - name: "🧊 Render the applications SPOT once and carry it into every task's worker"
+      applications_carrier: {}
+  roles:
+    - role: svc-k8s-api

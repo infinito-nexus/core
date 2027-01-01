@@ -1,0 +1,42 @@
+---
+- name: "Enter the tasks of Keycloak that work on its pod"
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  vars:
+    scratch: "{{ lookup('env', 'STUB_STATE', default=undef()) }}"
+    DEPLOYMENT_MODE: kubernetes
+    IS_COMPOSE_MODE: false
+    IS_SWARM_MODE: false
+    IS_KUBERNETES_MODE: true
+    IS_CLUSTER_MODE: true
+    IS_STACK_HOST: true
+    STACK_HOST: localhost
+    MASK_CREDENTIALS_IN_LOGS: false
+    OIDC:
+      CLIENT:
+        REALM: probe
+  tasks:
+    - name: "Import the realm twice"
+      ansible.builtin.include_role:
+        name: web-app-keycloak
+        tasks_from: 04_realm_import.yml
+      vars:
+        KEYCLOAK_REALM_IMPORT_ENABLED: true
+        KEYCLOAK_REALM_IMPORT_FILE_DST: "{{ scratch }}/realm.json"
+      loop: [1, 2]
+
+    - name: "Write a user attribute over the admin port"
+      ansible.builtin.include_role:
+        name: web-app-keycloak
+        tasks_from: utils/user_attributes.yml
+      vars:
+        keycloak_user_attribute: nextcloud_uid
+        keycloak_user_attribute_values:
+          - { id: sub-1, value: alice }
+
+    - name: "Hand the outcome to the test"
+      ansible.builtin.copy:
+        content: "{{ keycloak_user_attribute_results | to_json }}"
+        dest: "{{ scratch }}/results.json"
+        mode: "0600"

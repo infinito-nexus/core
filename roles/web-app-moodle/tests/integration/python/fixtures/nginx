@@ -1,0 +1,5 @@
+#!/bin/sh
+set -e
+echo $$ >"$IMAGE/run/nginx.pid"
+mkdir "$IMAGE/var/cache/nginx/client_temp"
+echo "nginx serves"

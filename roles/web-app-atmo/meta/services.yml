@@ -51,6 +51,8 @@ atmo:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: true
   image: node
   version: 26-slim
   custom: true
@@ -66,6 +68,12 @@ atmo:
   placement: manager
   # nocheck: single-replica  each workerd replica would open the same Miniflare SQLite stores and the in-process OAuth request lock is not distributed
   replicas: 1
+  rights:
+    user: "1000:1000"
+    writable:
+      - /app/apps/web/.wrangler
+      - /home/node
+      - /tmp
   moderator_dids: []
   client_assertion_kid: main-key
   run_after:
@@ -87,6 +95,10 @@ cron:
       - python3
       - /opt/atmo/cron.py
       - health
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
   # nocheck: single-replica  one ticker drives the ingest cycle; a second one would run concurrent Jetstream drains against the same projection
   replicas: 1
   cpus: "0.1"
@@ -107,6 +119,8 @@ bridge:
       - python3
       - /opt/atmo/bridge.py
       - health
+  rights:
+    user: "1000:1000"
   # nocheck: single-replica  the at_uri to Mobilizon event mapping is one SQLite file; two writers would mirror every event twice
   replicas: 1
   cpus: "0.2"

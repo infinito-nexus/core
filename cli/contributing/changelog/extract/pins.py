@@ -135,8 +135,8 @@ def dockerfile_pins(text: str) -> dict[str, str]:
 
     A ``FROM image:tag``, an ``ARG`` or ``ENV`` named ``*VERSION``, ``*_REF``
     or ``*_TAG`` with a literal value, a ``package==version`` token and a
-    version inside a URL each pin; a value built from ``$`` arguments
-    resolves in the role's meta files instead.
+    version inside a URL each pin; a value built from ``$`` arguments or by
+    Jinja resolves in the role's meta files instead.
 
     Args:
         text: The Dockerfile text.
@@ -146,7 +146,8 @@ def dockerfile_pins(text: str) -> dict[str, str]:
         stripped = line.strip()
         if stripped.startswith("#"):
             continue
-        if (match := _FROM.match(stripped)) or (match := _ARG.match(stripped)):
+        match = _FROM.match(stripped) or _ARG.match(stripped)
+        if match and "{{" not in match.group():
             found[match.group(1)] = match.group(2)
         found.update(_PACKAGE_PIN.findall(stripped))
         for url in _URL.findall(stripped):

@@ -1,5 +1,7 @@
 ---
 - include_tasks: 00_core.yml
-  when: run_once_svc_virt_kata is not defined
+  when:
+    - run_once_svc_virt_kata is not defined
+    - not IS_KUBERNETES_MODE
   vars:
     application_id: svc-virt-kata

@@ -68,6 +68,8 @@ def stale_controller_interfaces() -> list[str]:
 
 _LAB_ADDRESSES = {
     "MGR": "INFINITO_SWARM_MGR_IP",
+    "MGR2": "INFINITO_SWARM_MGR2_IP",
+    "MGR3": "INFINITO_SWARM_MGR3_IP",
     "WRK1": "INFINITO_SWARM_WRK1_IP",
     "WRK2": "INFINITO_SWARM_WRK2_IP",
     "NFS_SERVER": "INFINITO_SWARM_NFS_IP",

@@ -4,7 +4,7 @@
   register: system_service_run_unit_present
   changed_when: false
   failed_when: false
-  when: IS_SWARM_MODE
+  when: IS_CLUSTER_MODE
 
 - name: "▶️ Run {{ system_service_run_unit }} where it is installed"
   when: IS_COMPOSE_MODE or system_service_run_unit_present.rc == 0

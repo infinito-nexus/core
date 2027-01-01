@@ -2,6 +2,8 @@
 
 Use this guide to create inventories, run a full deploy, and redeploy an existing environment with `infinito` commands only. The audience is the operator running deploys against a managed (production or staging) host. Contributors iterating on a local development stack should follow [Local Deploy](../contributing/actions/deploy.md) instead.
 
+For a Kubernetes cluster that already exists, start with [Deploy to a customer's cluster](kubernetes.md).
+
 ## Full Deploy 📦
 
 Create or refresh the inventory first, then deploy against the generated inventory file.
@@ -57,6 +59,7 @@ infinito administration deploy dedicated /etc/infinito.nexus/inventories/product
 - Keep one inventory directory per environment.
 - Store the password file next to the inventory file.
 - Update `--include` whenever the target app set changes.
+- Name `svc-k3s-member`, `svc-k3s-server` or `svc-k8s-api` in `--include` to deploy to Kubernetes. Without a name the inventory leaves these groups out, because one host in them switches the whole inventory to Kubernetes.
 - Use a `--vars-file` that matches the target environment. Production deploys MUST NOT point at the development sample file.
 - `infinito administration inventory validate <inventory directory> --limit <host>` checks an inventory without a deploy. It works out the managed settings of every application and names each that fails, and every generated credential the inventory lacks. It prints keys, never values, and changes nothing. Run it after each change of an inventory and before each update; a deploy runs the same check first.
 - `infinito administration inventory provision` moves a user entry whose canonical key was renamed to its new key, every pinned value included, before it pins any password, and removes an entry that no role uses any more. Both lists live in [user_renames.py](../../cli/administration/inventory/user_renames.py). It refuses a file that holds both the old and the new key; keep the wanted entry under the new key and delete the old one. The inventory validator fails on an old key until the inventory is provisioned again.

@@ -1,0 +1,93 @@
+---
+- name: "🔍 MariaDB HA | List the services the swarm runs"
+  ansible.builtin.command:
+    argv:
+      - container
+      - service
+      - ls
+      - --format
+      - "{{ '{{.Name}}' }}"
+  register: _mariadb_refill_services
+  changed_when: false
+
+- name: "🔍 MariaDB HA | Read what every running instance holds"
+  ansible.builtin.shell: |
+    container exec -i {{ lookup('container_address', application_id, entity_name, instance=item) }} {{ MARIADB_HA_STATE }}
+  args:
+    stdin: "{{ lookup('file', role_path ~ '/files/shell/instance_state.sh') }}"
+  register: _mariadb_refill_state
+  until: _mariadb_refill_state.rc == 0 or (entity_name ~ '_' ~ item.service) not in _mariadb_refill_services.stdout_lines
+  retries: 24
+  delay: 5
+  changed_when: false
+  failed_when: false
+  delegate_to: "{{ item.host }}"
+  loop: "{{ MARIADB_INSTANCES.instances | selectattr('has_data', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.service }}"
+
+- name: "🔧 MariaDB HA | Tell full instances from empty ones"
+  ansible.builtin.set_fact:
+    _mariadb_ha_ready: "{{ _mariadb_refill_state.results | selectattr('stdout', 'equalto', 'ready') | map(attribute='item') | list }}"
+    _mariadb_refill_new: "{{ _mariadb_refill_state.results | selectattr('stdout', 'equalto', 'data') | map(attribute='item') | list }}"
+    _mariadb_refill_empty: "{{ _mariadb_refill_state.results | selectattr('stdout', 'equalto', 'empty') | map(attribute='item') | list }}"
+    _mariadb_refill_unknown: >-
+      {{ (MARIADB_INSTANCES.instances | rejectattr('has_data', 'defined') | list)
+         + (_mariadb_refill_state.results | rejectattr('stdout', 'in', ['ready', 'data', 'empty']) | map(attribute='item') | selectattr('has_data') | list) }}
+
+- name: "🌱 MariaDB HA | Fill the empty instances before any member restarts"
+  when:
+    - _mariadb_refill_empty | length > 0
+    - >-
+      (_mariadb_ha_ready | length) > ((MARIADB_INSTANCES.instances | length) // 2)
+      or (_mariadb_refill_unknown | length == 0
+      and (_mariadb_refill_new | length) == (1 if _mariadb_ha_ready | length == 0 else 0))
+  any_errors_fatal: false
+  block:
+    - name: "🏁 MariaDB HA | Finish a first install that broke off before its first writer"
+      include_tasks:
+        file: "{{ lookup('path_absolute', 'roles/svc-db-mariadb/tasks/ha/04_bootstrap.yml') }}"
+        apply:
+          delegate_to: "{{ _mariadb_ha_first_writer.host }}"
+      vars:
+        _mariadb_ha_first_writer: "{{ _mariadb_refill_new | first }}"
+      when: _mariadb_ha_ready | length == 0
+
+    - name: "🏁 MariaDB HA | Give the cluster a writer"
+      include_tasks: "{{ lookup('path_absolute', 'roles/svc-db-mariadb/tasks/utils/seeding_writer.yml') }}"
+      when: _mariadb_ha_ready | length > 0
+
+    - name: "⏳ MariaDB HA | Wait until every empty instance holds a full copy"
+      ansible.builtin.shell: |
+        container exec -i {{ lookup('container_address', application_id, entity_name, instance=item) }} {{ MARIADB_HA_STATE }}
+      args:
+        stdin: "{{ lookup('file', role_path ~ '/files/shell/instance_state.sh') }}"
+      register: _mariadb_refill_done
+      until: _mariadb_refill_done.stdout == 'ready'
+      retries: "{{ (MARIADB_HA_PRIMARY_SEED_TIMEOUT | int) // 5 }}"
+      delay: 5
+      changed_when: false
+      delegate_to: "{{ item.host }}"
+      loop: "{{ _mariadb_refill_empty }}"
+      loop_control:
+        label: "{{ item.service }}"
+  rescue:
+    - name: "📣 MariaDB HA | Go on without the missing copies" # nocheck: rescue-recovery the changes of this deploy may be what the cluster lacks, so it has to reach them; the member roll and ha/03_instances.yml wait for the same copies and fail the run
+      ansible.builtin.debug:
+        msg: >-
+          At least one of these instances has no full copy yet: {{ _mariadb_refill_empty | map(attribute='service') | join(', ') }}.
+          The deploy goes on, because its changes may be what the cluster needs to write again.
+  always:
+    - name: "🔒 MariaDB HA | Require a majority again"
+      ansible.builtin.shell: |
+        container exec {{ lookup('container_address', application_id, entity_name, instance=item) }} rm -f {{ MARIADB_HA_BOOTSTRAP_MARKER | quote }}
+      changed_when: false
+      failed_when: false
+      ignore_unreachable: true
+      delegate_to: "{{ item.host }}"
+      loop: "{{ _mariadb_ha_ready | union(_mariadb_refill_new) }}"
+      loop_control:
+        label: "{{ item.service }}"
+
+- name: "🔍 MariaDB HA | Ask again which volumes hold data"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/db/ha/volumes.yml') }}"

@@ -17,8 +17,10 @@ from unittest.mock import patch
 
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
+from plugins.filter.dotenv import FilterModule
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml
+from utils.modes import COMPOSE
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.tls.common import get_path
 
@@ -133,16 +135,19 @@ class TestSpokenRoundtrip(unittest.TestCase):
             "container_url": lambda _role, _service: (
                 f"http://127.0.0.1:{self.whisper_port}"
             ),
+            "timeout": lambda seconds: seconds,
         }
         env = Environment(
             undefined=StrictUndefined,
             autoescape=select_autoescape(default_for_string=False),
         )
+        env.filters.update(FilterModule().filters())
         env.globals["lookup"] = lambda name, *terms: lookups[name](*terms)
         return env.from_string(read_text(str(TEST_ENV))).render(
             {
                 **ROLE_VARS,
                 "CLI_LOCAL_CID": self.container,
+                "DEPLOYMENT_MODE": COMPOSE,
                 "PIPER_PORT": self.piper_port,
             }
         )

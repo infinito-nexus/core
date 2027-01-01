@@ -2,8 +2,9 @@
 # Args:
 #   $1                      seconds left to wait for the record to reach the log
 # Env (rendered into test.env from test-e2e-cli/templates/mcp/test.env.j2):
-#   MCP_SIDECAR_SERVICE     swarm service name, or compose container name
-#   MCP_DEPLOYMENT_MODE     compose | swarm
+#   MCP_SIDECAR_SERVICE     swarm service name, compose container name, or on
+#                           kubernetes <role>/<service>
+#   MCP_DEPLOYMENT_MODE     compose | swarm | kubernetes
 #   MCP_AUDIT_CONSUMER      the consumer the audit record must name
 #   MCP_READ_TOOL           the tool the contract probe called, empty for none
 #   MCP_CORRELATION_ID      the X-Correlation-Id the contract probe sent (run.sh)

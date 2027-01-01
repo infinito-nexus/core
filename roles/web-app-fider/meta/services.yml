@@ -36,6 +36,8 @@ fider:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   image: getfider/fider
   version: v0.42.0
   name: fider
@@ -44,8 +46,10 @@ fider:
     stop_required: false
   cpus: "0.5"
   mem_reservation: 128m
-  mem_limit: 512m
+  mem_limit: 768m
   pids_limit: 256
+  rights:
+    user: "1000:1000"
   ports:
     local:
       http: 8067
@@ -132,6 +136,8 @@ fidermcp:
   mem_reservation: 16m
   mem_limit: 24m
   pids_limit: 64
+  rights:
+    user: "10000:10000"
   ports:
     internal:
       http: 8080

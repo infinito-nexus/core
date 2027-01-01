@@ -93,6 +93,7 @@ def probed_groups(
         CURRENT_PLAY_APPLICATIONS=list(DOMAINS),
         DOMAIN_PRIMARY=DOMAIN,
         ALERT_RULES_CONFIG_DOCKER="/etc/prometheus/alert_rules.yml",
+        IS_KUBERNETES_MODE=False,
     )
     jobs = {job["job_name"]: job for job in load_yaml_str(rendered)["scrape_configs"]}
     groups: dict[str, list[dict]] = {}

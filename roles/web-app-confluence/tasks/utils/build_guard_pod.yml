@@ -1,0 +1,40 @@
+---
+- name: "🔍 See whether the pod of '{{ application_id }}' runs"
+  ansible.builtin.shell: >-
+    container inspect --type container --format '{{ "{{.State.Running}}" }}' {{ CONFLUENCE_CONTAINER_ADDRESS }}
+  register: confluence_pod_state
+  changed_when: false
+  failed_when:
+    - confluence_pod_state.rc != 0
+    - "'No such container' not in confluence_pod_state.stderr"
+
+- name: "🛡️ Keep the running Confluence from an older image"
+  when: confluence_pod_state.rc == 0
+  block:
+    - name: "🛡️ Compare the running Confluence with the pinned image"
+      ansible.builtin.shell:
+        cmd: >-
+          container exec -i {{ CONFLUENCE_CONTAINER_ADDRESS }}
+          python3 - --running
+          {{ CONFLUENCE_HOME | quote }}
+          {{ CONFLUENCE_INSTALL_DIR | quote }}
+          {{ CONFLUENCE_VOLUME | quote }}
+          {{ (CONFLUENCE_IMAGE ~ ':' ~ CONFLUENCE_VERSION) | quote }}
+        stdin: "{{ lookup('file', 'python/build_guard.py') }}"
+      register: confluence_pod_guard
+      changed_when: false
+      failed_when:
+        - confluence_pod_guard.rc not in [0, CONFLUENCE_GUARD_DOWNGRADE_RC]
+        - confluence_pod_state.stdout | trim == 'true'
+
+    - name: "⛔ Refuse to replace a newer Confluence with {{ CONFLUENCE_VERSION }}"
+      ansible.builtin.fail:
+        msg: "{{ confluence_pod_guard.stdout }}"
+      when: confluence_pod_guard.rc == CONFLUENCE_GUARD_DOWNGRADE_RC
+
+    - name: "⚠️ Say that the version of the stopped Confluence is unknown"
+      ansible.builtin.debug:
+        msg: >-
+          The pod of {{ application_id }} does not run, so its version was not compared
+          with {{ CONFLUENCE_VERSION }}. Confluence itself refuses to start on a home of a newer build.
+      when: confluence_pod_guard.rc not in [0, CONFLUENCE_GUARD_DOWNGRADE_RC]

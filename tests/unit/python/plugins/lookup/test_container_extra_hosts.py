@@ -180,6 +180,10 @@ class TestContainerExtraHostsLookup(unittest.TestCase):
         with self.assertRaises(AnsibleError):
             self._run(DEPLOYMENT_MODE="swarm")
 
+    def test_kubernetes_refuses_an_onion_pin(self):
+        with self.assertRaisesRegex(AnsibleError, "onion"):
+            self._run(DEPLOYMENT_MODE="kubernetes")
+
     def test_positional_terms_raise(self):
         with self.assertRaises(AnsibleError):
             self.lookup.run(["web-app-espocrm"], variables={})

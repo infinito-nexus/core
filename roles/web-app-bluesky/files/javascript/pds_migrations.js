@@ -1,10 +1,11 @@
 /**
- * Usage: node pds_migrations.js DATA_DIR VOLUME IMAGE
+ * Usage: node pds_migrations.js DATA_DIR VOLUME IMAGE [PROGRAM]
  *
  * CWD       app root of the pinned PDS image, so `@atproto/pds` resolves to the PDS that starts next
  * DATA_DIR  mount point of the PDS data volume (PDS_DATA_DIRECTORY)
  * VOLUME    name of that volume, quoted in the report
  * IMAGE     image repository of the pinned PDS, quoted in the report
+ * PROGRAM   script below CWD that runs in this process in place of exit 0
  *
  * Exit 0: every applied migration is known; the pinned version is recorded.
  * Exit 3: the data carries migrations the pinned PDS does not ship; the
@@ -118,7 +119,7 @@ function appliedMigrations(Database, file) {
 function main(argv) {
   const [dataDir, volume, image] = argv;
   if (!dataDir || !volume || !image) {
-    process.stderr.write("usage: pds_migrations.js DATA_DIR VOLUME IMAGE\n");
+    process.stderr.write("usage: pds_migrations.js DATA_DIR VOLUME IMAGE [PROGRAM]\n");
     return 2;
   }
   const pdsPackage = require.resolve("@atproto/pds/package.json", {
@@ -171,5 +172,9 @@ module.exports = {
 };
 
 if (require.main === module) {
-  process.exitCode = main(process.argv.slice(2));
+  const [dataDir, volume, image, program] = process.argv.slice(2);
+  process.exitCode = main([dataDir, volume, image]);
+  if (process.exitCode === 0 && program) {
+    require(path.resolve(program));
+  }
 }

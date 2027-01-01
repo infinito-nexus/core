@@ -21,6 +21,7 @@ This role installs and configures Nginx HTTP and stream modules with performance
 - **Custom `NGINX.conf`** template with sensible defaults for performance and security.
 - **Stream proxy support**: includes `stream` block for TCP/UDP proxies.
 - **Cache directory management**: cleanup and recreation based on `CLEANUP`.
+- **Address of the visitor under Kubernetes**: the server drops an `X-Forwarded-For` that a caller sends along, so that no pod passes for a visitor.
 
 ## Debugging Tips
 

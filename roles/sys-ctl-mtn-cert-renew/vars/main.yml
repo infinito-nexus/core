@@ -1,2 +1,13 @@
 ---
 system_service_id: sys-ctl-mtn-cert-renew
+
+CERT_RENEW_STATE: "{{ [DIR_VAR_LIB_NODE, system_service_id, 'state.json'] | path_join }}"
+CERT_RENEW_SHARED_FILES:
+  - utils/__init__.py
+  - utils/kubernetes/__init__.py
+  - utils/kubernetes/cluster.py
+  - utils/kubernetes/errors.py
+  - utils/kubernetes/folder.py
+  - utils/kubernetes/model.py
+  - utils/kubernetes/rollout.py
+  - utils/kubernetes/written.py

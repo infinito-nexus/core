@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 from ansible.plugins.filter.core import path_join
 from ansible.plugins.test.core import changed
@@ -24,12 +25,14 @@ NEW = "1.47.0"
 
 
 class TestInterruptedUpdate(unittest.TestCase):
+    in_pod = False
+
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
-        self.volume = self.root / "volume"
-        self.volume.mkdir()
+        self.volume = self.root / "pod/extensions"
+        self.volume.mkdir(parents=True)
         bundled = self.root / "html/extensions/VisualEditor"
         bundled.mkdir(parents=True)
         (bundled / "extension.json").write_text("{}")
@@ -45,29 +48,49 @@ class TestInterruptedUpdate(unittest.TestCase):
             for name in declared
             if name.startswith("MEDIAWIKI_EXTENSIONS_") and "_MARKER" in name
         } | {
-            "MEDIAWIKI_EXTENSIONS_SEED_MOUNT": str(self.volume),
-            "MEDIAWIKI_HTML_DIR": str(self.root / "html"),
+            "IS_KUBERNETES_MODE": self.in_pod,
+            "MEDIAWIKI_BUNDLED_DIR": str(self.root / "html"),
             "MEDIAWIKI_CUSTOM_IMAGE_REF": IMAGE,
+            "MEDIAWIKI_EXTENSIONS_SEED_MOUNT": str(self.volume),
+            "MEDIAWIKI_HTML_DIR": str(self.root / ("pod" if self.in_pod else "html")),
+            "MEDIAWIKI_LOCAL_CID": IMAGE,
+            "MEDIAWIKI_USER": "www-data",
             "MEDIAWIKI_VOLUME_EXTENSIONS": "extensions",
         }
+        for name in (
+            "MEDIAWIKI_EXTENSIONS_MOUNT",
+            "MEDIAWIKI_REFRESH_COMMAND",
+            "MEDIAWIKI_RECORD_COMMAND",
+        ):
+            self.variables[name] = self._value(declared[name])
+
+    def _value(self, template: str) -> Any:
+        """
+        Args:
+            template: a template that is one expression.
+
+        Returns:
+            Its value, with the type it has.
+        """
+        expression = template.strip().removeprefix("{{").removesuffix("}}")
+        return self.environment.compile_expression(expression)(**self.variables)
 
     def _in_image(
         self, task: dict, version: str, stdin: str
     ) -> subprocess.CompletedProcess[str]:
-        """Run the program a one-shot container of the image would run.
+        """Run the program a container of the image would run.
 
         Args:
-            task: the Ansible task with the ``container run`` command.
+            task: the Ansible task with the ``container`` command.
             version: what the image sets as ``MEDIAWIKI_VERSION``.
             stdin: what the program reads.
         """
-        argv = [
-            self.environment.from_string(part).render(self.variables)
-            for part in task["ansible.builtin.command"]["argv"]
-        ]
-        program = argv[argv.index("--entrypoint") + 1]
+        argv = self._value(task["ansible.builtin.command"]["argv"])
+        program = argv[argv.index(IMAGE) + 1 :]
+        if not self.in_pod:
+            program.insert(0, argv[argv.index("--entrypoint") + 1])
         return subprocess.run(
-            [program, *argv[argv.index(IMAGE) + 1 :]],
+            program,
             input=stdin,
             capture_output=True,
             text=True,
@@ -140,6 +163,10 @@ class TestInterruptedUpdate(unittest.TestCase):
 
         self.assertTrue(self._deploy(NEW, update_fails=False))
         self.assertFalse(self._deploy(NEW, update_fails=False))
+
+
+class TestInterruptedUpdateInThePod(TestInterruptedUpdate):
+    in_pod = True
 
 
 if __name__ == "__main__":

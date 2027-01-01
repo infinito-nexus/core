@@ -19,6 +19,7 @@ LOKI_GATEWAY_LOCAL_PORT: "{{ lookup('config', application_id, 'services.gateway.
 LOKI_SERVICE_URL: "http://{{ LOKI_SERVICE_HOST }}:{{ LOKI_INTERNAL_PORT }}"
 LOKI_NETNS_URL: "http://127.0.0.1:{{ LOKI_INTERNAL_PORT }}"
 LOKI_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, 'loki') }}"
+LOKI_GATEWAY_ADDRESS: "{{ lookup('container_address', application_id, 'gateway') }}"
 
 LOKI_TENANT: "{{ lookup('config', application_id, 'services.loki.tenant') }}"
 LOKI_PUSH_TOKEN: "{{ lookup('config', application_id, 'secrets.credentials.push_token') }}"
@@ -43,4 +44,3 @@ LOKI_ALERTING_PATTERN: "{{ lookup('config', application_id, 'services.loki.alert
 LOKI_ALERTING_WINDOW: "{{ lookup('config', application_id, 'services.loki.alerting.window') }}"
 LOKI_ALERTMANAGER_ENABLED: "{{ lookup('config', application_id, 'services.prometheus.enabled') | bool }}"
 LOKI_ALERTMANAGER_URL: "{{ ('http://' ~ lookup('scrape_target', 'web-app-prometheus', 'alertmanager')) if LOKI_ALERTMANAGER_ENABLED | bool else '' }}" # nocheck: literal-protocol-lookup  scrape_target names a container-network host:port, which speaks plaintext in compose and swarm
-LOKI_PROMETHEUS_NETWORK: "{{ 'web-app-prometheus' | entity_name }}"

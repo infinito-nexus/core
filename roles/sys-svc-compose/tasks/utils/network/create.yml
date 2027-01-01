@@ -9,4 +9,4 @@
 
 - name: "🕸️ Create the bridge network for '{{ network_role_id }}'"
   ansible.builtin.include_tasks: create/bridge.yml
-  when: (not (IS_SWARM_MODE | bool)) or (lookup('config', network_role_id, 'networks.local.force_bridge', false) | bool)
+  when: (IS_COMPOSE_MODE | bool) or (lookup('config', network_role_id, 'networks.local.force_bridge', false) | bool)

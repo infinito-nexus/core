@@ -15,18 +15,21 @@ cdn:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: true
   bond: 1
   enabled: true
   shared: true
   flavor: internal
+  keep_file: .keep
   cpus: "0.2"
   mem_reservation: 128m
   mem_limit: 256m
   pids_limit: 128
   min_storage: "1GB"
   lifecycle: beta
-# nocheck: playwright-service-flag — transient node image used only to build the npm asset mirror, never served
-# nocheck: image-healthcheck  build-time image run as a one-shot, no service port
+# nocheck: playwright-service-flag — node image that builds the npm asset mirror: a one-shot in Compose and Swarm; on Kubernetes it also serves the mirror, behind the CDN's own domain
+# nocheck: image-healthcheck  build-time image run as a one-shot, no service port in Compose and Swarm
 build:
   # nocheck: single-replica  one-shot npm-mirror build writing the shared served root; parallel replicas would race and duplicate work
   replicas: 1
@@ -36,6 +39,20 @@ build:
   mem_reservation: 128m
   mem_limit: 256m
   pids_limit: 256
+  healthcheck:
+    flavor: tcp
+  mirror:
+    volume: cdn_mirror
+  ports:
+    local:
+      http: 7952
+    internal:
+      http: 8080
+  rights:
+    user: "1000:1000"
+    writable:
+      - /home/node/.npm
+      - /tmp
 # nocheck: playwright-service-flag — CDN serves static assets, no HTML pages with tracking snippet
 matomo:
   bond: 1

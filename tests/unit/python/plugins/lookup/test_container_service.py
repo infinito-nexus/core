@@ -42,6 +42,38 @@ def _run(
 
 
 class TestContainerServiceLookup(unittest.TestCase):
+    def test_kubernetes_mode_names_the_host_of_the_service(self):
+        out = _run(
+            "web-app-mattermost",
+            "mattermost",
+            variables={"DEPLOYMENT_MODE": "kubernetes"},
+            applications=_apps(service_name="custom-mm-name"),
+        )
+        self.assertEqual(out, ["mattermost.web-app-mattermost.svc"])
+
+    def test_a_role_that_forces_compose_keeps_only_its_own_container(self):
+        for scope, wanted in (
+            ("web-app-mattermost", "mattermost"),
+            ("web-app-matrix", "mattermost.web-app-mattermost.svc"),
+        ):
+            with self.subTest(scope):
+                variables = {
+                    "DEPLOYMENT_MODE": "kubernetes",
+                    "compose_mode_force": "compose",
+                    "application_id": scope,
+                }
+                out = _run("web-app-mattermost", "mattermost", variables=variables)
+                self.assertEqual(out, [wanted])
+
+    def test_kubernetes_mode_refuses_a_name_without_a_dns_label(self):
+        with self.assertRaises(AnsibleError):
+            _run(
+                "web-app-x",
+                "___",
+                variables={"DEPLOYMENT_MODE": "kubernetes"},
+                applications={"web-app-x": {"services": {"___": {"name": "x"}}}},
+            )
+
     def test_swarm_mode_returns_stack_service_name(self):
         out = _run(
             "web-app-mattermost",

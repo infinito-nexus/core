@@ -7,7 +7,8 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
-from plugins.lookup.native_metrics_apps import compose_mode_force
+from utils.cache import ROLES_DIR
+from utils.networks.metrics import compose_mode_force
 
 
 class LookupModule(LookupBase):
@@ -86,7 +87,9 @@ class LookupModule(LookupBase):
                         [application_id, service_key],
                         variables={
                             **vars_,
-                            "compose_mode_force": compose_mode_force(application_id),
+                            "compose_mode_force": compose_mode_force(
+                                application_id, ROLES_DIR
+                            ),
                         },
                     )[0]
                     refs.add(ref)

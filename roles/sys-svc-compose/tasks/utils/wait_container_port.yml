@@ -1,5 +1,5 @@
 ---
-# Param: wait_output_prefix - prefix of swarm/resolve_host_cid.yml; reads <prefix>_HOST_NODE / <prefix>_LOCAL_CID
+# Param: wait_output_prefix - prefix of swarm/resolve/host_cid.yml; reads <prefix>_HOST_NODE / <prefix>_LOCAL_CID
 # Param: wait_port          - container-internal port
 # Param: wait_timeout       - seconds until the wait fails
 - name: "⏳ wait_container_port | {{ wait_output_prefix }} accepts TCP on {{ wait_port }}"

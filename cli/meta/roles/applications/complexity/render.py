@@ -10,6 +10,8 @@ from utils.cache.yaml import dump_yaml_str
 from utils.roles import lifecycle
 from utils.symbol_glossary import to_emoji
 
+from .model import MODE_COLUMNS
+
 if TYPE_CHECKING:
     from .model import ComplexityRow
 
@@ -52,13 +54,7 @@ _HEADER_NAMES = (
     "variant",
     "integrated",
     "variants",
-    "compose",
-    "swarm",
-    "stack",
-    "host",
-    "test_compose",
-    "test_swarm",
-    "test_host",
+    *MODE_COLUMNS,
     "embeds_direct",
     "embeds",
     "consumers_direct",
@@ -101,10 +97,12 @@ _COLUMN_DOC: dict[str, str] = {
     "variants": "number of variants the role has",
     "compose": "exercised by the compose test-deploy matrix",
     "swarm": "exercised by the swarm test-deploy matrix",
+    "kubernetes": "exercised by the kubernetes test-deploy matrix",
     "stack": "ships its own container stack (compose template)",
     "host": "configures the host instead of shipping a stack",
     "test_compose": "compose minus meta/tests.yml skip",
     "test_swarm": "swarm minus meta/tests.yml skip",
+    "test_kubernetes": "kubernetes minus meta/tests.yml skip",
     "test_host": "host minus meta/tests.yml skip",
     "embeds_direct": "service roles it embeds directly",
     "embeds": "service roles it embeds transitively",
@@ -182,17 +180,10 @@ def render_table(rows: list[ComplexityRow], *, symbol: bool = False) -> str:
         ),
         ("integrated", ">", [_bool_cell(r.integrated, symbol=symbol) for r in rows]),
         ("variants", ">", [str(r.variants) for r in rows]),
-        ("compose", ">", [_bool_cell(r.compose, symbol=symbol) for r in rows]),
-        ("swarm", ">", [_bool_cell(r.swarm, symbol=symbol) for r in rows]),
-        ("host", ">", [_bool_cell(r.host, symbol=symbol) for r in rows]),
-        ("stack", ">", [_bool_cell(r.stack, symbol=symbol) for r in rows]),
-        (
-            "test_compose",
-            ">",
-            [_bool_cell(r.test_compose, symbol=symbol) for r in rows],
+        *(
+            (column, ">", [_bool_cell(getattr(r, column), symbol=symbol) for r in rows])
+            for column in MODE_COLUMNS
         ),
-        ("test_swarm", ">", [_bool_cell(r.test_swarm, symbol=symbol) for r in rows]),
-        ("test_host", ">", [_bool_cell(r.test_host, symbol=symbol) for r in rows]),
         ("embeds_direct", ">", [str(r.embeds_direct) for r in rows]),
         ("embeds", ">", [str(r.embeds) for r in rows]),
         ("consumers_direct", ">", [str(r.consumers_direct) for r in rows]),
@@ -237,13 +228,7 @@ def _payload(rows: list[ComplexityRow]) -> list[dict]:
             "variant": r.variant,
             "integrated": r.integrated,
             "variants": r.variants,
-            "compose": r.compose,
-            "swarm": r.swarm,
-            "host": r.host,
-            "stack": r.stack,
-            "test_compose": r.test_compose,
-            "test_swarm": r.test_swarm,
-            "test_host": r.test_host,
+            **{column: getattr(r, column) for column in MODE_COLUMNS},
             "embeds_direct": r.embeds_direct,
             "services_direct": r.services_direct,
             "embeds": r.embeds,

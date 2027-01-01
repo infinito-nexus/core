@@ -115,6 +115,7 @@ def _render_env(objstore: dict, served_on: list[str]) -> dict[str, str]:
         POSTGRES_ALLOWED_AVG_CONNECTIONS=5,
         MASTODON_OIDC_ENABLED=False,
         MASTODON_LOG_LEVEL="info",
+        IS_KUBERNETES_MODE=False,
     )
     return dict(
         line.split("=", 1)

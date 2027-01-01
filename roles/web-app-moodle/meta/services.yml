@@ -44,6 +44,8 @@ moodle:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: true
@@ -69,6 +71,10 @@ moodle:
   mem_reservation: 1g
   mem_limit: 2g
   pids_limit: 512
+  rights:
+    user: "33:33"
+    writable:
+      - /tmp
   timeouts:
     max_execution_seconds: 300
   ports:
@@ -188,6 +194,11 @@ nginx:
   mem_reservation: 128m
   mem_limit: 256m
   pids_limit: 256
+  rights:
+    user: "101:101"
+    writable:
+      - /run
+      - /var/cache/nginx
   ports:
     internal:
       http: 80
@@ -198,6 +209,10 @@ cron:
   mem_reservation: 128m
   mem_limit: 256m
   pids_limit: 256
+  rights:
+    user: "33:33"
+    writable:
+      - /tmp
   # nocheck: single-replica moodle cron.php scheduler; concurrent replicas double-run scheduled tasks
   replicas: 1
 seaweedfs:

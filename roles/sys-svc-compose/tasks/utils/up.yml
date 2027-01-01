@@ -32,6 +32,13 @@
   when: compose_mode == 'swarm'
   notify: swarm-deploy
 
+- name: "🔔 Notify kubernetes deploy (under DEPLOYMENT_MODE == kubernetes)"
+  ansible.builtin.debug:
+    msg: "Triggering kubernetes deploy for {{ application_id }}"
+  changed_when: true
+  when: compose_mode == 'kubernetes'
+  notify: kubernetes-deploy
+
 - name: "🏁 Settle the compose deployment of '{{ application_id }}'"
   when: compose_handlers_flush | bool
   block:

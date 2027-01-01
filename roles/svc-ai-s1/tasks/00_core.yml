@@ -26,6 +26,7 @@
   delegate_to: "{{ item }}"
   run_once: true
   loop: "{{ query('node_hosts') }}"
+  when: not IS_KUBERNETES_MODE
 
 - name: "📦 Stage the System One build context"
   ansible.builtin.include_tasks:
@@ -78,6 +79,7 @@
   vars:
     models_consumer: "{{ application_id }}"
     models_required: "{{ S1_ARTEFACTS }}"
+    models_staged: "{{ {S1_SEED_DIR: S1_ARTEFACTS} }}"
   when: S1_STORED | bool
 
 - name: "🔧 Setup container network for {{ application_id }}"

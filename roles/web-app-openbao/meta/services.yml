@@ -66,6 +66,8 @@ openbao:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: true
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: true
@@ -74,6 +76,11 @@ openbao:
   mem_limit: 512m
   pids_limit: 512
   min_storage: 60MB
+  rights:
+    user: "100:1000"
+    writable:
+      - /home/openbao
+      - /tmp
   image: openbao/openbao
   version: "2.7.4"
   custom: true

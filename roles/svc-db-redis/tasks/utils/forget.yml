@@ -1,0 +1,10 @@
+---
+- name: "🛡️ Redis | Check that the Sentinels may forget"
+  ansible.builtin.include_tasks: utils/forget_check.yml
+
+- name: "🔄 Redis | Reset one Sentinel after the other"
+  ansible.builtin.include_tasks: utils/forget_sentinel.yml
+  loop: "{{ redis_forget_sentinels }}"
+  loop_control:
+    loop_var: redis_forget_instance
+    label: "{{ redis_forget_instance | swarm_instance_service(application_id, 'sentinel') }}"

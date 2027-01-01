@@ -58,6 +58,10 @@ web:
     internal:
       http: 8100
   min_storage: 5GB
+  rights:
+    user: "10001:10001"
+    writable:
+      - /tmp
   cpus: "0.5"
   mem_reservation: 256m
   mem_limit: 1g
@@ -87,6 +91,10 @@ pds:
   image: ghcr.io/bluesky-social/pds
   version: 0.4.66
   min_storage: 290MB
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
   upload:
     max_size: 100M
   registration_open: true
@@ -107,6 +115,8 @@ broker:
     internal:
       http: 8080
   min_storage: 263MB
+  rights:
+    user: "1000:1000"
   cpus: "0.2"
   mem_reservation: 128m
   mem_limit: 256m
@@ -158,6 +168,8 @@ bluesky:
     compose:
       enabled: true
     swarm:
+      enabled: true
+    kubernetes:
       enabled: true
   # nocheck: default-placement-manager  PDS is sqlite-only (WAL forced on all four DBs; pds 0.4 has no external-DB backend) and WAL is unsupported over NFS, so pds_data must stay node-local
   placement: manager

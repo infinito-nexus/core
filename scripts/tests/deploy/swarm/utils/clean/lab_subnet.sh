@@ -56,7 +56,7 @@ for _net in ${_occupants}; do
 		timeout 30 docker exec "${_node}" systemctl stop nfs-ganesha >/dev/null 2>&1
 		timeout 30 docker kill "${_node}" >/dev/null 2>&1
 		timeout 15 docker network disconnect -f "${_net}" "${_node}" >/dev/null 2>&1
-		timeout 30 docker rm -f "${_node}" >/dev/null 2>&1
+		timeout 30 docker rm -f -v "${_node}" >/dev/null 2>&1
 	done
 
 	timeout 30 docker network rm "${_net}" >/dev/null 2>&1

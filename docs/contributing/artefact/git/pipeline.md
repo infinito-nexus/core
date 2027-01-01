@@ -82,7 +82,7 @@ GHCR publication uses the workflow `GITHUB_TOKEN`; optional Docker Hub secrets a
 
 ### 9. Deploy Tests 🚀
 
-The two deploy-test workflows listed in the `Infrastructure tests` table of [workflows.md](../../tools/github/actions/workflows.md) (compose and swarm modes) run in parallel once DNS and mirroring have completed. Both cover all deployment types (`INFINITO_DISCOVER_ALL`, lifecycle-filtered to the `INFINITO_LIFECYCLES` envelope), not just the `web-*` server scope.
+[call-test-deploy.yml](../../../../.github/workflows/call-test-deploy.yml), listed in the `Infrastructure tests` table of [workflows.md](../../tools/github/actions/workflows.md), runs once DNS and mirroring have completed. Its matrix rotates every variant over the modes its role offers: host, compose, swarm and kubernetes. Kubernetes counts only for a role that declares `modes.kubernetes.enabled: true`, and it adds no job, because it is one more value of the rotation. The matrix covers all deployment types (`INFINITO_DISCOVER_ALL`, lifecycle-filtered to the `INFINITO_LIFECYCLES` envelope), not just the `web-*` server scope.
 
 #### Diff-driven app selection 🎯
 
@@ -148,9 +148,14 @@ The install-test workflows listed in the `Infrastructure tests` table of [workfl
 
 The `test-workspace` stage runs the workspace workflow listed in the `Infrastructure tests` table of [workflows.md](../../tools/github/actions/workflows.md).
 
-### 12. Done 🏁
+### 12. Swarm Data Failover 🗄️
 
-The final `done` job aggregates all deploy, install, and development gates. CI is considered green only when this job succeeds.
+The `test-swarm-data` stage runs the failover suite listed in the `Infrastructure tests` table of [workflows.md](../../tools/github/actions/workflows.md) against the HA database stack.
+It runs while the `INFINITO_CI_SWARM_DATA` repository variable is `true`, or in a manual run that names an engine or `all` in `failover`, see [configuration.md](../../tools/github/actions/configuration.md); otherwise it is skipped, which `done` treats as passed.
+
+### 13. Done 🏁
+
+The final `done` job aggregates all deploy, install, swarm data, and development gates. CI is considered green only when this job succeeds.
 
 A green `done` does not prove a deploy, since a skipped chunk passes it too. For an update PR the green run therefore hands over to [entry-pr-green-update-merge.yml](../../../../.github/workflows/entry-pr-green-update-merge.yml), which merges only when the run's `role-runtimes-*` artifacts list every role the PR changes; see the automatic merge section of [configuration.md](../../tools/github/actions/configuration.md).
 

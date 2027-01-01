@@ -3,7 +3,9 @@
 
 - name: "🛡️ Refuse a pinned PDS that is older than its data"
   ansible.builtin.include_tasks: "utils/pds_guard.yml"
-  when: IS_STACK_HOST | bool
+  when:
+    - IS_STACK_HOST | bool
+    - not IS_KUBERNETES_MODE
 
 - name: "🧱 Rebuild the stack when the pre-compose staging changed a build context"
   ansible.builtin.debug:
@@ -21,7 +23,8 @@
           or bluesky_social_app_title_patches is changed
           or bluesky_social_app_logotype is changed
           or bluesky_login_broker_copy is changed))
-    or bluesky_pdsadmin_download is changed
+    or (not IS_KUBERNETES_MODE and bluesky_pdsadmin_download is changed)
+    or (IS_KUBERNETES_MODE and bluesky_pds_guard_script is changed)
 
 - name: "📂 Re-own the compose handler topics before the flush"
   ansible.builtin.include_role:

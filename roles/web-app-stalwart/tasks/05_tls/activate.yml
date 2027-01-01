@@ -15,11 +15,11 @@
   changed_when: true
   when: IS_COMPOSE_MODE
 
-- name: "🔄 Restart Stalwart to activate the registered certificate (swarm)"
+- name: "🔄 Restart Stalwart to activate the registered certificate (cluster)"
   ansible.builtin.command: "container service update --force {{ lookup('container_service', application_id, 'stalwart') }}"
   changed_when: true
   timeout: "{{ lookup('timeout', 600) | int }}"
-  when: IS_SWARM_MODE
+  when: IS_CLUSTER_MODE
 
 - name: "⏳ Wait for Stalwart API after the certificate restart"
   include_tasks: "{{ role_path }}/tasks/01_wait_for_api.yml"

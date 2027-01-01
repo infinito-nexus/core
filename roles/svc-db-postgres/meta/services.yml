@@ -6,8 +6,17 @@ postgres:
       enabled: true
     swarm:
       enabled: true
-  # nocheck: default-placement-manager  central RDBMS, single-node until multi-replica replication (streaming / logical) is in scope
+    kubernetes:
+      enabled: true
+      own_cluster: true
+      write_service: postgres
+  # nocheck: default-placement-manager  the manager placement applies to the standalone form only; HA instances pin per host via the instance model
   placement: manager
+  rights:
+    user: "999:999"
+    writable:
+      - /tmp
+      - /var/run/postgresql
   bond: 1
   enabled: true
   shared: true
@@ -16,6 +25,13 @@ postgres:
   image: postgres
   name: postgres
   version: "19"
+  patroni_version: "4.1.5-2.pgdg13+1"
+  update:
+    key: patroni_version
+    type: http_regex
+    url: https://apt.postgresql.org/pub/repos/apt/dists/trixie-pgdg/main/binary-amd64/Packages
+    pattern: "Package: patroni\\nVersion: (?P<version>[0-9]+\\.[0-9]+\\.[0-9]+)-(?P<revision>[0-9]+)\\.pgdg13\\+(?P<build>[0-9]+)\\n"
+    template: "{version}-{revision}.pgdg13+{build}"
   custom: true
   min_storage: 419MB
   backup:
@@ -26,6 +42,41 @@ postgres:
   mem_limit: 6g
   pids_limit: 1024
   exposed: false
+  cluster:
+    name: postgres
+    instances: 3
+    image: ghcr.io/cloudnative-pg/postgis
+    # nocheck: debian-codename  cloudnative-pg/postgis-containers publishes no tag with the number of the Debian release
+    tag: 19.0-3.7.0-202612211009-standard-trixie
+    storage: 20GB
+    storage_class: local-path
+    status_path: /pg/status
+    alive_port: 8404
+    admin_port: 8405
+    drain_seconds: 5
+    targets:
+      dead: 150
+      hangs: 150
+      cut: 150
+      two: 300
+      pod: 30
+      move: 10
+      change: 10
+      proxy: 10
+    retry:
+      lease_seconds: 1
+      receiver: 500ms
+    receiver_guard:
+      connect_seconds: 5
+      interval_seconds: 3
+      cpus: 0.2
+      mem_reservation: 16m
+      mem_limit: 64m
+    sign_in:
+      seconds: 180
+      cpus: 0.2
+      mem_reservation: 16m
+      mem_limit: 64m
   log:
     connections: authentication
     line_prefix: "%m [%p] %q%h "
@@ -43,12 +94,32 @@ postgres:
       postgres: 5432
     internal:
       postgres: 5432
+      patroni: 8008
+  ha:
+    capable: true
+    primary_probe: http
+    backup: sql
+    endpoint:
+      port: postgres
+      check: http
+      check_port: patroni
+      check_path: /primary
+      check_timeout: 3
+      check_fall: 5
   lifecycle: beta
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
 tor:
   bond: 0.5
   enabled: "{{ 'svc-net-tor' in group_names }}"
   shared: true # nocheck: dynamic-flag
+
+# nocheck: playwright-service-flag, dynamic-flag, variants-coverage  Patroni joins the coordination-store overlay only in the HA form, which the instance count selects, not a variant
+etcd: # nocheck: bond-baseline coordination store joins by instance count, outside the variant topology
+  bond: 1
+  enabled: "{{ lookup('db_instances', 'svc-db-postgres').form == 'ha' }}"
+  shared: true
+  user: patroni
+  prefix: /service/
 
 # nocheck: playwright-service-flag, dynamic-flag infrastructure backup consumer
 container_backup: # nocheck: bond-baseline backup host joins outside the variant topology

@@ -4,6 +4,8 @@ from __future__ import annotations
 import unittest
 import unittest.mock
 
+from utils.roles.db.instances import coordination_store
+from utils.roles.meta_lookup import get_role_mode_enabled
 from utils.tests.swarm import derive_includes as mod
 
 
@@ -154,6 +156,92 @@ class TestApplicationsForActiveVariants(unittest.TestCase):
             result = mod._applications_for_active_variants(self.base)
         self.assertEqual(result, self.base)
         self.assertNotIn("web-app-ghost", result)
+
+
+class TestClusterRoles(unittest.TestCase):
+    def setUp(self):
+        patched = unittest.mock.patch.multiple(
+            mod,
+            get_merged_applications=lambda **_: {"web-app-x": {"services": {}}},
+            build_service_registry_from_applications=lambda _: {},
+            db_provider_service_keys=lambda _: set(),
+            applications_if_group_and_all_deps=lambda *_, **__: ["web-app-x"],
+        )
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def _lab(self, mode):
+        return unittest.mock.patch.dict(
+            mod.os.environ, {"INFINITO_DEPLOY_MODE": mode}, clear=True
+        )
+
+    def test_a_kubernetes_lab_joins_k3s_and_no_swarm(self):
+        with self._lab("kubernetes"):
+            self.assertEqual(
+                mod.derive_includes("web-app-x"),
+                ["svc-k3s-member", "svc-k3s-server", "web-app-x"],
+            )
+
+    def test_a_swarm_lab_joins_no_k3s(self):
+        with self._lab("swarm"):
+            includes = mod.derive_includes("web-app-x")
+        self.assertIn("svc-swarm-manager", includes)
+        self.assertNotIn("svc-k3s-member", includes)
+
+    def test_only_a_kubernetes_lab_leaves_the_coordination_store_out(self):
+        store = coordination_store()
+        reached = {"applications_if_group_and_all_deps": lambda *_, **__: [store]}
+        for mode, is_there in (("kubernetes", False), ("swarm", True)):
+            with (
+                self.subTest(mode=mode),
+                self._lab(mode),
+                unittest.mock.patch.multiple(mod, **reached),
+            ):
+                self.assertEqual(is_there, store in mod.derive_includes("web-app-x"))
+
+    def test_the_cluster_roles_carry_no_variant_in_either_lab(self):
+        for mode in ("kubernetes", "swarm"):
+            with self.subTest(mode=mode), self._lab(mode):
+                self.assertEqual(mod.variant_scope("web-app-x"), ["web-app-x"])
+
+
+class TestLabConsumerClosure(unittest.TestCase):
+    def test_off_without_the_lab_mode(self):
+        with unittest.mock.patch.dict(mod.os.environ, {}, clear=True):
+            self.assertEqual(mod.lab_consumer_closure("svc-db-postgres", {}, {}), [])
+
+    def test_the_kubernetes_lab_has_an_app_with_a_volume_beside_the_backup(self):
+        backup = "svc-bkp-kubernetes-2-local"
+        beside = mod.KUBERNETES_BESIDE[backup]
+        volumes = mod.get_merged_applications(roles_dir=str(mod._ROLES_DIR))[beside]
+        self.assertIn(
+            "volume", {volume["type"] for volume in volumes["volumes"].values()}
+        )
+        self.assertTrue(get_role_mode_enabled(beside, mode="kubernetes"))
+        for mode, is_there in (("kubernetes", True), ("swarm", False)):
+            lab = {"INFINITO_DEPLOY_MODE": mode}
+            with (
+                self.subTest(mode=mode),
+                unittest.mock.patch.dict(mod.os.environ, lab, clear=True),
+            ):
+                self.assertEqual(is_there, beside in mod.derive_includes(backup))
+                self.assertNotIn(beside, mod.variant_scope(backup))
+
+    def test_variant_scope_leaves_the_consumer_on_its_base_config(self):
+        with (
+            unittest.mock.patch.object(
+                mod,
+                "derive_includes",
+                return_value=["svc-db-postgres", "svc-dcs-etcd", "web-app-a"],
+            ),
+            unittest.mock.patch.object(
+                mod, "lab_consumer_closure", return_value=["web-app-a", "svc-dcs-etcd"]
+            ),
+        ):
+            self.assertEqual(
+                mod.variant_scope("svc-db-postgres"),
+                ["svc-db-postgres", "svc-dcs-etcd"],
+            )
 
 
 if __name__ == "__main__":

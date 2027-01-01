@@ -1,0 +1,20 @@
+#!/bin/bash
+# Arguments:
+#   those of pg_dump
+# Environment:
+#   ENGINE     the folder with a folder per database
+#   CALLS      the file that takes a line per dump
+#   IS_SILENT  whether the closing line is missing
+#   STUCK      the file that takes the process of a dump without an end
+# Output:
+#   SQL
+set -euo pipefail
+
+[[ -z "${STUCK}" ]] || {
+    echo $$ >"${STUCK}"
+    exec sleep 60
+}
+database="${!#}"
+echo "dump ${database}" >>"${CALLS}"
+cat "${ENGINE}/${database}/text"
+[[ -n "${IS_SILENT}" ]] || printf -- '\n--\n-- PostgreSQL database dump complete\n--\n'

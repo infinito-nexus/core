@@ -1,0 +1,10 @@
+---
+- name: "🛟 Keep the bookmarks that lie inside the container of an earlier deploy"
+  ansible.builtin.include_tasks: utils/keep_data/compose.yml
+  when: IS_COMPOSE_MODE | bool
+
+- name: "🛟 Keep the bookmarks that lie inside the containers of an earlier deploy"
+  ansible.builtin.include_tasks: utils/keep_data/swarm.yml
+  when:
+    - IS_SWARM_MODE | bool
+    - IS_STACK_HOST | bool

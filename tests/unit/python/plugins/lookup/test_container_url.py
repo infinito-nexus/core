@@ -17,6 +17,10 @@ APPLICATIONS = {
     "svc-ai-agent-broker": {
         "services": {"agent-broker": {"ports": {"internal": {"http": 9000}}}}
     },
+    "web-app-nextcloud": {
+        "services": {"talk_signaling": {"ports": {"internal": {"http": 8080}}}}
+    },
+    "web-app-long": {"services": {"x" * 64: {"ports": {"internal": {"http": 80}}}}},
     "web-app-portless": {"services": {"portless": {"ports": {"local": {"http": 80}}}}},
 }
 
@@ -42,8 +46,8 @@ class ContainerUrlTestCase(unittest.TestCase):
         self.patcher.start()
         self.addCleanup(self.patcher.stop)
 
-    def _run(self, *terms):
-        return self.lookup.run(list(terms), variables={})[0]
+    def _run(self, *terms, **variables):
+        return self.lookup.run(list(terms), variables=variables)[0]
 
     def test_it_joins_the_entity_name_with_the_internal_port(self) -> None:
         self.assertEqual(
@@ -55,6 +59,41 @@ class ContainerUrlTestCase(unittest.TestCase):
             self._run("svc-ai-agent-broker", "agent-broker"),
             "http://agent-broker:9000",
         )
+
+    def test_kubernetes_names_the_namespace_of_the_role(self) -> None:
+        self.assertEqual(
+            self._run(
+                "web-svc-translate",
+                "translate",
+                DEPLOYMENT_MODE="kubernetes",
+                application_id="web-app-mediawiki",
+                compose_mode_force="compose",
+            ),
+            "http://translate.web-svc-translate.svc:8000",
+        )
+
+    def test_kubernetes_names_the_service_as_the_translator_does(self) -> None:
+        self.assertEqual(
+            self._run(
+                "web-app-nextcloud", "talk_signaling", DEPLOYMENT_MODE="kubernetes"
+            ),
+            "http://talk-signaling.web-app-nextcloud.svc:8080",
+        )
+
+    def test_a_role_kept_beside_the_cluster_keeps_its_short_name(self) -> None:
+        for variables in (
+            {"DEPLOYMENT_MODE": "swarm"},
+            {
+                "DEPLOYMENT_MODE": "kubernetes",
+                "application_id": "svc-ai-agent-broker",
+                "compose_mode_force": "compose",
+            },
+        ):
+            with self.subTest(variables):
+                self.assertEqual(
+                    self._run("svc-ai-agent-broker", "agent-broker", **variables),
+                    "http://agent-broker:9000",
+                )
 
     def test_the_published_port_is_never_used(self) -> None:
         """A sibling reaching the local port leaves the container network and
@@ -81,6 +120,10 @@ class ContainerUrlTestCase(unittest.TestCase):
     def test_a_service_without_an_internal_http_port_is_refused(self) -> None:
         with self.assertRaises(AnsibleError):
             self._run("web-app-portless", "portless")
+
+    def test_a_service_that_makes_no_name_in_the_cluster_is_refused(self) -> None:
+        with self.assertRaisesRegex(AnsibleError, "DNS label"):
+            self._run("web-app-long", "x" * 64, DEPLOYMENT_MODE="kubernetes")
 
     def test_a_missing_term_is_refused(self) -> None:
         with self.assertRaises(AnsibleError):

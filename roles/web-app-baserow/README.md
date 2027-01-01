@@ -16,6 +16,7 @@ This role deploys Baserow using Docker Compose, integrating key components such 
 - **Scalable Architecture:** Efficiently handle increasing workloads while maintaining high performance.
 - **Robust API Integration:** Leverage a comprehensive API to extend functionalities and integrate with other systems.
 - **MCP Server:** Serve four read-only Baserow tools to AI clients through a bearer-guarded adapter sidecar that fronts the native SSE endpoint.
+- **No root under Kubernetes:** Every process of the container, its web server included, runs as the user of the image, and the pod counts as ready only when Baserow answers through that web server. Kubernetes is not enabled for this role yet.
 - **Restricted access:** The oauth2-proxy admits only members of the `administrator` and `user` role groups.
 - **Role mapping:** Every SSO login sets `is_staff` and `is_superuser` from membership of the `administrator` role group, promoting and demoting alike; the bootstrap administrator is never changed.
 - **Profile Sync:** The gate forwards the Keycloak name and locale (`sso.oauth2.claim_headers`), and every SSO login writes them onto the Baserow name and, when Baserow offers it, the interface language.

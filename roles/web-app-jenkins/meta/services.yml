@@ -61,6 +61,8 @@ jenkins:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: true
   # nocheck: single-replica
   replicas: 1
   image: jenkins/jenkins
@@ -91,6 +93,10 @@ jenkins:
   mem_reservation: 1g
   mem_limit: 2g
   pids_limit: 1024
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
 # nocheck: playwright-service-flag  internal adapter sidecar, covered by the role's MCP spec
 # nocheck: dockerfile-custom  the Dockerfile is owned by svc-ai-mcp-adapter and staged per instance, so every adapter-backed provider shares one audited build
 # nocheck: dynamic-flag  the sidecar tracks this role's own mcp flag, not another role's presence; a group_names expression would decide its exposure from an unrelated deployment
@@ -106,6 +112,8 @@ jenkinsmcp:
   mem_reservation: 16m
   mem_limit: 24m
   pids_limit: 64
+  rights:
+    user: "10000:10000"
   healthcheck:
     flavor: http_status
     path: health

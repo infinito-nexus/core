@@ -1,0 +1,70 @@
+---
+# Param: run_once                 - apply it at the include
+# Param: replaced_engine          - HA-capable engine role with at least one listed host
+# Param: DB_HA_VOLUMES_WITH_DATA  - inventory host -> its database volumes that hold data
+- name: "🔍 db_ha_replaced | list the services the swarm runs"
+  ansible.builtin.command:
+    argv:
+      - container
+      - service
+      - ls
+      - --format
+      - "{{ '{{.Name}} {{.Replicas}}' }}"
+  register: _db_ha_live
+  changed_when: false
+  failed_when: false
+  ignore_unreachable: true
+  ignore_errors: true
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🛡️ db_ha_replaced | stop when the swarm cannot say what it runs"
+  ansible.builtin.assert:
+    that: _db_ha_live.rc | default(1) == 0 or 'not a swarm manager' in _db_ha_live.stderr | default('')
+    fail_msg: "'{{ STACK_HOST }}' cannot list the services of the swarm: {{ _db_ha_live.stderr | default(_db_ha_live.msg) }}"
+    quiet: true
+
+- name: "🛡️ db_ha_replaced | keep the acknowledged writes of the running instances"
+  vars:
+    _stack: "{{ replaced_engine | entity_name }}"
+    _prefix: "{{ _stack }}_{{ _stack }}-"
+    _model: "{{ lookup('db_instances', replaced_engine) }}"
+    _volumes: "{{ lookup('db_instances', data_volume_candidates=true) }}"
+    _live: "{{ _db_ha_live.stdout_lines | default([]) | select('match', _prefix) | list }}"
+    _instances: "{{ _live | map('split') | map('first') | list }}"
+  block:
+    - name: "🛡️ db_ha_replaced | stop before one host takes over from several"
+      ansible.builtin.assert:
+        that: _model.form == 'ha' or _others | length == 0
+        fail_msg: >-
+          This deploy could lose data of {{ replaced_engine }}: it would run on one host again while {{ _others | sort | join(', ') }}
+          still run, and each of them can hold writes that {{ STACK_HOST }} lacks.
+          The engine was not changed.
+          The way back to one host is a backup that is restored into the standalone form.
+          Only when a migration broke off before the added instances were healthy, they hold no write of their own:
+          then remove their services with 'docker service rm' on {{ STACK_HOST }} and deploy again.
+        quiet: true
+      vars:
+        _own: "{{ _volumes | selectattr('host', 'equalto', STACK_HOST) | map(attribute='volumes') | flatten | map('regex_replace', '^' ~ _stack ~ '_data_', _prefix) }}"
+        _others: "{{ _instances | difference(_own) }}"
+
+    - name: "🛡️ db_ha_replaced | stop before the hosts that hold the data are replaced"
+      ansible.builtin.assert:
+        that: _leaving | length == 0 or (_staying | length >= _needed | int and _leaving | difference(_staying) | length == 1)
+        fail_msg: >-
+          This deploy could lose data of {{ replaced_engine }}: it would remove {{ _leaving | difference(_staying) | sort | join(', ') }},
+          and {{ _staying | length }} of the {{ _instances | length }} running instances would stay with a healthy copy, at least {{ _needed }} have to.
+          The engine was not changed.
+          Take one host off the list per deploy, and only when every running instance is healthy.
+          If an instance needs this deploy to become healthy, put the leaving host back on the list first.
+          If a host is gone for good, remove its service with 'docker service rm' on {{ STACK_HOST }} first.
+          If no instance holds data any more, remove the services of all instances, deploy again and restore the last backup.
+        quiet: true
+      vars:
+        _leaving: "{{ _instances | swarm_departed_instances(replaced_engine, _stack, _model.instances | map(attribute='service') | list) }}"
+        _holders: "{{ _model.instances | selectattr('has_data', 'defined') | selectattr('has_data') | map(attribute='host') | list }}"
+        _staying: >-
+          {{ _volumes | selectattr('host', 'in', _holders) | map(attribute='volumes') | flatten
+             | map('regex_replace', '^' ~ _stack ~ '_data_', _prefix)
+             | intersect(_live | select('match', '\S+ [1-9]') | map('split') | map('first')) }}
+        _needed: "{{ (_instances | length) // 2 + (0 if _instances | length == 2 else 1) }}"
+      when: _model.form == 'ha'

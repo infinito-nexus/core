@@ -2,7 +2,7 @@
 - name: "🩹 Patch EspoCRM DB config key (idempotent)"
   ansible.builtin.shell:
     cmd: >-
-      IFS= read -r CONFIG_VALUE && export CONFIG_VALUE && container exec -i --user root
+      IFS= read -r CONFIG_VALUE && export CONFIG_VALUE && container exec -i --user {{ ESPOCRM_FILES_USER }}
       -e CONFIG_KEY -e CONFIG_VALUE -e CONFIG_FILE
       {{ ESPOCRM_LOCAL_CID | quote }} sh
     stdin: |-

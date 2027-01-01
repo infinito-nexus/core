@@ -19,9 +19,10 @@ from utils.distros import (
     dev_runtime_images,
     distro_of_dev_runtime_image,
 )
+from utils.modes import LOCAL_STACK_MODES
 from utils.symbol_glossary import to_emoji
 
-TRACKS = ("compose", "swarm")
+TRACKS = LOCAL_STACK_MODES
 
 
 def image_label(image: str) -> str:

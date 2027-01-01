@@ -97,6 +97,7 @@
 
 - name: "📂 Include ownership settings tasks for moodle"
   include_tasks: 03_ownership.yml
+  when: not IS_KUBERNETES_MODE
 
 - name: "🪣 Publish the object-store plugin and register it"
   include_tasks: utils/objectfs.yml
@@ -117,8 +118,8 @@
   when: MOODLE_OIDC_ENABLED | bool
   shell: >
     IFS= read -r MYSQL_PWD || :; : "${MYSQL_PWD:?arrived empty on stdin}" && export MYSQL_PWD &&
-    container exec -e MYSQL_PWD {{ MOODLE_DB_CONTAINER_ADDRESS }}
-    mariadb -u {{ lookup('database', application_id, 'username') }}
+    {{ MOODLE_DB_CLIENT }}
+    -u {{ lookup('database', application_id, 'username') }}
     -e "UPDATE {{ lookup('database', application_id, 'name') }}.mdl_user SET auth = 'oidc' WHERE username != 'guest';"
   args:
     executable: /bin/bash

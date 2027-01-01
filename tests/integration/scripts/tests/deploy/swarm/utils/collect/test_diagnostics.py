@@ -43,6 +43,8 @@ TOPICS = (
     "node-resolver",
     "node-disk",
 )
+MANAGERS = ("lab-mgr-1", "lab-mgr-2", "lab-mgr-3")
+WORKERS = ("lab-wrk-1",)
 RESOLVER_HEADING = "per-node name resolution state"
 CONTROLLER_ADDRESS = "198.51.100.1"
 IP_STUB = f"""#!{sys.executable}
@@ -75,6 +77,8 @@ class TestSwarmDiagnosticsRouting(unittest.TestCase):
             INFINITO_RESCUE_DIAGNOSTICS_DIR=str(rescue),
             INFINITO_SWARM_NFS_EXPORT_BASE="/srv/nfs",
             INFINITO_SWARM_NFS_STATE_PATH="/srv/nfs/state",
+            SWARM_LAB_MANAGERS=" ".join(MANAGERS),
+            SWARM_LAB_WORKERS=" ".join(WORKERS),
             PATH=f"{stub_bin}:{env['PATH']}",
             BASH_ENV="",
         )
@@ -109,6 +113,14 @@ class TestSwarmDiagnosticsRouting(unittest.TestCase):
                 if RESOLVER_HEADING in read_text(str(path))
             ]
             self.assertEqual(carrying, ["node-resolver.txt"])
+
+    def test_every_manager_and_worker_of_the_lab_is_read(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            rescue = Path(tmp) / "rescue"
+            self._run(Path(tmp), rescue)
+            section = read_text(str(rescue / f"{APP_ID}-stack" / "node-disk.txt"))
+        for node in (*MANAGERS, *WORKERS):
+            self.assertIn(f"=== {node} ===", section)
 
     def test_the_job_log_gets_one_line_not_the_dump(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

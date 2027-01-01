@@ -10,21 +10,42 @@
   register: _peertube_marker
   when: _peertube_marker_stat.stat.exists
 
-- name: "🔍 PEERTUBE | Check whether the stack's own database already runs"
-  ansible.builtin.shell: >-
-    {% if IS_SWARM_MODE %}
-    container service ps -q --filter desired-state=running
-    {{ lookup('database', application_id, 'service_name') | quote }}
-    {% else %}
-    container ps -q --filter status=running
-    --filter name=^{{ lookup('database', application_id, 'container') }}$
-    {% endif %}
-  register: _peertube_db_running
-  changed_when: false
-  failed_when:
-    - _peertube_db_running.rc != 0
-    - "'no such service' not in (_peertube_db_running.stderr | lower)"
-  when: not (lookup('database', application_id, 'shared') | bool)
+- name: "⏳ PEERTUBE | Wait until the stack's own database runs or is found absent"
+  block:
+    - name: "🔍 PEERTUBE | Check whether the stack's own database already runs"
+      ansible.builtin.shell: >-
+        {% if IS_SWARM_MODE %}
+        container service ps -q --filter desired-state=running
+        {{ lookup('database', application_id, 'service_name') | quote }}
+        {% elif IS_KUBERNETES_MODE %}
+        container inspect --type container --format '{{ "{{.State.Running}}" }}' {{ lookup('database', application_id, 'address') | quote }}
+        {% else %}
+        container ps -q --filter status=running
+        --filter name=^{{ lookup('database', application_id, 'address') }}$
+        {% endif %}
+      register: _peertube_db_running
+      changed_when: false
+      until: (_peertube_db_running.stdout | trim) != 'false'
+      retries: 60
+      delay: 5
+      failed_when: >-
+        (_peertube_db_running.stdout | trim) == 'false'
+        or (_peertube_db_running.rc != 0
+            and _peertube_db_running.stderr is not search('no such (service|container)', ignorecase=True))
+      when: not (lookup('database', application_id, 'shared') | bool)
+  rescue:
+    - name: "🛑 PEERTUBE | Stop when the look at the database itself failed" # nocheck: rescue-recovery an unready pod ends the retries as a failure, and a recorded release lets the deploy that repairs the pod go on; every other failure is raised again here
+      ansible.builtin.fail:
+        msg: "{{ _peertube_db_running.stderr }}"
+      when: (_peertube_db_running.stdout | trim) != 'false'
+
+    - name: "🛑 PEERTUBE | Stop before the release of unread data is guessed"
+      ansible.builtin.assert:
+        that: _peertube_marker_stat.stat.exists
+        fail_msg: >-
+          The database pod of {{ application_id }} did not get ready, and no finished
+          deploy recorded the release of its data. Repair the pod and deploy again. If
+          the database holds nothing yet, delete its Deployment and deploy again.
 
 - name: "🔍 PEERTUBE | Check whether the database holds PeerTube data"
   database_query:
@@ -36,7 +57,7 @@
   changed_when: false
   when: >-
     (lookup('database', application_id, 'shared') | bool)
-    or (_peertube_db_running.stdout | trim | length > 0)
+    or (_peertube_db_running.stdout | trim) not in ['', 'false']
 
 - name: "🔢 PEERTUBE | Read the schema version of the existing data"
   database_query:

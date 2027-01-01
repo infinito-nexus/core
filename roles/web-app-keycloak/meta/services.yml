@@ -48,6 +48,8 @@ keycloak:
       enabled: true
     swarm:
       enabled: true
+    kubernetes:
+      enabled: false
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: true
@@ -60,6 +62,14 @@ keycloak:
   mem_reservation: 2g
   mem_limit: 4g
   pids_limit: 1024
+  rights:
+    user: "1000:1000"
+    writable:
+      - /opt/keycloak/.keycloak
+      - /opt/keycloak/data
+      - /tmp
+    filled:
+      - /opt/keycloak/lib/quarkus
   realm:
     import_enabled: true
     access_token_lifespan_seconds: 300
@@ -137,6 +147,8 @@ keycloak:
 # nocheck: dynamic-flag — per-consumer fan-out
 # nocheck: playwright-service-flag — sidecar shape, no probe-able surface flag
 sso_proxy:
+  rights:
+    user: "65532:65532"
   image: quay.io/oauth2-proxy/oauth2-proxy
   version: "v7.15.6"
   min_storage: 220MB

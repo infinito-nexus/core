@@ -132,8 +132,20 @@ def _role_scoped_vars(application_id: str) -> dict:
     return loaded
 
 
-def _render(application_id: str, group_names: list[str], mode: str = "compose") -> str:
-    """Render the role's own env template the way ``run_one.yml`` does."""
+def _render(
+    application_id: str,
+    group_names: list[str],
+    mode: str = "compose",
+    **stated: object,
+) -> str:
+    """Render the role's own env template the way ``run_one.yml`` does.
+
+    Args:
+        application_id: the role.
+        group_names: the groups of the host.
+        mode: the deployment mode.
+        stated: what the inventory states on top.
+    """
     role_template = PROJECT_ROOT / "roles" / application_id / "templates/test.env.j2"
     variables = {
         **_group_vars_all(),
@@ -150,6 +162,7 @@ def _render(application_id: str, group_names: list[str], mode: str = "compose") 
         "PRIMARY_DOMAIN": _DOMAIN,
         "DOMAIN_PRIMARY": _DOMAIN,
         "SYSTEM_EMAIL_DOMAIN": _DOMAIN,
+        **stated,
     }
     templar = Templar(loader=DataLoader(), variables=variables)
     with _fingerprint_scope():

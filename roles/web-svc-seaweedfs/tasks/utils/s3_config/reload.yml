@@ -1,10 +1,19 @@
 ---
-- name: "📣 Send SIGHUP so the gateway reloads s3.json without a restart"
-  ansible.builtin.shell: >-
-    container kill --signal HUP {{ SEAWEEDFS_CONTAINER_ADDRESS }}
-  args:
-    executable: /bin/bash
-  changed_when: true
+- name: "📣 Bring the changed s3.json to the gateway"
   when:
     - IS_STACK_HOST | bool
     - seaweedfs_s3_config is changed
+  block:
+    - name: "📣 Send SIGHUP so the gateway reloads s3.json without a restart"
+      ansible.builtin.shell: >-
+        container kill --signal HUP {{ SEAWEEDFS_CONTAINER_ADDRESS }}
+      args:
+        executable: /bin/bash
+      changed_when: true
+      when: not IS_KUBERNETES_MODE
+
+    - name: "☸️ Start the pod anew with the changed s3.json"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/apply.yml') }}"
+      vars:
+        kubernetes_recreate: false
+      when: IS_KUBERNETES_MODE

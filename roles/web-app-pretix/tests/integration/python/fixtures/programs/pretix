@@ -1,0 +1,11 @@
+#!/bin/bash
+# Param 1: all, or a command of the application.
+# Env: IMAGE the folder that stands for the root of the image; MIGRATION_STATUS, when set, the status of a migration that fails.
+set -euo pipefail
+if [[ -n "${MIGRATION_STATUS:-}" ]]; then
+	exit "${MIGRATION_STATUS}"
+fi
+: >"${IMAGE}/data/migrated"
+if [[ "$1" == all ]]; then
+	exec sudo -E supervisord -n -c /etc/supervisord.all.conf
+fi
