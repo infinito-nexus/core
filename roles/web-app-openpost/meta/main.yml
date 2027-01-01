@@ -2,7 +2,7 @@
 galaxy_info:
   author: Evangelos Tsakoudis
   description: Self-hosted publishing desk that composes, schedules and publishes posts to Fediverse and commercial social networks
-  license: Infinito.Nexus Community License (Non-Commercial)
+  license: Business Source License 1.1
   company: |
     Kevin Veen-Birkenbach
     https://www.veen.world

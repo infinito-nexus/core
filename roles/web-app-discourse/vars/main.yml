@@ -66,6 +66,8 @@ DISCOURSE_AI_MAX_PROMPT_TOKENS: "{{ lookup('config', application_id, 'addons.dis
 
 DISCOURSE_LOCAL: "C.{{ HOST_CS }}"
 
+DISCOURSE_TOKEN_ROUTES: "/(?:password-reset|activate-account|confirm-(?:email-token|old-email|new-email|admin|bot-admin)|email-login|otp|unsubscribe|associate|invites(?:/show)?|hooks|shared-ai-conversations|artifact-share(?:s|-key-values)|chat-transcript|telegram/command|workflows/(?:form(?:-test)?|webhook-test|webhooks))/"
+
 DISCOURSE_OIDC_ENABLED: "{{ lookup('config', application_id, 'services.sso.enabled') }}"
 DISCOURSE_OIDC_LOGOUT_REDIRECT_URL: "{{ lookup('tls', 'web-svc-logout', 'url.base') }}"
 DISCOURSE_LOGIN_SSO: "{{ lookup('config', application_id, 'services.discourse.login.method.sso.enabled') | bool }}"
@@ -79,6 +81,16 @@ DISCOURSE_LOGIN_REGISTRATION: "{{ lookup('config', application_id, 'services.dis
 DISCOURSE_LOCAL_LOGIN_ENABLED: "{{ DISCOURSE_LOGIN_NATIVE | bool or DISCOURSE_LOGIN_LDAP | bool }}"
 DISCOURSE_SITE_SETTINGS: "{{ lookup('config', application_id, 'services.discourse.site_settings') | combine(DISCOURSE_PLUGINS['discourse-ldap-auth'].config.site_settings
   if DISCOURSE_LDAP_ENABLED | bool else {}) }}"
+
+DISCOURSE_LEGAL_ENTRY: "{{ lookup('config', application_id, 'legal.native_entry') }}"
+DISCOURSE_LEGAL_SERVED: "{{ DISCOURSE_LEGAL_ENTRY | legal_redirects(service_provider.legal, lookup('domain', application_id)) | map(attribute='path') | list }}"
+DISCOURSE_LEGAL_SETTINGS:
+  tos_url:
+    path: "{{ DISCOURSE_LEGAL_ENTRY.paths.imprint }}"
+    served: "{{ DISCOURSE_LEGAL_ENTRY.paths.imprint in DISCOURSE_LEGAL_SERVED }}"
+  privacy_policy_url:
+    path: "{{ DISCOURSE_LEGAL_ENTRY.paths.privacy }}"
+    served: "{{ DISCOURSE_LEGAL_ENTRY.paths.privacy in DISCOURSE_LEGAL_SERVED }}"
 
 DISCOURSE_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"
 DISCOURSE_DESIGN_LOGO_ENABLED: "{{ DISCOURSE_DESIGN_ENABLED | bool and lookup('design', application_id).logo is string }}"

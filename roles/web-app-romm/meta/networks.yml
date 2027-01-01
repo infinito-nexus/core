@@ -4,3 +4,5 @@ local:
   index: 91
 ipv6:
   state: verified
+reachability:
+  handover: true # nocheck: network-reachability  RomM takes its OIDC callback from one OIDC_REDIRECT_URI, so an onion login returns on the clearnet URL

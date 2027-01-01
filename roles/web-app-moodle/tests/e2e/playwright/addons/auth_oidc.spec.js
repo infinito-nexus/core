@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { gotoOnion, normalizeBaseUrl } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -13,7 +14,7 @@ test("addon auth_oidc: the login page bounces to the Keycloak authorization endp
   const appBaseUrl = normalizeBaseUrl(process.env.APP_BASE_URL);
   test.skip(!appBaseUrl, "APP_BASE_URL not set for this role");
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${appBaseUrl}/login/index.php`, { waitUntil: "domcontentloaded" }).catch(() => {});
   await page.waitForURL(/openid-connect\/auth/i, { timeout: resolveTimeout(30_000) }).catch(() => {});
 

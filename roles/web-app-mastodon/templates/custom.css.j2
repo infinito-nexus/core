@@ -51,6 +51,20 @@ html[data-color-scheme][data-contrast] {
 html[data-color-scheme][data-contrast='high'] {
   --color-border-primary: var(--design-border-strong);
 }
+
+@media (max-width: 759px) {
+  body:has(#infinito-menu) .ui {
+    --mobile-bottom-nav-height: 83px;
+  }
+
+  body:has(#infinito-menu) .ui__navigation-bar {
+    padding-bottom: max(28px, env(safe-area-inset-bottom));
+  }
+
+  body:has(#infinito-menu) .navigation-panel__menu {
+    padding-bottom: calc(93px + env(safe-area-inset-bottom));
+  }
+}
 {% if design.logo is string %}
 
 svg.logo--wordmark {

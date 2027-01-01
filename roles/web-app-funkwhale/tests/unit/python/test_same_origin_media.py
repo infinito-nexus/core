@@ -247,7 +247,7 @@ class TestFunkwhaleFrontNginx(unittest.TestCase):
         )
 
         self.assertIsNotNone(block, "the public media prefixes need a location")
-        self.assertIn("proxy_pass   http://funkwhale-api;", block.group(1))
+        self.assertIn("proxy_pass   http://$funkwhale_api;", block.group(1))
 
     def test_no_media_location_reads_the_empty_local_root(self):
         self.assertNotIn("alias ${MEDIA_ROOT}", _render_nginx())

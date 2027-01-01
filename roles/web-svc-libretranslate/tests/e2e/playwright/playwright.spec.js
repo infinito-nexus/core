@@ -3,6 +3,7 @@ const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 
 const { apiGetOnion, decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl, performKeycloakLoginForm, runBiberFlow, runGuestFlow } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 test.use({ ignoreHTTPSErrors: true });
 
 const GUNICORN_MAX_REQUESTS = 250;
@@ -10,6 +11,7 @@ const GUNICORN_MAX_REQUESTS = 250;
 require("./test-mcp-guest").register();
 require("./test-design").register();
 require("./test-design-docs").register();
+require("./test-legal-entry").register();
 
 const baseUrl = normalizeBaseUrl(process.env.LIBRETRANSLATE_BASE_URL || "");
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
@@ -20,7 +22,7 @@ const canonicalDomain = decodeDotenvQuotedValue(process.env.CANONICAL_DOMAIN || 
 test.beforeEach(async ({ page }) => {
   expect(baseUrl, "LIBRETRANSLATE_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });
 
 test("libretranslate /languages API stays reachable without auth", async ({ request }) => {
@@ -70,7 +72,7 @@ test("administrator: oauth2-proxy gates the LibreTranslate UI through Keycloak",
   await expect(page.locator("body")).toContainText(/translate|source|target|language/i, { timeout: resolveTimeout(60_000) });
 
   await gotoOnion(page, `${baseUrl}/oauth2/sign_out`, { waitUntil: "commit" }).catch(() => {});
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${baseUrl}/`);
   await expect
     .poll(() => page.url(), {

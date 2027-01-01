@@ -35,11 +35,6 @@ openclaw:
   lifecycle: beta
   proxy:
     service_key: openclaw
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "2026.7.1"
-        until: 2026-12-31
   config:
     trustedProxies: "{{ [NETWORK_ROLE_INDEX_POOL] }}"
     mode: trusted-proxy
@@ -102,6 +97,11 @@ design:
     favicon-32:
       width: 32
       height: 32
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"

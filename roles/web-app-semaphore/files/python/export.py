@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from export_task import (
     KEYCLOAK_ENV,
+    LINK_SECONDS,
     LOGIN_ENV,
     MAIL_ENV,
     OWNERS_PATH,
@@ -44,7 +45,6 @@ if TYPE_CHECKING:
 
 RECIPIENT = re.compile(r"age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}")
 RECIPIENT_ATTRIBUTE = "export_recipient"
-LINK_SECONDS = 900
 REQUIRED_ENV = (
     "WORKSPACE",
     "EXPORT_FOR",

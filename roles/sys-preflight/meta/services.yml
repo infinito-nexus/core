@@ -2,6 +2,9 @@
 # nocheck: required-by-coverage — tasks/stages/01_constructor.yml includes the pre-flight on every host, so no consumer has to require it
 preflight:
   lifecycle: beta
+  settle:
+    retries: 20 # Further disk measurements after a round's second deploy made room, since ZFS and btrfs hand freed blocks back late
+    delay: 30 # Seconds between two of these measurements
   checks:
     inventory:
       enabled: true

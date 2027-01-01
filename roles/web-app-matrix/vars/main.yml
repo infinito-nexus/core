@@ -63,6 +63,8 @@ MATRIX_SYNAPSE_CONFIG_PATH_HOST: "{{ [ lookup('container', application_id, 'dire
 MATRIX_SYNAPSE_CONFIG_PATH_CONTAINER: "{{ lookup('volume', 'web-app-matrix', 'synapse_config').target }}" # nocheck: container-var-name-lookup in-container path, not a container name
 MATRIX_SYNAPSE_LOG_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.config'), MATRIX_SYNAPSE_DOMAIN ~'.log.config' ] | path_join }}"
 MATRIX_SYNAPSE_LOG_PATH_CONTAINER: "/data/{{ MATRIX_SYNAPSE_DOMAIN }}.log.config" # nocheck: container-var-name-lookup in-container path, not a container name
+MATRIX_SYNAPSE_LOG_FORMAT_PATH_HOST: "{{ lookup('volume', application_id, 'synapse_log_format').source }}"
+MATRIX_SYNAPSE_LOG_FORMAT_DIR: "{{ lookup('volume', application_id, 'synapse_log_format').target | dirname }}"
 MATRIX_SYNAPSE_BIND_MOUNT_MODE: "0644"
 MATRIX_SYNAPSE_URL: "{{ lookup('canonical_url', application_id, 'synapse') }}"
 MATRIX_SYNAPSE_LOCAL_URL: "http://{{ MATRIX_SYNAPSE_SERVICE }}:{{ MATRIX_SYNAPSE_CONTAINER_PORT }}"
@@ -83,6 +85,21 @@ MATRIX_ELEMENT_NAME: "{{ lookup('config', application_id, 'services.element.name
 MATRIX_ELEMENT_PORT: "{{ lookup('config', 'web-app-matrix', 'services.element.ports.local.http') }}"
 MATRIX_ELEMENT_CONFIG_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'element-config.json' ] | path_join }}"
 MATRIX_ELEMENT_FORCE_VERIFICATION: "{{ lookup('config', application_id, 'services.element.force_verification') | bool }}"
+MATRIX_ELEMENT_MAP_STYLE_URL: "{{ lookup('config', application_id, 'services.element.map_style_url') }}"
+MATRIX_ELEMENT_LEGAL_LABELS: "{{ lookup('i18n_catalogue', 'legal', 'roles/web-svc-legal/locale/legal.yml', catalogs=lookup('path_absolute', 'roles/web-svc-legal')).en }}"
+MATRIX_ELEMENT_LEGAL_LINKS: "{{ service_provider.legal | legal_entry_links(lookup('domain', application_id)) }}"
+MATRIX_ELEMENT_FOOTER_LINKS: "{{ MATRIX_ELEMENT_LEGAL_LINKS | legal_link_texts(MATRIX_ELEMENT_LEGAL_LABELS) }}"
+MATRIX_ELEMENT_PRIVACY_URLS: "{{ MATRIX_ELEMENT_LEGAL_LINKS | selectattr('topic', 'equalto', 'privacy') | map(attribute='url') | list }}"
+
+MATRIX_ELEMENT_LEGAL_CONFIG: >-
+  {{ {'branding': {'auth_footer_links': MATRIX_ELEMENT_FOOTER_LINKS},
+      'terms_and_conditions_links': MATRIX_ELEMENT_FOOTER_LINKS}
+     | combine({'privacy_policy_url': MATRIX_ELEMENT_PRIVACY_URLS[0]} if MATRIX_ELEMENT_PRIVACY_URLS else {})
+     if MATRIX_ELEMENT_FOOTER_LINKS else {} }}
+MATRIX_ELEMENT_BRANDING: >-
+  {{ ({'auth_header_logo_url': MATRIX_DESIGN_LOGO_URL} if MATRIX_DESIGN_LOGO_URL else {})
+     | combine({'welcome_background_url': ''} if MATRIX_DESIGN_ENABLED | bool else {})
+     | combine(MATRIX_ELEMENT_LEGAL_CONFIG.get('branding', {})) }}
 
 MATRIX_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"
 MATRIX_DESIGN_TITLE: "{{ (lookup('design', application_id).title or '') if MATRIX_DESIGN_ENABLED | bool else '' }}"
@@ -94,6 +111,11 @@ MATRIX_MDAD_DATA_PATH: "{{ lookup('volume', application_id, 'matrix_mdad_matrix'
 MATRIX_MDAD_SERVER_FQN: "matrix.{{ MATRIX_SERVER_NAME }}"
 MATRIX_MDAD_SYNAPSE_CONFIG_PATH: "{{ [ MATRIX_MDAD_DATA_PATH, 'synapse', 'config' ] | path_join }}"
 MATRIX_MDAD_SYNAPSE_STORAGE_PATH: "{{ [ MATRIX_MDAD_DATA_PATH, 'synapse', 'storage' ] | path_join }}"
+MATRIX_MDAD_SYNAPSE_LOG_DIR: "{{ [ MATRIX_MDAD_DIR, 'inventory', 'synapse_log' ] | path_join }}"
+MATRIX_MDAD_SYNAPSE_LOG_CONFIG: "{{ [ MATRIX_SYNAPSE_LOG_FORMAT_DIR, 'log.config' ] | path_join }}"
+MATRIX_MDAD_SYNAPSE_LOG_ARGS:
+  - "--mount type=bind,src=/mdad/inventory/{{ MATRIX_MDAD_SYNAPSE_LOG_DIR | basename }},dst={{ MATRIX_SYNAPSE_LOG_FORMAT_DIR }},ro"
+  - "-e PYTHONPATH={{ MATRIX_SYNAPSE_LOG_FORMAT_DIR }}"
 MATRIX_MDAD_SIGNING_KEY_PATH: "{{ [ MATRIX_MDAD_SYNAPSE_CONFIG_PATH, MATRIX_MDAD_SERVER_FQN ~ '.signing.key' ] | path_join }}"
 MATRIX_MDAD_MEDIA_STORE_PATH: "{{ [ MATRIX_MDAD_SYNAPSE_STORAGE_PATH, 'media-store' ] | path_join }}"
 MATRIX_MDAD_RUNNER_BUILD_DIR: "{{ [ lookup('container', application_id, 'directories.instance'), 'runner' ] | path_join }}"

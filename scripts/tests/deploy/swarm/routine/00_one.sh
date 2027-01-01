@@ -6,7 +6,7 @@ set -euo pipefail
 # down.
 #
 # The whole drill is one CI step, so $GITHUB_ENV writes never come back into the
-# environment: the topology is sourced here, and the 05 -> 06 -> 07 handover goes
+# environment: the topology is sourced here, and the 05 -> 06 -> 07 -> 08 handover goes
 # through SWARM_DRILL_ENV, freshly created per distro so the previous distro's
 # node names cannot leak into this one.
 #
@@ -42,6 +42,9 @@ set -euo pipefail
 #                                       cli/meta/ci/upgrade/parity/allow.yml; needs
 #                                       legacy, the direct transport and one pinned
 #                                       variant, and skips the backup drill of this commit
+#   INFINITO_MIGRATION_BASELINE         optional baseline release tag of a migration row
+#   INFINITO_SWARM_PART                 'first' to 'sixth' job of a split row,
+#                                       empty for a whole row
 #
 # Exports:
 #   MGR/WRK1/WRK2/NFS_SERVER/BACKUP_NODE and their *_IP peers, from the topology SPOT
@@ -182,6 +185,10 @@ fi
 _final_flavor="${INFINITO_IP_FLAVOR}"
 if [ -n "${INFINITO_IP_FLAVOR_TO}" ]; then
 	_final_flavor="${INFINITO_IP_FLAVOR_TO}"
+	if [ -n "${INFINITO_SWARM_PART}" ]; then
+		echo "[ERROR] A flavor switch happens in the update pass and needs a whole row, not the '${INFINITO_SWARM_PART}' job of a split one" >&2
+		exit 2
+	fi
 	echo "==> flavor switch: ${INFINITO_IP_FLAVOR_FROM} first, then ${INFINITO_IP_FLAVOR_TO} with --migrate"
 fi
 
@@ -221,10 +228,12 @@ matrix_timeout() {
 }
 
 # Param: $1 INFINITO_UPGRADE_FROM of the matrix run: empty for the release and for a drill without an upgrade
+# Param: $2.. extra arguments of the matrix
 matrix_run() {
-	local seconds matrix_cmd
+	local seconds matrix_cmd upgrade="${1}"
+	shift
 	seconds="$(matrix_timeout)" || return
-	matrix_cmd=(env "INFINITO_UPGRADE_FROM=${1}" timeout "${seconds}" python3 -m utils.tests.swarm.matrix)
+	matrix_cmd=(env "INFINITO_UPGRADE_FROM=${upgrade}" timeout "${seconds}" python3 -m utils.tests.swarm.matrix "$@")
 	if [ "$(id -u)" -ne 0 ]; then
 		matrix_cmd=(
 			sudo --preserve-env="$(compgen -e | paste -sd, -)" env
@@ -263,7 +272,7 @@ if [ -n "${INFINITO_UPGRADE_FROM}" ]; then
 		exit 1
 	fi
 	echo "==> upgrade: this commit over the inventory of ${INFINITO_UPGRADE_FROM}"
-	matrix_run "${INFINITO_UPGRADE_FROM}" | tee "${_parity_dir}/deploy.log"
+	matrix_run "${INFINITO_UPGRADE_FROM}" --part "${INFINITO_SWARM_PART}" | tee "${_parity_dir}/deploy.log"
 	echo "==> upgrade: networks after the migration from ${INFINITO_UPGRADE_FROM}"
 	upgrade_swarm_networks | tee "${_parity_dir}/networks-after"
 	upgrade_swarm_stack_files "${_parity_dir}/stacks-after"
@@ -282,8 +291,25 @@ if [ -n "${INFINITO_UPGRADE_FROM}" ]; then
 		--allow "${REPO_ROOT}/cli/meta/ci/upgrade/parity/allow.yml" \
 		--stacks-before "${_parity_dir}/stacks-before" \
 		--stacks-after "${_parity_dir}/stacks-after"
+elif [ -n "${INFINITO_MIGRATION_BASELINE:-}" ]; then
+	# shellcheck source=scripts/tests/deploy/utils/migration.sh
+	. "${REPO_ROOT}/scripts/tests/deploy/utils/migration.sh"
+	cluster_domain="${INFINITO_DOMAIN:?INFINITO_DOMAIN is required}"
+	baseline_matrix() {
+		export INFINITO_DOMAIN="${cluster_domain}"
+		make setup && bash "${SCRIPT_DIR}/../utils/node_src.sh" "${PWD}" && matrix_run ""
+	}
+	upgrade_matrix() {
+		bash "${SCRIPT_DIR}/../utils/node_src.sh" "${REPO_ROOT}" && matrix_run "" --migration-upgrade --part "${INFINITO_SWARM_PART}"
+	}
+	migration_pass1 "${APP_ID}" baseline_matrix
+	if [ -n "${INFINITO_MIGRATION_BASELINE:-}" ]; then
+		migration_pass2 upgrade_matrix
+	else
+		matrix_run "" --part "${INFINITO_SWARM_PART}"
+	fi
 else
-	matrix_run ""
+	matrix_run "" --part "${INFINITO_SWARM_PART}"
 fi
 
 # shellcheck source=scripts/tests/deploy/utils/ipv6.sh
@@ -316,5 +342,6 @@ fi
 bash "${SCRIPT_DIR}/05_seed_content.sh"
 bash "${SCRIPT_DIR}/06_drain_worker.sh"
 bash "${SCRIPT_DIR}/07_assert_state.sh"
+bash "${SCRIPT_DIR}/08_assert_proxy_page.sh"
 
 echo "==> swarm drill complete: app=${APP_ID} distro=${INFINITO_DISTRO}"

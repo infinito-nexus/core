@@ -14,8 +14,8 @@
       register: wordpress_core_versions
       changed_when: false
 
-    - name: "⬆️ Copy the core of the pinned image over an older core in the volume"
-      when: wordpress_core_versions.stdout_lines[0] is version(wordpress_core_versions.stdout_lines[1], '>')
+    - name: "⬆️ Copy the core of the image over the core in the volume"
+      when: wordpress_core_versions.stdout_lines[0] is version(wordpress_core_versions.stdout_lines[1], wordpress_core_copied_when_image_is)
       ansible.builtin.shell:
         cmd: >-
           container exec -i -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}

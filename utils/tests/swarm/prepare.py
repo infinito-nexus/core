@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 
+from cli.meta.ci.carry.upgrade import upgrade_applications
 from plugins.filter.merge.with_defaults import merge_with_defaults
 from utils import PROJECT_ROOT
 from utils.cache import ROLES_DIR
@@ -88,6 +89,7 @@ def prepare_round(
     extras_path: str,
     meshed: bool,
     scan_pin: dict,
+    migration_upgrade: bool,
 ) -> int:
     """Provision the round's inventory and write its runtime extras.
 
@@ -100,6 +102,8 @@ def prepare_round(
         extras_path: where the runtime extras land.
         meshed: the round deploys the WireGuard mesh.
         scan_pin: inventory overrides of the deploy's vulnerability scan.
+        migration_upgrade: the round upgrades the stack of an older release,
+            so confirm the backups that upgrade asks for.
 
     Returns:
         The exit code of the first step that failed, else 0.
@@ -133,6 +137,8 @@ def prepare_round(
         applications = merge_with_defaults(applications, layout_applications())
     applications = merge_with_defaults(applications, scan_pin)
     applications = merge_with_defaults(applications, lab_port_overrides(round_include))
+    if migration_upgrade:
+        applications = merge_with_defaults(applications, upgrade_applications())
     base_overrides = {
         "applications": applications,
         "users": {name: {"authorized_keys": [key]} for name, key in pubkeys.items()},

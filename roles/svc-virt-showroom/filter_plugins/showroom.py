@@ -16,6 +16,11 @@ FLAVOR_CONTAINER = "container"
 FLAVORS = (FLAVOR_VM, FLAVOR_CONTAINER)
 ROOT_DEVICE = "root"
 NIC_DEVICE = "eth0"
+NIC_FILTERS = (
+    "security.mac_filtering",
+    "security.ipv4_filtering",
+    "security.ipv6_filtering",
+)
 UPSTREAM_PORT = 443
 SSHD_DROP_IN = "/etc/ssh/sshd_config.d/60-showroom.conf"
 
@@ -179,6 +184,7 @@ def instances(projects: Any, pool: str, bridge: str) -> list[dict[str, Any]]:
                         "type": "nic",
                         "network": str(bridge),
                         "ipv4.address": str(entry["address"]),
+                        **dict.fromkeys(NIC_FILTERS, "true"),
                     },
                 },
             }
@@ -225,13 +231,14 @@ def settings(instances_: list[Mapping[str, Any]]) -> list[dict[str, str]]:
                 "value": instance["devices"][ROOT_DEVICE]["size"],
             }
         )
-        result.append(
+        result.extend(
             {
                 **base,
                 "device": NIC_DEVICE,
-                "key": "ipv4.address",
-                "value": instance["devices"][NIC_DEVICE]["ipv4.address"],
+                "key": key,
+                "value": instance["devices"][NIC_DEVICE][key],
             }
+            for key in ("ipv4.address", *NIC_FILTERS)
         )
     return result
 

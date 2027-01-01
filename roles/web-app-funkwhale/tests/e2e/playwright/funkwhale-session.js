@@ -2,6 +2,7 @@ const { expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 
 const { gotoOnion, isAuthChain, normalizeBaseUrl, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { performKeycloakLoginForm } = require("./personas/utils/keycloak");
 const { isServiceEnabled } = require("./service-gating");
 
@@ -22,7 +23,7 @@ const onIdentityProvider = (page) => isAuthChain(page.url()) && hostOf(page) !==
 const backOnApp = (page) => hostOf(page) === canonicalDomain && !isAuthChain(page.url());
 
 async function openSignInForm(page, username, password) {
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${appBaseUrl}/login`, { waitUntil: "domcontentloaded" });
 
   if (ssoEnabled) {

@@ -50,6 +50,10 @@ Team Edition has no LDAP, so `ldap` is not declared.
 
 With SSO on, the platform administrator is a GitLab-auth account without a password, and the proxy refuses every password login, so break-glass goes through `mmctl --local` inside the `mattermost` container, which talks to the server over its local socket without signing in, for example `mmctl --local roles system-admin`. The environment overrides of `templates/env.j2` lock the sign-in settings, so removing the form takes `services.mattermost.login.method.native.enabled: false` in the inventory and a redeploy, which leaves the sign-in page without any entry.
 
+## Sign-in Log
+
+Mattermost prints one JSON line per sign-in attempt and per account that is created, deleted or given other rights to stdout, with the visitor's address and the account: its audit records go through `files/jq/signin_log.jq`, which `files/shell/signin_log.sh` starts next to the server. The container's log driver hands these lines to journald under the tag of the role; records about messages and files stay out. An account that a sign-in through Keycloak creates leaves no line of its own.
+
 ## MCP Server
 
 Mattermost exposes a Model Context Protocol server through the prepackaged Agents plugin (`mattermost-ai`), which ships inside the pinned `mattermost/mattermost-team-edition` image.

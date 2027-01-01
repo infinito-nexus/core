@@ -55,6 +55,7 @@ WAZUH_CERTS_REQUIRED_FILES:
   - "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_DASHBOARD_CONTAINER ~ '.pem' ] | path_join }}"
   - "{{ [ WAZUH_CERTS_DIR_HOST, WAZUH_DASHBOARD_CONTAINER ~ '-key.pem' ] | path_join }}"
 
+WAZUH_INDEXER_WAIT: "{{ lookup('config', application_id, 'services.indexer.wait') }}"
 WAZUH_INDEXER_SECURITYADMIN: "/securityadmin.sh"
 WAZUH_INDEXER_PASSWORD_TOOL_PATH: "/password-tool.sh"
 WAZUH_INDEXER_SECURITY_CONFIG: "{{ lookup('volume', application_id, 'indexer_security_config_yml').target }}"

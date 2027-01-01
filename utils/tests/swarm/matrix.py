@@ -9,11 +9,14 @@ import subprocess
 import sys
 
 from utils import PROJECT_ROOT
+from utils.github.variant.parts import ALL_PARTS, WHOLE, ends_after_first
 from utils.security.deploy import deploy_inventory_overrides
 from utils.tests.swarm.deploy import (
     deploy_backup_host,
     deploy_proxmox_host,
     deploy_round,
+    first_tested_by,
+    tested_by,
 )
 from utils.tests.swarm.derive_includes import derive_includes
 from utils.tests.swarm.extend_inventory import mesh_enabled
@@ -27,6 +30,7 @@ from utils.tests.swarm.mesh import (
     write_mesh,
 )
 from utils.tests.swarm.prepare import over_the_release, prepare_round
+from utils.tests.swarm.room import make_room
 from utils.tests.swarm.run import run_step
 from utils.tests.swarm.watchdog import DISK_FLOOR_MB
 
@@ -112,21 +116,19 @@ def _drill_is_coming(*, app_id: str, inv_dir: str, extras_path: str) -> bool:
     return True
 
 
-def _backup_restore_drill(*, app_id: str, inv_dir: str, extras_path: str) -> int:
-    return run_step(
-        ["bash", str(_SWARM_SCRIPTS / "backup" / "base.sh")],
-        env=_drill_env(app_id=app_id, inv_dir=inv_dir, extras_path=extras_path),
-        label="backup + restore DR drill",
-    )
-
-
 def _backup_phase(
     *, app_id: str, inv_dir: str, deploy_extras: str, drill_extras: str
 ) -> int:
-    rc = deploy_backup_host(app_id=app_id, inv_dir=inv_dir, extras_path=deploy_extras)
+    rc = make_room()
     if rc == 0:
-        rc = _backup_restore_drill(
-            app_id=app_id, inv_dir=inv_dir, extras_path=drill_extras
+        rc = deploy_backup_host(
+            app_id=app_id, inv_dir=inv_dir, extras_path=deploy_extras
+        )
+    if rc == 0:
+        rc = run_step(
+            ["bash", str(_SWARM_SCRIPTS / "backup" / "base.sh")],
+            env=_drill_env(app_id=app_id, inv_dir=inv_dir, extras_path=drill_extras),
+            label="backup + restore DR drill",
         )
     return rc
 
@@ -141,13 +143,19 @@ def _verify_recovered_marker(*, app_id: str) -> int:
     )
 
 
-def _mesh_prologue(*, app_id: str, inv_dir: str, round_variants: dict[str, int]) -> int:
+def _mesh_prologue(
+    *, app_id: str, inv_dir: str, round_variants: dict[str, int], rotate: bool
+) -> int:
     """Put every node and the controller on the mesh, then move the transport.
 
     Args:
         app_id: primary application of the round.
         inv_dir: inventory directory of the round.
         round_variants: the round's ``{app_id: variant_index}`` map.
+        rotate: mint fresh mesh keys before the converge. False for the
+            upgrade pass of a migration row: its carried inventory already
+            reaches the nodes over the mesh, and a node converged onto new
+            keys drops the controller, which still holds the old ones.
     """
     rc = bootstrap_mesh(inv_dir=inv_dir)
     if rc == 0:
@@ -157,7 +165,7 @@ def _mesh_prologue(*, app_id: str, inv_dir: str, round_variants: dict[str, int])
             app_id=app_id, inv_dir=inv_dir, round_variants=round_variants
         )
     if rc == 0:
-        rc = write_mesh(inv_dir=inv_dir, rotate=True)
+        rc = write_mesh(inv_dir=inv_dir, rotate=rotate)
     if rc == 0:
         rc = converge_mesh(inv_dir=inv_dir)
     if rc == 0:
@@ -165,6 +173,14 @@ def _mesh_prologue(*, app_id: str, inv_dir: str, round_variants: dict[str, int])
     if rc == 0:
         rc = switch_to_mesh_transport(inv_dir=inv_dir)
     return rc
+
+
+def _carry(*, inv_dir: str) -> int:
+    return run_step(
+        ["python3", "-m", "cli.meta.ci.carry", inv_dir],
+        env=os.environ.copy(),
+        label=f"carry the baseline inventory's credentials ({inv_dir})",
+    )
 
 
 def _purge(*, purge_set: tuple[str, ...]) -> int:
@@ -207,6 +223,27 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
             "<dir>-<n> (default: $INFINITO_INVENTORY_DIR or /tmp/inv)."
         ),
     )
+    p.add_argument(
+        "--migration-upgrade",
+        action="store_true",
+        help=(
+            "Run as the upgrade pass of a migration row: carry the baseline's "
+            "inventory first and confirm the backups an upgrade asks for."
+        ),
+    )
+    p.add_argument(
+        "--part",
+        default="",
+        choices=(*WHOLE, *ALL_PARTS),
+        help=(
+            "Run one job of a split round: 'first' ends after the initial "
+            "deploy and its tests, 'second' leaves those tests to the first "
+            "job, but for suites that span both deploys, and goes on to the "
+            "update pass, 'third' does the same and shares the tests of "
+            "that pass with 'second'; every later one runs the browser "
+            "suites the role moved to it. Default: the whole round."
+        ),
+    )
     add_variant_args(p, action="deploy")
     return p.parse_args(argv)
 
@@ -246,6 +283,10 @@ def main(argv: list[str] | None = None) -> int:
             f"swarm-matrix: an upgrade from {upgrade} deploys one pinned variant, "
             f"not {total} rounds; set variant=<index>"
         )
+    if args.migration_upgrade:
+        rc = _carry(inv_dir=str(args.inventory_dir))
+        if rc != 0:
+            return rc
     rc = 0
     meshed = mesh_enabled()
     if upgrade and meshed:
@@ -284,6 +325,7 @@ def main(argv: list[str] | None = None) -> int:
                 extras_path=extras_path,
                 meshed=meshed,
                 scan_pin=scan_pin,
+                migration_upgrade=args.migration_upgrade,
             )
 
         deploy_args = {
@@ -292,6 +334,7 @@ def main(argv: list[str] | None = None) -> int:
             "extras_path": deploy_extras,
             "round_index": round_index,
             "total": total,
+            "migration_upgrade": args.migration_upgrade,
         }
         drills = (
             rc == 0
@@ -303,7 +346,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         if rc == 0 and meshed:
             rc = _mesh_prologue(
-                app_id=app_id, inv_dir=inv_root, round_variants=round_variants
+                app_id=app_id,
+                inv_dir=inv_root,
+                round_variants=round_variants,
+                rotate=not args.migration_upgrade,
             )
         proxmox_args = {
             "app_id": app_id,
@@ -312,7 +358,11 @@ def main(argv: list[str] | None = None) -> int:
             "round_index": round_index,
         }
         if rc == 0:
-            rc = deploy_round(**deploy_args, upgrade=bool(upgrade))
+            rc = deploy_round(
+                **deploy_args,
+                upgrade=bool(upgrade),
+                tests=first_tested_by(app_id, round_index, args.part, round_include),
+            )
         if rc == 0:
             rc = deploy_proxmox_host(**proxmox_args)
         if rc == 0:
@@ -324,12 +374,18 @@ def main(argv: list[str] | None = None) -> int:
                 deploy_extras=deploy_extras,
                 drill_extras=extras_path,
             )
+        if rc == 0 and ends_after_first(app_id, str(round_index), args.part):
+            continue
         if rc == 0 and not meshed:
             rc = _reset_credentials(
                 app_id=app_id, inv_dir=inv_root, round_variants=round_variants
             )
         if rc == 0:
-            rc = deploy_round(**deploy_args, update_pass=True)
+            rc = deploy_round(
+                **deploy_args,
+                update_pass=True,
+                tests=tested_by(app_id, round_index, args.part, round_include),
+            )
         if rc == 0:
             rc = deploy_proxmox_host(**proxmox_args, update_pass=True)
         if rc == 0:

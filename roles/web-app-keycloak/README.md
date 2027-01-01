@@ -12,6 +12,7 @@ This role deploys Keycloak in a Docker environment, integrating it with a Postgr
 
 - **Comprehensive Identity Management:** Manage users, roles, and permissions across your applications with robust SSO and user federation.
 - **Advanced Security Options:** Benefit from multi-factor authentication, configurable password policies, and secure session management.
+- **Slowed-Down Password Guessing:** After 30 failed sign-ins of one account Keycloak refuses that account for a minute, and longer with every further round, up to 15 minutes. The lock ends by itself. Every deploy switches this on in the application realm and in the master realm, also where they exist already. While the permanent administrator is locked, a deploy fails at its Keycloak sign-in; run it again after the lock.
 - **Standards Support:** Seamlessly integrate with SAML, OpenID Connect, and OAuth2 to support various authentication flows.
 - **Scalable and Customizable:** Easily tailor settings and scale your Keycloak instance to meet growing demands.
 - **Directory Profile:** Contact, address, locale and organization attributes from OpenLDAP appear in the account and admin consoles under "Contact and locale" (user-editable) and "Organization" (administrator-only), and reach applications through the standard `profile`, `phone` and `address` claims.
@@ -45,7 +46,7 @@ Under `external`, the `email` claim carries Keycloak's `email` field, so the rea
 
 - With SMTP (`lookup('email', 'web-app-keycloak').enabled`), the realm sets `verifyEmail: true`, also on an existing realm at every deploy. A user whose address is not verified gets `VERIFY_EMAIL` at the next browser sign-in and receives a token only after following the link. A user without any address is not held. A password (direct) grant of such a user fails with `Account is not fully set up` until the address is verified; a client credentials grant of a service account evaluates no required action and is not affected.
 - Without SMTP, `verifyEmail` stays off, because no link could be sent and every unverified user would be locked out. The `email_verified` claim then tells the apps the truth, and the address can only be changed by an administrator.
-- The LDAP federation sets `trustEmail: true`: a user the federation imports for the first time is marked verified, because the directory is the platform's own and seeded from the inventory. An entry an LDAP tool (LAM, phpLDAPadmin) creates with an address is trusted the same way. Keycloak applies it only at the first import, so every deploy with LDAP and `verifyEmail` extends the same trust to the users imported earlier: before the settings converge turns `verifyEmail` on, [`files/python/email_verified.py`](files/python/email_verified.py) with `FEDERATION` marks every user linked to the realm's LDAP provider with a non-blank address verified (`tasks/update/06_users/email/federated.yml`). Local users without that link stay as they are, because their unverified state is what `verifyEmail` exists to catch. Inventory users are also marked verified at every deploy while `services.keycloak.users.emails_verified` is on (the default); any other local user confirms its address once through the link.
+- The LDAP federation sets `trustEmail: true`: a user the federation imports for the first time is marked verified, because the directory is the platform's own and seeded from the inventory. An entry an LDAP tool (LAM, phpLDAPadmin) creates with an address is trusted the same way. Keycloak applies it only at the first import, so every deploy with LDAP and `verifyEmail` extends the same trust to the users imported earlier: before the settings converge turns `verifyEmail` on, [`files/python/email_verified.py`](files/python/email_verified.py) with `FEDERATION` marks every user linked to the realm's LDAP provider with a non-blank address verified (`tasks/update/06_users/email/federated.yml`). It reads on until a page comes back empty, because Keycloak cuts a page first and then drops the users the directory no longer holds from it, so a short page is not the last one. A user whose record Keycloak refuses, such as one with a malformed address or two phone numbers, does not stop the deploy: the output names the user and the refused fields, and the address stays unverified until an administrator corrects them in the admin console, which writes them to the directory. Any other error still stops the deploy, so a directory that is down is never taken for one refused user after the other. Local users without that link stay as they are, because their unverified state is what `verifyEmail` exists to catch. Inventory users are also marked verified at every deploy while `services.keycloak.users.emails_verified` is on (the default); any other local user confirms its address once through the link.
 - If the mail provider is deployed but cannot deliver, a local user with an unverified address cannot finish `VERIFY_EMAIL` and stays locked out, and its password grants fail, until mail works or an administrator marks the address verified.
 - Under `mailbox`, the claim carries the platform-owned mailbox with `email_verified` hardcoded to `true`, and the realm keeps `verifyEmail: false`.
 - System alerts, Alertmanager and the certbot account mail go to the platform administrator's secondary address when it has one, and to its primary address otherwise.
@@ -124,6 +125,47 @@ The deploy's `kcadm.sh` logins need no entry: every one, in this role and in eve
 - The Playwright suites of several roles read and change realm groups through the admin REST API.
 
 Keycloak 26.8.2 answers `401` to an admin REST API call whose token lacks the built-in client scope `kc-admin-api`, so the clients whose service accounts call that API, `usage`, `workspace-members`, `export` and `opentalk-controller`, carry it as a default client scope, and [admin_api_scope.yml](tasks/utils/admin_api_scope.yml) stops a deploy whose realm lacks it instead of creating a look-alike. A user's token reaches that API only through an oauth2-proxy gate client that lists the scope under `services.sso.oauth2.client.scopes` (see [OAuth2 Proxy Gate](#oauth2-proxy-gate)); the shared client never carries it.
+
+## Event log
+
+Keycloak writes its security events to stdout, one line per event, under the logger `org.keycloak.events`. Because every application signs in through Keycloak, this one log tells for all of them who failed to sign in, who signed in to an administration console and whose rights changed.
+
+`services.keycloak.events.log` in [services.yml](meta/services.yml) decides which events are written:
+
+| Key | Holds |
+|---|---|
+| `types` | the successful user events to write, by their Keycloak name |
+| `sign_in_clients` | the clients of the application realm whose successful sign-ins are written |
+
+- Failed user events (`LOGIN_ERROR` and every other `*_ERROR`, level `WARN`) and all admin events (`operationType=`, level `INFO`) are always written, whatever the lists hold.
+- The successful sign-in of a normal user is off, because of the number of lines and because of personal data. `LOGIN` in `types` turns it on for every client.
+- Every sign-in to the realm `master` is written, because only administrators have an account there. This includes the sign-ins of a deploy through `admin-cli`.
+- Every successful event the list does not name stays out of the log, for example `LOGOUT`. `KEYCLOAK_EVENT_TYPES` in [main.yml](vars/main.yml) holds all names.
+- A deploy fails when `types` names an event Keycloak does not raise as a successful one, or `sign_in_clients` a client the realm does not hold.
+
+A user event names the account (`userId`, mostly also `username` as it was typed), the client address the reverse proxy reports (`ipAddress`), the client (`clientId`) and, for a sign-in through the browser, the application in the host of `redirect_uri`. An `IMPERSONATE` line names the account that was entered (`userId`) and the administrator who entered it (`impersonator`), but no client. An admin event names the acting account (`userId`), its address and the changed object (`resourceType`, `resourcePath`). Keycloak adds no password, token, authorization code, client secret or representation of a changed object of its own to these lines. What a person types into the user name field is logged as typed. The logger stays at `INFO` whatever the log level of the server is, because Keycloak adds the cookies of the request at `TRACE`.
+
+The lines leave these questions open, and no setting of Keycloak closes them:
+
+- A granted or removed role: the line names the account or group that received it, not the role. For a client role it names the client that owns the role.
+- A changed realm setting: `resourcePath` is `null`. In every admin event `realmName` is the realm of the acting account, not the changed one.
+- Admin events name accounts, groups and clients by their id.
+- A lockout names the account and the address, but `clientId` is `null`. Lockouts only occur in a realm with brute force detection.
+- Accounts and group memberships that arrive through LDAP raise no event.
+
+The lines hold usernames, mail addresses and client addresses. Whoever collects the container log MUST limit how long it is kept.
+
+What Keycloak stores in its database is separate, and these lists do not change it: the application realm keeps admin events for `services.keycloak.events.admin.expiration_days`, and `master` keeps no events.
+
+### Effects on a deploy
+
+Keycloak itself can only raise the level of all successful events at once. The role therefore drops the unwanted lines through a log filter of Quarkus, which Keycloak passes on but does not support. A new Keycloak version MUST pass [test_event_log.py](tests/external/python/test_event_log.py), which starts the pinned image and reads its log.
+
+- The filter needs the id of the application realm, which only a running Keycloak knows. The first deploy with this filter, also one onto an existing instance, therefore restarts Keycloak once more. Later deploys keep the id. When a deploy stops before that restart, the next one makes up for it.
+- Until that restart, no successful sign-in is written, not even one to a console, unless `types` names `LOGIN`.
+- A new client of the deployment changes the filter and restarts Keycloak once. The filter knows the clients of the realm import and those an application names in `services.sso.oidc.frontend_client_id`. The successful sign-ins of every other client are written, for example of one created by hand.
+- An event type a later Keycloak version adds is written until `KEYCLOAK_EVENT_TYPES` in [main.yml](vars/main.yml) names it.
+- Each deploy sets the event listeners of both realms to those of the realm template and removes any other.
 
 ## Managed Client Fields
 
@@ -267,7 +309,7 @@ Both journeys are covered bespoke in `tests/e2e/playwright/playwright.spec.js`: 
 
 Keycloak stores the permanent admin's password in its database, so a rotated inventory value authenticates against nothing and the role would be locked out of its own instance. The temporary account from `KC_BOOTSTRAP_ADMIN_*` is no way back either: Keycloak writes it once, on an empty database, and upstream states it is meant to be deleted once a permanent admin exists.
 
-So the role keeps the credential its predecessor used. Before [svc-stack](../svc-stack/README.md) re-renders the environment file, `tasks/utils/capture_previous_admin.yml` reads `KEYCLOAK_PERMANENT_ADMIN_PASSWORD` out of the file still on disk. When the login after the restart is refused, `tasks/utils/converge/previous_admin.yml` signs in with that captured value and sets the permanent admin's password to the newly rendered one, which the restarted container already carries in its environment. The bootstrap fallback then stays what its name says: the path for an instance that has never been deployed.
+So the role keeps the credential its predecessor used. Before [svc-stack](../svc-stack/README.md) re-renders the environment file, `tasks/utils/capture_previous_admin.yml` reads `KEYCLOAK_PERMANENT_ADMIN_PASSWORD` out of the file still on disk, together with the realm id the [event log](#event-log) needs. When the login after the restart is refused, `tasks/utils/converge/previous_admin.yml` signs in with that captured value and sets the permanent admin's password to the newly rendered one, which the restarted container already carries in its environment. The bootstrap fallback then stays what its name says: the path for an instance that has never been deployed.
 
 A host with no previous environment file captures nothing and goes straight to the bootstrap path, which is the first deploy.
 

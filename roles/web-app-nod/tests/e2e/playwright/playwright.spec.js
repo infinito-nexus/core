@@ -1,4 +1,5 @@
 const { test, expect } = require("@playwright/test");
+const { forgetSessions } = require("./personas/consent");
 
 const shared = require("./_shared");
 
@@ -9,7 +10,7 @@ test.beforeEach(async ({ page }) => {
   expect(shared.env.canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
   expect(shared.env.accessToken, "NOD_ACCESS_TOKEN must be set").toBeTruthy();
   expect(shared.env.ownerUsername, "NOD_OWNER_USERNAME must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });
 
 require("./test-guest").register(shared);

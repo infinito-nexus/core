@@ -8,6 +8,7 @@ websocket_port: "{{ lookup('config', application_id, 'services.espocrm.ports.loc
 
 ESPOCRM_ADMIN_USERNAME: "{{ lookup('users', 'platform_administrator').username }}"
 ESPOCRM_ADMIN_PASSWORD: "{{ lookup('users', 'platform_administrator').password }}"
+ESPOCRM_FORMER_ADMIN_USERNAME: "{{ lookup('config', application_id, 'services.espocrm.former_administrator') }}"
 
 ESPOCRM_VERSION: "{{ lookup('config', application_id, 'services.' ~ entity_name ~'.version') }}"
 ESPOCRM_IMAGE: "{{ lookup('config', application_id, 'services.' ~ entity_name ~'.image') }}"
@@ -30,6 +31,7 @@ ESPOCRM_SCRIPT_SIDECAR_DOCKER: "{{ [ ESPOCRM_BIN_DIR, ESPOCRM_SCRIPT_SIDECAR_FIL
 
 ESPOCRM_CONFIG_FILE_PRIVATE: "{{ [ ESPOCRM_APP_DIR, 'data/config-internal.php' ] | path_join }}"
 ESPOCRM_CONFIG_OVERRIDE_FILE: "{{ [ ESPOCRM_APP_DIR, 'data/config-override.php' ] | path_join }}"
+ESPOCRM_CACHE_DIR: "{{ [ ESPOCRM_APP_DIR, 'data/cache' ] | path_join }}"
 ESPOCRM_LOG_LEVEL: "{{ 'debug' if lookup('debug') | bool else lookup('config', application_id, 'services.' ~ entity_name ~ '.log_level') }}"
 ESPOCRM_LOG_DIR_RELATIVE: "data/logs"
 ESPOCRM_LOG_PATH_RELATIVE: "{{ [ ESPOCRM_LOG_DIR_RELATIVE, 'espo.log' ] | path_join }}"

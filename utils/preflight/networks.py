@@ -2,7 +2,8 @@
 named after the entity, labelled with it as compose project, holding a subnet
 inside each declared block and no family its role does not declare, and no
 network on a subnet another role declares. A network that only left its
-declared blocks, a flavor switch included, is one a migration may remove.
+declared blocks, a flavor switch included, is one the pre-flight recreates or
+a migration removes.
 """
 
 from __future__ import annotations
@@ -14,6 +15,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
 PROJECT_LABEL = "com.docker.compose.project"
+LOCAL_SCOPE = "local"
+SWARM_SCOPE = "swarm"
 
 Network = ipaddress.IPv4Network | ipaddress.IPv6Network
 
@@ -99,6 +102,84 @@ def relocatable_networks(
     return sorted(relocatable)
 
 
+def recreatable_networks(
+    networks: Iterable[Mapping[str, Any]],
+    declared: Mapping[str, Iterable[tuple[str, str, str]]],
+    former: Mapping[str, Iterable[str]],
+) -> dict[str, list[str]]:
+    """The own networks the pre-flight removes so the deploy recreates them.
+
+    Args:
+        networks: ``docker network inspect`` objects of every network on the host.
+        declared: entity name -> every (role id, IPv4 subnet, IPv6 /64), as
+            :func:`ownership_errors` takes it.
+        former: entity name -> the compose projects older releases started
+            its stack under.
+
+    Returns:
+        Network name -> the compose projects that own it (its entity, every
+        declaring role id and its former projects), for every network of
+        ``Scope`` ``local`` named after its entity that is labelled with a
+        former project, or drifted from every subnet its entity declares and
+        is labelled with no other compose project. A swarm-scoped network is
+        left out: its attachments are services of a stack, which a container
+        removal does not take off it.
+    """
+    owners = _owners(declared)
+    recreatable: dict[str, list[str]] = {}
+    for network in networks:
+        name = str(network.get("Name", ""))
+        claims = owners.get(name)
+        if not claims or network.get("Scope") != LOCAL_SCOPE:
+            continue
+        renamed = set(former.get(name, ()))
+        projects = sorted({name} | {role for role, _ in claims} | renamed)
+        project = _project(network)
+        if project and project not in projects:
+            continue
+        if project in renamed or _drifted(_subnets(network), claims):
+            recreatable[name] = projects
+    return recreatable
+
+
+def attached_strangers(
+    name: str, owners: Iterable[str], members: Iterable[tuple[str, str, str]]
+) -> list[str]:
+    """Every container on a recreatable network the pre-flight must not remove.
+
+    Args:
+        name: the network, a key of :func:`recreatable_networks`.
+        owners: the compose projects that own it, its value there.
+        members: ``(name, compose project, stack namespace)`` of every
+            container attached to it, as
+            :func:`utils.preflight.ownership.parse_labelled` returns them.
+
+    Returns:
+        One message per container whose compose project is none of
+        ``owners``: a container of another project, one without labels, or a
+        swarm task, which its service would restart on the old network.
+    """
+    owned = set(owners)
+    errors: list[str] = []
+    for container, project, namespace in members:
+        if project in owned:
+            continue
+        held = " and ".join(
+            label
+            for label in (
+                f"compose project '{project}'" if project else "",
+                f"stack '{namespace}'" if namespace else "",
+            )
+            if label
+        )
+        errors.append(
+            f"network '{name}' has to be recreated, but container "
+            f"'{container}' of {held or 'no compose project or stack'} is attached "
+            f"to it, so the pre-flight does not recreate the network"
+        )
+    return errors
+
+
 def ownership_errors(
     networks: Iterable[Mapping[str, Any]],
     declared: Mapping[str, Iterable[tuple[str, str, str]]],
@@ -121,7 +202,9 @@ def ownership_errors(
         it declares, has drifted. A network named after its entity without
         any compose project label, or labelled with a declaring role id as
         older deploys did, passes on its subnets alone; a label naming
-        another project fails.
+        another project fails. A drifted swarm-scoped network names the stack
+        to remove, since the pre-flight recreates only
+        :func:`recreatable_networks`.
     """
     owners = _owners(declared)
     errors: list[str] = []
@@ -137,7 +220,15 @@ def ownership_errors(
                     f"{role} declares {' and '.join(str(block) for block in blocks)}"
                     for role, blocks in claims
                 )
-                errors.append(f"network '{name}' holds {listing}, but {expected}")
+                swarm = (
+                    f" (a swarm network: 'docker stack rm {name}' removes it "
+                    f"with its stack, then the deploy recreates both)"
+                    if network.get("Scope") == SWARM_SCOPE
+                    else ""
+                )
+                errors.append(
+                    f"network '{name}' holds {listing}, but {expected}{swarm}"
+                )
             if _foreign(project, name, claims):
                 errors.append(
                     f"network '{name}' belongs to compose project '{project}', "

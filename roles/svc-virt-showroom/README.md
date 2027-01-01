@@ -11,6 +11,7 @@ This role turns an Arch Linux or Debian host into a showroom: one isolated serve
 ## Features
 
 - **One server per project:** Every entry of `services.showroom.projects` gets its own Incus project and one instance named after the entry, with the entry's CPU, memory and root disk limits and a fixed IPv4 address on the showroom bridge.
+- **Address filters:** Every server's network card sends only with its own MAC address and its fixed IPv4 address. The bridge has no IPv6, so IPv6 frames of a server are dropped. Each deploy sets the filters on existing servers too and loads the kernel module `br_netfilter`, which Incus 6.0 needs for them.
 - **Virtual machine by default:** A project runs a virtual machine unless it sets `flavor: container`, which runs a system container with `security.nesting=true` so Docker runs inside.
 - **Memory budget:** The deploy refuses a project list whose memory sum exceeds `services.showroom.budget.memory` (`16GiB` by default) before any instance is created, naming every project and its memory.
 - **KVM check:** A `vm` project on a host without `/dev/kvm` fails the deploy with a message naming the project and `flavor: container` as the way out.

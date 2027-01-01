@@ -4,10 +4,10 @@
 # healthcheck mid-update otherwise.
 set -euo pipefail
 
-NETWORK="$1"; MARIADB_VERSION="$2"
-DB_HOST="$3"; DB_PORT="$4"; DB_USER="$5"; DB_NAME="$6"
-MW_USER="$7"; MW_IMAGE="$8"; MW_VERSION="$9"; MW_HTML_DIR="${10}"
-MW_URL="${11}"; MW_SITENAME="${12}"; ADMIN_NAME="${13}"
+NETWORK="$1"; MARIADB_IMAGE="$2"; MARIADB_VERSION="$3"
+DB_HOST="$4"; DB_PORT="$5"; DB_USER="$6"; DB_NAME="$7"
+MW_USER="$8"; MW_IMAGE="$9"; MW_VERSION="${10}"; MW_HTML_DIR="${11}"
+MW_URL="${12}"; MW_SITENAME="${13}"; ADMIN_NAME="${14}"
 
 { IFS= read -r MW_DB_PASSWORD && IFS= read -r MW_ADMIN_PASSWORD; } || {
     echo "the database and the admin password must arrive on stdin, one per line" >&2
@@ -30,16 +30,16 @@ if [ -n "$MW_NETWORK_OBJSTORE" ] && [ "$MW_NETWORK_OBJSTORE" != "$NETWORK" ]; th
     objstore_network=(--network "$MW_NETWORK_OBJSTORE")
 fi
 
-has_tables=0
-if MYSQL_PWD="$MW_DB_PASSWORD" container run --rm --network "$NETWORK" -e MYSQL_PWD \
-        "mariadb:${MARIADB_VERSION:-latest}" \
+table_count="$(CA_CONTAINER_ENABLED=0 MYSQL_PWD="$MW_DB_PASSWORD" container run --rm --network "$NETWORK" -e MYSQL_PWD \
+        "${MARIADB_IMAGE}:${MARIADB_VERSION}" \
         mariadb -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" \
-                -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB_NAME';" \
-        2>/dev/null | grep -q -v '^0$'; then
-    has_tables=1
+                -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB_NAME';")"
+if [[ ! "$table_count" =~ ^[0-9]+$ ]]; then
+    echo "[mw] the table count query answered no number: $table_count" >&2
+    exit 1
 fi
 
-if [ "$has_tables" -eq 0 ]; then
+if [ "$table_count" = "0" ]; then
     echo "[mw] Fresh DB detected -> running install (one-shot)"
     # shellcheck disable=SC2016
     container run --rm \

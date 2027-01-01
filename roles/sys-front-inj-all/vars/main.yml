@@ -7,3 +7,8 @@ SRV_WEB_INJ_COMP_FEATURES_ALL:
   - "design"
   - "matomo"
   - "dashboard"
+  - "menu"
+  - "legal"
+
+# Exception: the script follows the legal role, not a per-application service flag, because every site must carry it.
+SRV_WEB_INJ_LEGAL_ENABLED: "{{ 'web-svc-legal' in group_names }}"

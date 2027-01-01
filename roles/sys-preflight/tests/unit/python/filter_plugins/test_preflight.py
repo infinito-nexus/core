@@ -42,6 +42,7 @@ class TestPreflightFilters(unittest.TestCase):
                 "preflight_hosts_union",
                 "preflight_ip_families",
                 "preflight_migration_stacks",
+                "preflight_network_strangers",
                 "preflight_plan_agreement",
                 "preflight_port_cgroups",
                 "preflight_port_conflicts",
@@ -50,6 +51,41 @@ class TestPreflightFilters(unittest.TestCase):
                 "preflight_swarm_networks",
             },
         )
+
+    def test_own_containers_on_a_drifted_network_pass(self):
+        probes = [
+            {
+                "item": {"name": "wazuh", "owners": ["wazuh", "web-app-wazuh"]},
+                "stdout": "wazuh-manager\twazuh\t\nwazuh-indexer\tweb-app-wazuh\t\n",
+            }
+        ]
+        self.assertEqual(PLUGIN.preflight_network_strangers(probes), [])
+
+    def test_a_foreign_container_on_a_drifted_network_is_named(self):
+        probes = [
+            {
+                "item": {"name": "wazuh", "owners": ["wazuh", "web-app-wazuh"]},
+                "stdout": "wazuh-manager\twazuh\t\nprometheus\tprometheus\t\n",
+            }
+        ]
+        self.assertEqual(
+            PLUGIN.preflight_network_strangers(probes),
+            [
+                (
+                    "network 'wazuh' has to be recreated, but container "
+                    "'prometheus' of compose project 'prometheus' is attached to it, "
+                    "so the pre-flight does not recreate the network"
+                )
+            ],
+        )
+
+    def test_no_drifted_network_lists_nothing(self):
+        self.assertEqual(PLUGIN.preflight_network_strangers([]), [])
+
+    def test_an_unparsable_member_probe_is_a_filter_error(self):
+        probes = [{"item": {"name": "wazuh", "owners": ["wazuh"]}, "stdout": "x"}]
+        with self.assertRaises(AnsibleFilterError):
+            PLUGIN.preflight_network_strangers(probes)
 
     def test_disk_usage_reads_df_against_the_limit(self):
         output = "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 10 9 1 95% /\n"

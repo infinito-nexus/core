@@ -16,6 +16,7 @@ All role-owned metadata lives under `roles/<role>/meta/<topic>.yml`.
 | `meta/users.yml`         | Role-local user definitions. File root IS the users map (no `users:` wrapper).                                                                     |
 | `meta/secrets.yml`        | Credential schema definitions and runtime credential values.                                                                                       |
 | `meta/info.yml`          | Optional. Descriptive role-level metadata (`logo`, `homepage`, `video`). File root IS `applications.<app>.info` (no `info:` wrapper). |
+| `meta/legal.yml`         | Required for every invokable role. Personal-data facts in the vocabularies of `web-svc-legal`: processing, cookies and browser storage, external hosts, AI use, published user content, native legal entry. File root IS `applications.<app>.legal`. See [legal.md](legal.md). |
 | `meta/variants.yml`      | Optional. Variant overrides deep-merged over the assembled application payload (used by `svc-ai-ollama`, `web-app-phpmyadmin`).                   |
 
 Ansible only auto-loads `meta/main.yml`.
@@ -211,13 +212,14 @@ local:
   dns_resolver_host: 53             # optional; every <name>_host is a host number inside the subnet, read as networks.local.<name> (today: unbound's dns_resolver, nextcloud's turn_peer and notify_push)
   subnet: 10.7.7.0/24               # only with outside_pool, when something outside the repository pins the IPv4 subnet
   outside_pool: true                # optional, only next to such a subnet (today: bigbluebutton, openpost)
+  former_project: github-runner     # optional, only when an older release started the stack under another compose project; the pre-flight then recreates its network (today: runner)
 ipv6:
   state: pending                    # required; see the IPv6 audit below
 ```
 
 The role's name is implied by the path.
 There is NO `web-app-<role>` key inside the file.
-The materialised path is `applications.<role>.networks.local.{index,prefixlen,subnet,outside_pool}`; `lookup('applications')` derives `subnet` from `index` and the play's `NETWORK_ROLE_INDEX_POOL`, so consumers read `networks.local.subnet` either way; it derives `overlay.stream_relay.subnet` from that block's own `index` and `prefixlen` the same way.
+The materialised path is `applications.<role>.networks.local.{index,prefixlen,subnet,outside_pool,former_project}`; `lookup('applications')` derives `subnet` from `index` and the play's `NETWORK_ROLE_INDEX_POOL`, so consumers read `networks.local.subnet` either way; it derives `overlay.stream_relay.subnet` from that block's own `index` and `prefixlen` the same way.
 `infinito contributing network address suggest` names the next free index.
 `NETWORK_ROLE_SUBNET_EXCEPTION_ROLES` collects every role that sets `outside_pool` through `lookup('role_subnet_exceptions')`.
 

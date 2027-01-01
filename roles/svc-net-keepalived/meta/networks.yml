@@ -1,0 +1,8 @@
+---
+shared:
+  address: ""
+  router_id: ""
+  members: []
+  trusted_proxies: []
+ipv6:
+  state: verified

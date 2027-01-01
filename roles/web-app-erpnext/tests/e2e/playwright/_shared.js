@@ -2,6 +2,7 @@ const { expect, request, test } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 
 const { decodeDotenvQuotedValue, normalizeBaseUrl, performKeycloakLoginForm, gotoOnion, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { isServiceEnabled, skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 
 const oidcEnabled    = isServiceEnabled("sso");
@@ -49,7 +50,7 @@ async function erpnextLogout(page) {
   if (oidcIssuerUrl) {
     await gotoOnion(page, `${oidcIssuerUrl}/protocol/openid-connect/logout`, { waitUntil: "commit" }).catch(() => {});
   }
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 // Frappe's /login form serves both native local users and LDAP-federated users
@@ -117,7 +118,7 @@ async function beforeEach({ page }) {
 
   expect(erpnextBaseUrl,  "ERPNEXT_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 module.exports = {

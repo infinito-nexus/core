@@ -38,7 +38,8 @@ RUN set -eux; \
       --ignore-platform-req=ext-intl \
       --ignore-platform-req=ext-mbstring \
       --ignore-platform-req=ext-pdo_mysql \
-      --ignore-platform-req=ext-redis
+      --ignore-platform-req=ext-redis; \
+    test -f /app/bin/console
 
 
 FROM ${SHOPWARE_PHP_IMAGE}:${SHOPWARE_PHP_VERSION}
@@ -57,6 +58,9 @@ RUN set -eux; \
       echo 'session.save_handler = redis'; \
       echo 'session.save_path = ${REDIS_SESSION_TARGET}'; \
     } > "${d}/zz-session-redis.ini"
+
+ARG SHOPWARE_CADDY_LOG_DOCKER
+RUN sed -i "1i import ${SHOPWARE_CADDY_LOG_DOCKER}" /etc/caddy/Caddyfile
 
 COPY --chown=www-data:www-data --from=builder /app /var/www/html
 

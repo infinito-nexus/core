@@ -53,6 +53,7 @@ SERVICE_KEYS = frozenset(
         "logout",
         "mariadb",
         "matomo",
+        "menu",
         "openresty",
         "postgres",
         "prometheus",

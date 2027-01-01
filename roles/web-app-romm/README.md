@@ -163,7 +163,7 @@ The policy names none of these hosts, so the browser blocks such a request befor
 [vhost_extra.conf.j2](./templates/nginx/vhost_extra.conf.j2) sends further headers:
 
 - The policy of the platform goes out with every answer, because a browser replaces the stored policies of a page with those of a 304 answer.
-- A second policy limits pictures to the own hosts, because RomM falls back to the address of the picture service for a cover it did not store.
+- A second policy limits pictures to the own hosts and the host of the platform logo, because RomM falls back to the address of the picture service for a cover it did not store.
 - The policy of RomM is passed on, because it puts uploaded manuals and library files into a sandbox.
 - The player pages use `Cross-Origin-Embedder-Policy: credentialless`, because `require-corp` would block the shared stylesheet of the CDN host.
 
@@ -196,7 +196,7 @@ The role uses the image as published, but [sitecustomize.py](./files/python/site
 Section 13 of the licence gives everybody who uses such a version over a network a right to its source.
 The source is the one of RomM at the version in [services.yml](./meta/services.yml) together with the Python files of this role, which lie beside [sitecustomize.py](./files/python/sitecustomize.py).
 An operator who offers RomM to others MUST tell them where to find both, because no page of RomM names the files of the role.
-These Python files run inside RomM, so the section "Extensions of deployed software" of [LICENSE.md](../../LICENSE.md) licenses them under AGPL-3.0-only as well, for this combination only.
+These Python files run inside RomM, so the paragraph of [LICENSE.md](../../LICENSE.md) on files that extend a deployed application licenses them under AGPL-3.0-only as well, for this combination only.
 
 ## Further resources
 

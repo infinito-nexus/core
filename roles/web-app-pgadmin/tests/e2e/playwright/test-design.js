@@ -10,6 +10,7 @@ const {
   tokenValue,
 } = require("./design");
 const { apiGetOnion, decodeDotenvQuotedValue, gotoOnion, performKeycloakLoginForm } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { watchMasterPasswordPrompt } = require("./pgadmin-client");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
@@ -191,7 +192,7 @@ async function userMenu(page, item) {
 }
 
 async function signedOut(page) {
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${base}/login`);
   await expect(page.locator(LOGIN_CARD)).toBeVisible({ timeout: resolveTimeout(READY) });
 }

@@ -6,6 +6,7 @@ server {
 {% for target in query('bind_any', application_id, MATRIX_FEDERATION_PORT, families=True, always=True) %}
     listen {{ target }} {{ MATRIX_SYNAPSE_LISTEN_FLAGS }};
 {% endfor %}
+    more_clear_input_headers "X-Forwarded-For";
 
     {% include 'roles/sys-front-inj-all/templates/server.conf.j2'%}
 

@@ -5,8 +5,9 @@ Every subcommand prints one JSON object on stdout and exits 1 with a message
 on stderr when the volume is in a state no deploy may continue from.
 
 Args:
-    detect  --root DIR --target MAJOR: the cluster the deploy starts from and
-            the major steps up to MAJOR.
+    detect  --root DIR --target MAJOR [--version-setting KEY --version TAG]: the
+            cluster the deploy starts from and the major steps up to MAJOR. KEY
+            is the inventory setting that pins TAG, named when the volume is newer.
     reflink --root DIR --source REL: whether the filesystem below DIR clones
             files next to DIR.
     backup  --root DIR --major MAJOR: a reflink copy of DIR next to it.
@@ -17,7 +18,9 @@ Args:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -26,8 +29,11 @@ from pathlib import Path
 
 PG_CONTROL = Path("global") / "pg_control"
 PG_CONTROL_RETIRED = Path("global") / "pg_control.old"
+CLUSTER_DIRS = ("base", "global")
 NESTED_DIRS = ("data", "pgdata")
 ROOT_FOREIGN = (*NESTED_DIRS, "lost+found")
+MOVE_STAGE = "docker.moving"
+MOVE_RECORD = "moved.json"
 
 
 class VolumeError(Exception):
@@ -106,34 +112,157 @@ def scan(root: Path) -> list[dict]:
     return clusters
 
 
-def detect(root: Path, target: int) -> dict:
+def missed_writes(root: Path, cluster: dict) -> bool:
+    """Args:
+        root: The volume root.
+        cluster: A cluster as scan() returns it.
+
+    Returns:
+        Whether a server opened the source after the move and none ever opened
+        the moved cluster, so that the source is the one in use.
+
+    Raises:
+        VolumeError: Servers opened both, so nothing tells which one counts.
+    """
+    moved = root / cluster["dir"]
+    record_file = moved.parent / MOVE_RECORD
+    if cluster["dir"] != target_dir(cluster["major"]) or not record_file.is_file():
+        return False
+    record = json.loads(record_file.read_text(encoding="utf-8"))
+    source = root / record["source"]
+    fingerprints = {
+        path: hashlib.sha256((path / PG_CONTROL).read_bytes()).hexdigest()
+        for path in (source, moved)
+        if (path / PG_CONTROL).is_file()
+    }
+    if source not in fingerprints or fingerprints[source] == record["control"]:
+        return False
+    if fingerprints.get(moved) == record["adopted"]:
+        return True
+    raise VolumeError(
+        f"{source} and {moved} were both opened by a server after the data moved from the "
+        "first to the second, so nothing tells which one is in use; move the one that is "
+        "not out of the volume and deploy again"
+    )
+
+
+def unfinished_moves(root: Path, majors: list[str]) -> list[str]:
+    """Args:
+        root: The volume root.
+        majors: The names of its major directories.
+
+    Returns:
+        The working directories moves left in them.
+    """
+    stages = [f"{major}/{MOVE_STAGE}" for major in majors]
+    return [stage for stage in stages if (root / stage).is_dir()]
+
+
+def refuse_newer(
+    path: Path, major: int, target: int, version_setting: str, version: str
+) -> None:
+    """Args:
+        path: The directory of the cluster.
+        major: The major that wrote it.
+        target: The pinned PostgreSQL major.
+        version_setting: See detect().
+        version: See detect().
+
+    Raises:
+        VolumeError: The cluster is newer than the target.
+    """
+    if major <= target:
+        return
+    newer = re.sub("^[0-9.]+", str(major), version)
+    way_out = (
+        f'set {version_setting}: "{newer}" in the inventory and deploy again'
+        if version_setting
+        else f"pin {major} or newer"
+    )
+    raise VolumeError(
+        f"{path} was written by PostgreSQL {major}, newer than the pinned {target}; {way_out}"
+    )
+
+
+def replaced_dirs(source: dict) -> set[str]:
+    """List the directories only a cluster older than the source can be in.
+
+    Args:
+        source: The cluster in use, as scan() returns it.
+
+    Returns:
+        The <major>/docker directory of every lower major and, when the source
+        is in such a directory itself, the volume root and the legacy PGDATA
+        directories, which the images before that layout used.
+    """
+    lower = {target_dir(major) for major in range(source["major"])}
+    if source["dir"] != target_dir(source["major"]):
+        return lower
+    return {"", *NESTED_DIRS, *lower}
+
+
+def refuse_partial_clusters(root: Path, known: set[str]) -> None:
+    """Stop when a directory holds only a part of a cluster.
+
+    Args:
+        root: The volume root.
+        known: The directories to pass over: those of the complete clusters,
+            those of clusters an upgrade replaced, and the PGDATA of the
+            target, which the image judges itself.
+
+    Raises:
+        VolumeError: A directory has a base or a global directory but not the
+            files scan() recognises a cluster by.
+    """
+    for rel in candidate_dirs(root):
+        if rel in known:
+            continue
+        if any((root / rel / name).is_dir() for name in CLUSTER_DIRS):
+            raise VolumeError(
+                f"{root / rel} holds only a part of a PostgreSQL cluster, as a move to "
+                "another disk leaves it that did not finish; going on would start with "
+                "empty databases. Bring the moved files back or restore the volume from "
+                "the backup, then deploy again"
+            )
+
+
+def detect(
+    root: Path, target: int, version_setting: str = "", version: str = ""
+) -> dict:
     """Decide what the deploy has to do with the clusters in the volume.
 
     Args:
         root: The volume root.
         target: The pinned PostgreSQL major.
+        version_setting: The inventory setting that pins the target, empty
+            when the caller names none.
+        version: The image tag that setting pins now.
 
     Returns:
         A plan with "state" "fresh", "current" or "upgrade". "upgrade" names
-        the source directory, its major and the steps to the target major.
+        the source directory, its major, the steps to the target major and the
+        names in that directory that are "foreign" to the cluster.
         "leftovers" lists retired clusters a finished upgrade left behind,
-        "ignored" lists older clusters the deploy does not touch.
+        "ignored" lists older clusters the deploy does not touch. "stage" is
+        the working directory of a move.py run to the target major,
+        "unfinished" lists those that broke off and the moved clusters
+        missed_writes() rules out.
 
     Raises:
         VolumeError: The volume holds a newer major, a target cluster outside
-            the image's PGDATA, or an upgrade that stopped after linking.
+            the image's PGDATA, an upgrade that stopped after linking, only a
+            part of a cluster, or two clusters in use.
     """
     clusters = scan(root)
-    valid = [c for c in clusters if c["state"] == "valid"]
+    missed = [c["dir"] for c in clusters if missed_writes(root, c)]
+    valid = [c for c in clusters if c["state"] == "valid" and c["dir"] not in missed]
     retired = [c for c in clusters if c["state"] == "retired"]
     pgdata = target_dir(target)
 
     for cluster in valid:
-        if cluster["major"] > target:
-            raise VolumeError(
-                f"{root / cluster['dir']} was written by PostgreSQL {cluster['major']}, "
-                f"newer than the pinned {target}; pin {cluster['major']} or newer"
-            )
+        refuse_newer(
+            root / cluster["dir"], cluster["major"], target, version_setting, version
+        )
         if cluster["major"] == target and cluster["dir"] != pgdata:
             raise VolumeError(
                 f"{root / cluster['dir']} holds a PostgreSQL {target} cluster outside "
@@ -150,14 +279,23 @@ def detect(root: Path, target: int) -> dict:
 
     leftovers = [c["dir"] for c in retired]
     older = [c for c in valid if c["major"] < target]
-    plan = {"target": pgdata, "leftovers": leftovers}
+    majors = [entry.name for entry in root.iterdir() if entry.name.isdigit()]
+    plan = {
+        "target": pgdata,
+        "leftovers": leftovers,
+        "stage": f"{target}/{MOVE_STAGE}",
+        "unfinished": sorted([*missed, *unfinished_moves(root, majors)]),
+    }
 
     if any(c["dir"] == pgdata for c in valid):
         return {**plan, "state": "current", "ignored": [c["dir"] for c in older]}
+    known = {pgdata, *(c["dir"] for c in clusters)}
     if not older:
+        refuse_partial_clusters(root, known)
         return {**plan, "state": "fresh", "ignored": []}
 
     source = max(older, key=lambda c: c["mtime"])
+    refuse_partial_clusters(root, known | replaced_dirs(source))
     return {
         **plan,
         "state": "upgrade",
@@ -165,6 +303,9 @@ def detect(root: Path, target: int) -> dict:
         "source_path": str(root / source["dir"]),
         "major": source["major"],
         "majors": list(range(source["major"], target + 1)),
+        "foreign": []
+        if source["dir"]
+        else sorted({*ROOT_FOREIGN, *majors, str(target)}),
         "ignored": [c["dir"] for c in older if c is not source],
     }
 
@@ -280,6 +421,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         cmd = sub.add_parser(name)
         cmd.add_argument("--root", required=True, type=Path)
         cmd.add_argument("--target", required=True, type=int)
+    sub.choices["detect"].add_argument("--version-setting", default="")
+    sub.choices["detect"].add_argument("--version", default="")
     cmd = sub.add_parser("reflink")
     cmd.add_argument("--root", required=True, type=Path)
     cmd.add_argument("--source", required=True)
@@ -302,7 +445,7 @@ def main(argv: list[str]) -> int:
     root = args.root.resolve(strict=True)
     try:
         if args.command == "detect":
-            result = detect(root, args.target)
+            result = detect(root, args.target, args.version_setting, args.version)
         elif args.command == "reflink":
             result = reflink_supported(root, args.source)
         elif args.command == "backup":

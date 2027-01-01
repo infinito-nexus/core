@@ -114,6 +114,52 @@ class TestPushRefusals(unittest.TestCase):
         )
 
 
+class TestAncestryRefusals(unittest.TestCase):
+    HEAD = "d" * 40
+    UPDATE = "e" * 40
+    OTHER = "c" * 40
+    MAIN = "f" * 40
+
+    def refusals(self, *commits, total=None):
+        listed = [
+            {
+                "sha": sha,
+                "parents": list(parents),
+                "total": len(commits) if total is None else total,
+            }
+            for sha, *parents in commits
+        ]
+        return gate.ancestry_refusals(listed, self.HEAD, "main")
+
+    def test_a_merge_of_the_default_branch_passes(self):
+        self.assertEqual(
+            self.refusals(
+                (self.UPDATE, self.MAIN), (self.HEAD, self.UPDATE, self.MAIN)
+            ),
+            [],
+        )
+
+    def test_a_merge_of_another_branch_below_the_head_is_refused(self):
+        merged = "b" * 40
+        self.assertEqual(
+            self.refusals(
+                (self.UPDATE, self.MAIN),
+                (self.OTHER, self.MAIN),
+                (merged, self.UPDATE, self.OTHER),
+                (self.HEAD, merged, self.MAIN),
+            ),
+            [f"merge commit {merged} brings in {self.OTHER}, no commit of main"],
+        )
+
+    def test_an_incomplete_list_is_refused(self):
+        incomplete = [f"the commits {self.HEAD} adds to main are not listed completely"]
+        self.assertEqual(self.refusals(), incomplete)
+        self.assertEqual(self.refusals((self.UPDATE, self.MAIN)), incomplete)
+        self.assertEqual(
+            self.refusals((self.HEAD, self.UPDATE, self.OTHER), total=3), incomplete
+        )
+
+
 class TestCheckRefusals(unittest.TestCase):
     def test_skipped_and_neutral_count_as_green(self):
         runs = [check(conclusion="skipped"), check(conclusion="neutral")]

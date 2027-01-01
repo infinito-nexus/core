@@ -377,6 +377,119 @@ class DatabaseLookupTests(unittest.TestCase):
 
         self.assertEqual(out["version"], "15")
 
+    def _version_with_kept_major(self, *, shared: bool, version: str) -> str:
+        vars_ = {
+            "applications": {
+                "web-app-foo": {
+                    "services": {"postgres": {"enabled": True, "shared": shared}},
+                    "secrets": {"credentials": {"database_password": "pw"}},
+                },
+                "svc-db-postgres": {
+                    "services": {
+                        "postgres": {"name": "postgres-central", "version": version}
+                    }
+                },
+            },
+            "ports": {"localhost": {"database": {"svc-db-postgres": "5432"}}},
+            "DIR_COMPOSITIONS": "/opt/compose/",
+            "dedicated_postgres_majors": {"web-app-foo": "18"},
+        }
+        lookup = self._make_lookup(vars_)
+        with mock.patch.object(
+            self.db_lookup_mod, "entity_name", side_effect=self._fake_entity_name
+        ):
+            return lookup.run(["web-app-foo"], variables=vars_)[0]["version"]
+
+    def test_a_kept_major_replaces_the_pinned_one_of_an_own_database(self):
+        self.assertEqual(
+            "18-bookworm",
+            self._version_with_kept_major(shared=False, version="19.1-bookworm"),
+        )
+
+    def test_a_kept_major_never_reaches_the_shared_database(self):
+        self.assertEqual("19", self._version_with_kept_major(shared=True, version="19"))
+
+    def _own_postgres(
+        self, want: str, *, consumer: dict, provider: dict, kept=None, nodes=None
+    ):
+        vars_ = {
+            "applications": {
+                "web-app-foo": {
+                    "services": {
+                        "postgres": {"enabled": True, "shared": False, **consumer}
+                    }
+                },
+                "svc-db-postgres": {"services": {"postgres": provider}},
+            },
+            "DIR_COMPOSITIONS": "/opt/compose/",
+            "dedicated_postgres_majors": kept or {},
+            "dedicated_postgres_nodes": nodes or {},
+        }
+        lookup = self._make_lookup(vars_)
+        with mock.patch.object(
+            self.db_lookup_mod, "entity_name", side_effect=self._fake_entity_name
+        ):
+            return lookup.run(["web-app-foo", want], variables=vars_)[0]
+
+    def test_only_an_own_database_is_bound_to_the_node_with_its_data(self):
+        for shared, node in ((False, "id-w"), (True, "")):
+            with self.subTest(shared=shared):
+                self.assertEqual(
+                    node,
+                    self._own_postgres(
+                        "node",
+                        consumer={"shared": shared},
+                        provider={"version": "19"},
+                        nodes={"web-app-foo": "id-w"},
+                    ),
+                )
+
+    def test_the_pinned_version_outlives_a_kept_major(self):
+        for consumer, pinned in (({}, "19-bookworm"), ({"version": "20"}, "20")):
+            with self.subTest(consumer=consumer):
+                self.assertEqual(
+                    pinned,
+                    self._own_postgres(
+                        "pinned_version",
+                        consumer=consumer,
+                        provider={"version": "19-bookworm"},
+                        kept={"web-app-foo": "18"},
+                    ),
+                )
+
+    def test_the_application_decides_over_the_default_whether_its_major_moves(self):
+        for own, default in ((True, False), (False, True)):
+            with self.subTest(own=own):
+                self.assertIs(
+                    own,
+                    self._own_postgres(
+                        "move_major",
+                        consumer={"upgrade": {"move_major": own}},
+                        provider={"upgrade": {"move_major": default}},
+                    ),
+                )
+
+    def test_an_application_without_the_setting_follows_the_default(self):
+        self.assertIs(
+            True,
+            self._own_postgres(
+                "move_major",
+                consumer={},
+                provider={"upgrade": {"move_major": True}},
+            ),
+        )
+
+    def test_a_missing_or_unclear_move_setting_fails_with_its_name(self):
+        for provider in ({}, {"upgrade": {"move_major": "yes"}}):
+            with (
+                self.subTest(provider=provider),
+                self.assertRaisesRegex(
+                    AnsibleError,
+                    r"applications\.web-app-foo\.services\.postgres\.upgrade\.move_major",
+                ),
+            ):
+                self._own_postgres("move_major", consumer={}, provider=provider)
+
     def test_image_override_on_consumer_wins_over_default(self):
         applications = {
             "web-app-foo": {

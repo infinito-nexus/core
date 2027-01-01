@@ -202,6 +202,9 @@ pre:has(> code[class*="language-"]) .token[style*="rgb({{ rgb }})"] {
   color: var(--design-{{ token }}) !important;
 }
 {% endfor %}
+:root .swagger-ui .wrapper {
+  padding-right: 8rem;
+}
 :root:has(form[action$="/login"]) body {
   background-color: var(--design-surface-1);
   color: var(--design-text);

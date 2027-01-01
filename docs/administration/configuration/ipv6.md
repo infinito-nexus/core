@@ -21,7 +21,7 @@ A host in `standard` MUST have:
 
 The deploy's pre-flight refuses `standard` when one of them is missing. A site whose routers speak IPv4 only MUST set `NETWORK_IP_FAMILIES: [ipv4]`.
 
-To change the flavor of a running host, set the new value in its `host_vars` and deploy every application once with `--migrate`. A role network holds the IPv6 /64 of its flavor or none, so after a switch every such network has drifted, and the pre-flight refuses a deploy without `--migrate`. The migration stops the stacks on those networks, keeps their volumes and removes the networks, and the deploy recreates them with the families of the new flavor, see [Address Migration](../deploy.md#address-migration-).
+To change the flavor of a running host, set the new value in its `host_vars` and deploy every application once with `--migrate`. A role network holds the IPv6 /64 of its flavor or none, so after a switch every such network has drifted. Without `--migrate` the pre-flight moves only the networks that no container of another application uses, and refuses the deploy when any other one has drifted. The migration stops the stacks on those networks, keeps their volumes and removes the networks, and the deploy recreates them with the families of the new flavor, see [Address Migration](../deploy.md#address-migration-).
 
 ## Swarm 🐝
 

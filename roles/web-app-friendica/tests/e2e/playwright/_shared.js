@@ -21,6 +21,9 @@ const adminPassword    = decodeDotenvQuotedValue(process.env.ADMIN_PASSWORD);
 const biberUsername    = decodeDotenvQuotedValue(process.env.BIBER_USERNAME);
 const biberPassword    = decodeDotenvQuotedValue(process.env.BIBER_PASSWORD);
 
+const OWN_LOGOUT = "#nav-logout-link, a[href='logout']";
+const SIGNED_IN = `#topbar-first, #navbar-apps-menu, ${OWN_LOGOUT}`;
+
 function trimmedBaseUrl() {
   return friendicaBaseUrl.replace(/\/$/, "");
 }
@@ -80,13 +83,8 @@ async function loginViaOauth2ProxyAndFriendica(page, username, password) {
     await loginViaFriendicaForm(page, username, password);
   }
 
-  // Verify Friendica's authenticated surface is now rendered. Navigate to
-  // an authenticated route explicitly so we don't race a same-page re-render
-  // after the POST redirect — the frio / vier themes both expose
-  // #topbar-first on /network; `a[href*='/logout']` is the cross-theme
-  // fallback for less-canonical themes.
   await gotoOnion(page, `${baseUrl}/network`, { waitUntil: "domcontentloaded" }).catch(() => {});
-  const profileMenu = page.locator("#topbar-first, #navbar-apps-menu, a[href*='/logout']").first();
+  const profileMenu = page.locator(SIGNED_IN).first();
   await profileMenu.waitFor({ state: "visible", timeout: resolveTimeout(60_000) });
 }
 
@@ -99,7 +97,7 @@ async function loginViaFriendicaDirect(page, username, password) {
   await gotoOnion(page, `${baseUrl}/login`, { waitUntil: "domcontentloaded" });
   await loginViaFriendicaForm(page, username, password);
   await gotoOnion(page, `${baseUrl}/network`, { waitUntil: "domcontentloaded" }).catch(() => {});
-  const profileMenu = page.locator("#topbar-first, #navbar-apps-menu, a[href*='/logout']").first();
+  const profileMenu = page.locator(SIGNED_IN).first();
   await profileMenu.waitFor({ state: "visible", timeout: resolveTimeout(60_000) });
 }
 
@@ -141,6 +139,8 @@ module.exports = {
     biberUsername,
     biberPassword,
   },
+  OWN_LOGOUT,
+  SIGNED_IN,
   trimmedBaseUrl,
   isServiceEnabled,
   skipUnlessServiceDisabled,

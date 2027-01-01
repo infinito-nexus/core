@@ -36,20 +36,15 @@
     - SYS_DOCKER_DAEMONM_MTU is defined
     - SYS_DOCKER_DAEMONM_MTU | int > 0
 
-- name: "🛑 Fail on network MTU drift for '{{ network_role_id }}' (compose)"
-  ansible.builtin.fail:
-    msg: >-
-      Network '{{ network_role_id | entity_name }}' carries MTU
-      '{{ sys_svc_compose_bridge_mtu.stdout | trim or 'default 1500' }}' but the nested
-      daemon runs at {{ SYS_DOCKER_DAEMONM_MTU | int }}, so TLS through it stalls.
-      Remove the network and its containers (make compose-down) and deploy again.
-  when:
-    - sys_svc_compose_bridge_mtu is not skipped
-    - (sys_svc_compose_bridge_mtu.stdout | trim or '1500') != (SYS_DOCKER_DAEMONM_MTU | int | string)
+- name: "📏 Compare the MTU of '{{ network_role_id }}' with the daemon (compose)"
+  ansible.builtin.set_fact:
+    sys_svc_compose_bridge_mtu_drift: >-
+      {{ sys_svc_compose_bridge_mtu is not skipped
+         and (sys_svc_compose_bridge_mtu.stdout | trim or '1500') != (SYS_DOCKER_DAEMONM_MTU | int | string) }}
 
-- name: "✅ Ensure docker bridge network for '{{ network_role_id }}' exists (compose)"
-  ansible.builtin.command:
-    argv: >-
+- name: "🔧 Resolve how to create or re-key '{{ network_role_id }}' (compose)"
+  ansible.builtin.set_fact:
+    sys_svc_compose_bridge_create: >-
       {{ ['container', 'network', 'create']
          + (lookup('role_subnets', network_role_id) | docker_subnet_args)
          + ['--label', 'com.docker.compose.network=' ~ lookup('shared_network_key', network_role_id),
@@ -57,5 +52,35 @@
          + (['--opt', 'com.docker.network.driver.mtu=' ~ (SYS_DOCKER_DAEMONM_MTU | int)]
             if SYS_DOCKER_DAEMONM_MTU is defined and SYS_DOCKER_DAEMONM_MTU | int > 0 else [])
          + [network_role_id | entity_name] }}
+    sys_svc_compose_bridge_stale: >-
+      {{ network_role_id == application_id
+         and (sys_svc_compose_bridge_mtu_drift | bool
+              or lookup('network_label', sys_svc_compose_bridge_probe, network_role_id, 'com.docker.compose.network')
+                 not in ['', lookup('shared_network_key', network_role_id)]) }}
+
+- name: "♻️ Re-key '{{ network_role_id }}' and move its containers over (compose)"
+  ansible.builtin.script:
+    cmd: >-
+      {{ lookup('path_absolute', 'roles/sys-svc-compose/files/python/network_rekey.py') }}
+      --network {{ network_role_id | entity_name | quote }}
+      -- {{ sys_svc_compose_bridge_create | map('quote') | join(' ') }}
+  when: sys_svc_compose_bridge_stale | bool
+  changed_when: true
+
+- name: "🛑 Fail on network MTU drift for '{{ network_role_id }}' (compose)"
+  ansible.builtin.fail:
+    msg: >-
+      Network '{{ network_role_id | entity_name }}' carries MTU
+      '{{ sys_svc_compose_bridge_mtu.stdout | trim or 'default 1500' }}' but the nested
+      daemon runs at {{ SYS_DOCKER_DAEMONM_MTU | int }}, so TLS through it stalls.
+      Deploy {{ network_role_id }} first: when it starts its containers, it makes the network anew.
+      If that deploy has nothing to change, remove the network and its containers (make compose-down) and deploy again.
+  when:
+    - sys_svc_compose_bridge_mtu_drift | bool
+    - not (sys_svc_compose_bridge_stale | bool)
+
+- name: "✅ Ensure docker bridge network for '{{ network_role_id }}' exists (compose)"
+  ansible.builtin.command:
+    argv: "{{ sys_svc_compose_bridge_create }}"
   when: lookup('network_driver', sys_svc_compose_bridge_probe, network_role_id) == ''
   changed_when: true

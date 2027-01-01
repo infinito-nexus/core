@@ -184,10 +184,8 @@ async function removeGame(page) {
 }
 
 /**
- * Exception: Playwright's request context sends this through the Tor proxy of an onion pass, and the private Tor network of the CI has no exit to GitHub.
- *
  * Returns:
- *   The bytes of the test game, checked against the pinned digest.
+ *   The bytes of the test game, fetched past the browser's Tor proxy and checked against the pinned digest.
  */
 async function downloadGame() {
   const response = await fetch(game.url, { signal: AbortSignal.timeout(resolveTimeout(60_000)) });

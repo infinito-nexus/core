@@ -80,6 +80,9 @@ APPLICATIONS_WHITELIST: [] # nocheck: unused-var
 
 PRIMARY_APPS: [] # Apps this deploy was asked for; the rest of the round is their dependency closure.
 DEPLOY_IS_UPDATE: false # True on the second deploy of a full-cycle round, which runs again on the state the first one left
+DEPLOY_RUNS_BROWSER_TESTS: true # False on a deploy whose browser tests another job of the same row runs
+DEPLOY_RUNS_CLI_TESTS: true # False on a deploy whose CLI tests another job of the same row runs
+DEPLOY_RUNS_DETACHED_SERVICES: true # False on a deploy whose detached services another job of the same row runs and awaits
 DEPLOY_RUNS_WORKSPACE_SPECS: "{{ not (DEPLOY_IS_UPDATE | bool) }}"
 SEMAPHORE_PARTNER_WORKSPACE_SUITES: "{{ lookup('config', 'web-app-semaphore', 'services.semaphore.workspaces.suites') if ('web-app-semaphore' in group_names and 'web-app-openbao'
   in group_names and (lookup('config', 'web-app-semaphore', 'services.workspaces-runner.enabled') | bool) and DEPLOY_RUNS_WORKSPACE_SPECS | bool) else [] }}"
