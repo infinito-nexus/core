@@ -21,6 +21,8 @@ tls_key:
   type: secret
   source: "{{ lookup('cert', 'web-svc-coturn', 'files.key') }}"
   mode: "0400"
+  uid: "{{ lookup('users', 'nobody').uid }}"
+  gid: "{{ lookup('users', 'nobody').gid }}"
   mounts:
     - service: coturn
       target: "{{ lookup('cert', 'web-svc-coturn', 'files.key') }}"

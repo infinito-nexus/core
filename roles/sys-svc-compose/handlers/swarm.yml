@@ -115,6 +115,21 @@
   run_once: true
   delegate_to: "{{ STACK_HOST }}"
 
+- name: "🐝 swarm: keep a port that is published over two transports"
+  ansible.builtin.script:
+    cmd: >-
+      python/swarm/port_fold.py
+      --compose {{ lookup('container', application_id, 'files.compose') | quote }}
+      --override {{ lookup('container', application_id, 'files.compose_ca_override') | quote }}
+  register: _swarm_port_fold
+  changed_when: "'>>> port fold' in _swarm_port_fold.stdout"
+  listen:
+    - compose-up
+    - swarm-deploy
+  when: lookup('ca_injected', application_id)
+  run_once: true
+  delegate_to: "{{ STACK_HOST }}"
+
 - name: "🐝 swarm: pre-create external provider overlays for the stack"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/network/create.yml') }}"
   vars:
