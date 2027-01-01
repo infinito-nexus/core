@@ -18,7 +18,9 @@
       - "server"
     {{ lookup('container_depends_on', application_id) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
-    {{ lookup('container_extra_hosts') | indent(4) }}
+    {{ lookup('container_extra_hosts', onion_peers=(
+         [OPENBAO_JWT_JWKS_URL] if (OPENBAO_WORKSPACES_ENABLED | bool and NETWORK_IPV6_ACTIVE | bool) else []
+       )) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
 
 {{ lookup('compose_volumes') }}
