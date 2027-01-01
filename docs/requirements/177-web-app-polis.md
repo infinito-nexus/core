@@ -25,11 +25,11 @@ Checked on 2026-12-24 at the tag `v2.55.1`, which is commit `c510fc7b56cd4982120
 | Votes of accounts | The voting page looks for the sign-in in a storage shape the sign-in no longer writes, so a signed-in person votes as an anonymous one. | [polisStorage.js](https://github.com/compdemocracy/polis/blob/v2.55.1/client-participation/js/util/polisStorage.js) |
 | Mail | Amazon SES only. | [senders.ts](https://github.com/compdemocracy/polis/blob/v2.55.1/server/src/email/senders.ts) |
 
-## Proposed Decisions
+## Decisions
 
-Every row is a proposal of the agent that wrote this file. Nobody has confirmed one of them.
+The operator confirmed every decision below on 2027-01-01.
 
-| # | Proposal | Reason |
+| # | Decision | Reason |
 |---|---|---|
 | 1 | The role is `web-app-polis` on `polis.{{ DOMAIN_PRIMARY }}`. | One host per application is the convention. |
 | 2 | The role builds its images from the pinned commit of the release tag. | Upstream publishes no current image. |
@@ -40,7 +40,7 @@ Every row is a proposal of the agent that wrote this file. Nobody has confirmed 
 | 7 | Two groups exist: `user` and the implicit `administrator`. An account in neither group is refused, except that it counts as a guest where a guest may read or vote. Only an administrator creates a conversation, and every administrator manages every conversation. | The platform builds its rights on groups, and upstream has none. |
 | 8 | `services.polis.participation` is `guest` or `verified` for the whole installation. The default is `guest`. | A public survey needs open doors. A vote of members needs verified accounts. |
 | 9 | With `verified`, the server refuses each vote and each statement that does not come from a signed-in account. Reading stays open. | A rule in the page alone could be passed by with a direct request. |
-| 10 | The role carries small patches for the upstream source, kept as files beside the Dockerfile. | Upstream has no setting for proposals 7 to 9, 11, 12, 14 and 15. |
+| 10 | The role carries small patches for the upstream source, kept as files beside the Dockerfile. | Upstream has no setting for decisions 7 to 9, 11, 12, 14 and 15. |
 | 11 | Mail goes through the mail server of the platform. Without one, Polis sends none. | Amazon SES is an outside service. |
 | 12 | Every other outside service is off, see [Outside Services](#outside-services). | A consultation must not hand its people to third parties. |
 | 13 | Polis has no local administrator. The way in without the sign-in is the database. | Upstream stores no passwords any more. |

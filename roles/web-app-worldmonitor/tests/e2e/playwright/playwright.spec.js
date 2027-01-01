@@ -15,3 +15,4 @@ require("./test-guest").register(shared);
 require("./test-oidc-login").register(shared);
 require("./test-live-updates").register(shared);
 require("./test-isolation").register(shared);
+require("./test-legal-entry").register(shared);

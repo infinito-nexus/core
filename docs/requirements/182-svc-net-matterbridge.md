@@ -8,13 +8,13 @@ As an administrator of a community that uses Matrix and Mattermost, I want to co
 
 ## Context
 
-Every decision below is a proposal of the agent that wrote this requirement. Nobody has confirmed one yet.
+The operator confirmed every decision below on 2027-01-01.
 
 [42wim/matterbridge](https://github.com/42wim/matterbridge) (Apache-2.0) made its last release v1.26.0 on 2023-01-29 and its last commit on 2024-08-27. The community fork [matterbridge-org/matterbridge](https://github.com/matterbridge-org/matterbridge) carries the work on, publishes an image for amd64 and arm64 for each commit it builds, and puts the program under AGPL-3.0. It has no release of its own yet. The Matrix bridges for Mattermost that [matrix.org](https://matrix.org/ecosystem/bridges/mattermost/) lists are both marked as beta, and one of them is archived.
 
 ## Decisions
 
-| # | Proposal | Reason |
+| # | Decision | Reason |
 |---|---|---|
 | 1 | The role runs the community fork, not the project of 42wim. | The original is not cared for. The fork has commits of December 2026. |
 | 2 | The image is pinned to the tag of one commit, `sha-4441f5a`. | The fork has no release, and `latest` moves. |

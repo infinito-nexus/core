@@ -28,14 +28,14 @@ storage:
     category: essential
     lifetime: days_14
     party: instance
-    evidence: https://docs.djangoproject.com/en/stable/ref/settings/#session-cookie-age
+    evidence: https://github.com/WeblateOrg/weblate/blob/weblate-2026.12.2/weblate/settings_docker.py
   - name: csrftoken
     kind: cookie
     purpose: security
     category: essential
     lifetime: years_1
     party: instance
-    evidence: https://docs.djangoproject.com/en/stable/ref/settings/#csrf-cookie-age
+    evidence: https://github.com/django/django/blob/6.0.11/django/conf/global_settings.py
 external_hosts: []
 ai:
   interaction: false

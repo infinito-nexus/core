@@ -31,5 +31,6 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: "The Semaphore UI renders its own navigation and offers no option or fixed address for legal links; the role's injected script inserts the entry."
+  route: selector
+  selector: ".auth .v-card__text"
+  reason: "Card of the sign-in page, where a visitor without a session lands, read in https://raw.githubusercontent.com/semaphoreui/semaphore/v2.20.26/web/src/views/Auth.vue; the UI has no footer and no option for legal links"

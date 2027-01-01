@@ -4,7 +4,12 @@ from __future__ import annotations
 import unittest
 
 from tests.unit.python.utils.legal._fixtures import VOCABULARY, gitea, silent
-from utils.legal.schema import processors_problems, validate
+from utils.legal.schema import (
+    processors_problems,
+    recipients_problems,
+    upstream_problems,
+    validate,
+)
 
 
 def _web(declaration):
@@ -96,6 +101,39 @@ class TestVocabularies(unittest.TestCase):
         )
 
 
+class TestCleared(unittest.TestCase):
+    def _refused(self, **facts: str) -> bool:
+        declaration = gitea()
+        declaration["storage"][0].update(facts)
+        problems = _web(declaration)
+        self.assertTrue(all(p.startswith("storage[0].cleared:") for p in problems))
+        return bool(problems)
+
+    def test_an_entry_that_outlives_the_browser_names_what_ends_it_with_the_session(
+        self,
+    ):
+        for kind in ("local_storage", "indexed_db", "cache"):
+            with self.subTest(kind=kind):
+                self.assertTrue(self._refused(kind=kind, lifetime="session"))
+                self.assertTrue(
+                    self._refused(kind=kind, lifetime="session", cleared=" ")
+                )
+                self.assertFalse(
+                    self._refused(kind=kind, lifetime="session", cleared="auth.js")
+                )
+                self.assertFalse(self._refused(kind=kind, lifetime="deletion"))
+
+    def test_an_entry_the_browser_or_the_visitor_ends_names_no_such_place(self):
+        for facts in (
+            {"kind": "cookie", "lifetime": "session"},
+            {"kind": "session_storage", "lifetime": "session"},
+            {"kind": "local_storage", "lifetime": "deletion"},
+        ):
+            with self.subTest(facts=facts):
+                self.assertFalse(self._refused(**facts))
+                self.assertTrue(self._refused(**facts, cleared="auth.js"))
+
+
 class TestTransfers(unittest.TestCase):
     def test_transfer_outside_eea_needs_safeguard(self):
         declaration = gitea()
@@ -127,6 +165,9 @@ class TestTransfers(unittest.TestCase):
         )
 
 
+PINNED = "ai.pinned: only `true`, and only beside `service`"
+
+
 class TestAi(unittest.TestCase):
     def test_interaction_needs_a_model_location(self):
         declaration = gitea()
@@ -152,6 +193,109 @@ class TestAi(unittest.TestCase):
         self.assertEqual(len(_web(declaration)), 1)
         declaration["ai"].update(interaction=True, models="provider")
         self.assertEqual(_web(declaration), [])
+
+    def test_the_ai_may_run_through_several_services(self):
+        declaration = gitea()
+        declaration["ai"].update(interaction=True, models="provider")
+        for service, problems in ((["litellm", "webui"], 0), ([], 1), (["", 3], 1)):
+            with self.subTest(service=service):
+                declaration["ai"]["service"] = service
+                self.assertEqual(len(_web(declaration)), problems)
+
+    def test_a_direct_way_is_a_path_beside_a_service(self):
+        for facts, problems in (
+            ({"service": "litellm", "direct": "chat.bridge"}, 0),
+            ({"direct": "chat.bridge"}, 1),
+            ({"service": "litellm", "direct": "bridge"}, 1),
+            ({"service": "litellm", "direct": "https://api.acme.example"}, 1),
+            ({"service": "litellm", "direct": ["chat.bridge"]}, 1),
+        ):
+            with self.subTest(facts=facts):
+                declaration = gitea()
+                declaration["ai"].update(interaction=True, models="provider", **facts)
+                found = _web(declaration)
+                self.assertEqual(len(found), problems, found)
+                self.assertTrue(all(p.startswith("ai.direct: ") for p in found))
+
+    def test_a_pin_is_true_beside_a_service(self):
+        for facts, problems in (
+            ({"service": "litellm", "pinned": True}, []),
+            ({"service": "litellm", "pinned": False}, [PINNED]),
+            ({"service": "litellm", "pinned": "chat"}, [PINNED]),
+            ({"pinned": True}, [PINNED]),
+        ):
+            with self.subTest(facts=facts):
+                declaration = gitea()
+                declaration["ai"].update(interaction=True, models="provider", **facts)
+                self.assertEqual(_web(declaration), problems)
+
+
+class TestOnward(unittest.TestCase):
+    def test_the_second_transfer_needs_a_country_outside_the_eea_and_a_safeguard(self):
+        us = {"country": "US", "safeguard": "standard_clauses"}
+        for onward, problem in (
+            (us, None),
+            ({"country": "US"}, "onward: missing `safeguard`"),
+            ({"safeguard": "standard_clauses"}, "onward: missing `country`"),
+            ({**us, "country": "DE"}, "onward.country: must lie outside"),
+            ({**us, "country": "USA"}, "onward.country: `USA` is no ISO"),
+            ({**us, "safeguard": "trust"}, "onward.safeguard: `trust`"),
+            ({**us, "name": "Acme Inc."}, "onward: unknown key `name`"),
+            ("US", "onward: must be a mapping"),
+        ):
+            company = {"name": "Acme Ltd.", "country": "FR", "onward": onward}
+            entry = {**company, "host": "api.acme.example", "evidence": "Terms, 4.1"}
+            for where, found in (
+                ("list[0]", recipients_problems("list", [company], VOCABULARY)),
+                ("acme", upstream_problems("acme", entry, VOCABULARY)),
+            ):
+                with self.subTest(onward=onward, where=where):
+                    self.assertEqual(len(found), 1 if problem else 0, found)
+                    self.assertTrue(
+                        all(line.startswith(f"{where}.{problem}") for line in found),
+                        found,
+                    )
+
+
+class TestUpstream(unittest.TestCase):
+    def _problems(self, **changes):
+        entry = {
+            "name": "Acme Inc.",
+            "country": "US",
+            "safeguard": "adequacy",
+            "host": "api.acme.example",
+            "evidence": "https://acme.example/privacy",
+            **changes,
+        }
+        return upstream_problems("acme", entry, VOCABULARY)
+
+    def test_a_recipient_with_host_and_evidence_passes(self):
+        self.assertEqual(self._problems(), [])
+
+    def test_a_role_stands_alone(self):
+        pool = {"role": "svc-ai-pool"}
+        self.assertEqual(upstream_problems("pool", pool, VOCABULARY), [])
+        self.assertEqual(
+            upstream_problems("pool", {"role": ""}, VOCABULARY),
+            ["pool.role: must be a non-empty string"],
+        )
+        self.assertIn("acme: unknown key `name`", self._problems(role="svc-ai-pool"))
+
+    def test_every_broken_field_is_named(self):
+        for changes, key in (
+            ({"name": ""}, "acme.name"),
+            ({"host": "https://api.acme.example/v1"}, "acme.host"),
+            ({"country": "Germany"}, "acme.country"),
+            ({"evidence": ""}, "acme.evidence"),
+        ):
+            with self.subTest(key=key):
+                problems = self._problems(**changes)
+                self.assertEqual([problem.split(":")[0] for problem in problems], [key])
+
+    def test_a_missing_field_is_named(self):
+        self.assertIn(
+            "host", str(upstream_problems("acme", {"name": "Acme"}, VOCABULARY))
+        )
 
 
 class TestProcessors(unittest.TestCase):
@@ -229,13 +373,19 @@ class TestNativeEntry(unittest.TestCase):
                 declaration["native_entry"]["page"] = page
                 self.assertEqual(_web(declaration), expected)
 
-    def test_only_an_application_setting_may_differ_per_network(self):
+    def test_per_network_names_only_what_differs_from_the_route(self):
         expected = [
-            "native_entry.per_network: only `true`, and only with route `setting`"
+            (
+                "native_entry.per_network: only `true` with route `setting` or `false` "
+                "with route `selector`"
+            )
         ]
         for route, value, problems in (
             ("setting", True, []),
             ("setting", False, expected),
+            ("setting", 1, expected),
+            ("selector", False, []),
+            ("selector", 0, expected),
             ("selector", True, expected),
         ):
             with self.subTest(route=route, value=value):

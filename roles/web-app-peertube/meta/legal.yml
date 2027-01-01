@@ -26,7 +26,378 @@ processing:
     retention: deletion
     recipients: []
     evidence: roles/web-app-peertube/README.md
-storage: []
+storage:
+  - name: clientLanguage
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: days_90
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/server/core/helpers/i18n.ts#L90
+  - name: plugin-auth-openid-id-token-hint
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://www.npmjs.com/package/peertube-plugin-auth-openid-connect/v/2.1.1
+  - name: plugin-auth-openid-code-verifier
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://www.npmjs.com/package/peertube-plugin-auth-openid-connect/v/2.1.1
+  - name: plugin-auth-openid-state
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://www.npmjs.com/package/peertube-plugin-auth-openid-connect/v/2.1.1
+  - name: plugin-auth-openid-nonce
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://www.npmjs.com/package/peertube-plugin-auth-openid-connect/v/2.1.1
+  - name: plugin-auth-openid-external-redirect-url
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://www.npmjs.com/package/peertube-plugin-auth-openid-connect/v/2.1.1
+  - name: access_token
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L31
+    cleared: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/oauth-user-tokens.ts#L42
+  - name: refresh_token
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L32
+    cleared: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/oauth-user-tokens.ts#L43
+  - name: token_type
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L33
+    cleared: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/oauth-user-tokens.ts#L44
+  - name: client_id
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/core/auth/auth.service.ts#L37
+  - name: client_secret
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/core/auth/auth.service.ts#L38
+  - name: id
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L2
+    cleared: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/core/users/user-local-storage.service.ts#L84
+  - name: username
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L3
+    cleared: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/core/users/user-local-storage.service.ts#L85
+  - name: role
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L4
+    cleared: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/core/users/user-local-storage.service.ts#L87
+  - name: email
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L5
+    cleared: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/core/users/user-local-storage.service.ts#L86
+  - name: nsfw_policy
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L7
+  - name: nsfw_flags_displayed
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L9
+  - name: nsfw_flags_hidden
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L10
+  - name: nsfw_flags_warned
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L11
+  - name: nsfw_flags_blurred
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L12
+  - name: ai_usages_hidden
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L14
+  - name: auto_play_video
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L18
+  - name: auto_play_next_video
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L19
+  - name: auto_play_video_playlist
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L20
+  - name: video_languages
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L25
+  - name: video_categories
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L26
+  - name: video_live
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L27
+  - name: theme
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L22
+  - name: last_active_theme
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L23
+  - name: menu-collapsed
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/core/menu/menu.service.ts#L16
+  - name: peertube-hotkeys-disabled
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/hotkeys/hotkeys-cheat-sheet.component.ts#L30
+  - name: hide-mobile-msg
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/header/header.component.ts#L64
+  - name: app-broadcast-message-dismissed
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/app.component.ts#L90
+  - name: video-watch-privacy-concern
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/+video-watch/shared/information/privacy-concerns.component.ts#L19
+  - name: peertube-videojs-webtorrent_enabled
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/root-helpers/users/user-local-storage-keys.ts#L16
+  - name: peertube-videojs-playback-rate
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/standalone/player/src/peertube-player-local-storage.ts#L10
+  - name: peertube-videojs-volume
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/standalone/player/src/peertube-player-local-storage.ts#L20
+  - name: peertube-videojs-mute
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/standalone/player/src/peertube-player-local-storage.ts#L30
+  - name: peertube-videojs-theater-enabled
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/standalone/player/src/peertube-player-local-storage.ts#L40
+  - name: peertube-videojs-preferred-resolution
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/standalone/player/src/peertube-player-local-storage.ts#L57
+  - name: peertube-videojs-last-subtitle
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/standalone/player/src/peertube-player-local-storage.ts#L71
+  - name: peertube-videojs-preferred-subtitle
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/standalone/player/src/peertube-player-local-storage.ts#L79
+  - name: peertube-videojs-video-watch-history
+    kind: local_storage
+    purpose: content
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/standalone/player/src/peertube-player-local-storage.ts#L138
+  - name: peertube-videojs-average-bandwidth
+    kind: local_storage
+    purpose: operation
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/standalone/player/src/peertube-player-local-storage.ts#L47
+  - name: "rest-table-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/shared/shared-tables/table.component.ts#L376
+  - name: "no_*_modal"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/modal/account-setup-warning-modal.component.ts#L34
+  - name: video-redundancies-list-display-type
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/+admin/follows/video-redundancies-list/video-redundancies-list.component.ts#L38
+  - name: login-previous-url
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/+login/login.component.ts#L56
+  - name: redirect-latest-session-url
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/core/routing/redirect.service.ts#L19
+  - name: loop_playlist
+    kind: session_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/app/+video-watch/shared/player-widgets/video-watch-playlist.component.ts#L49
+  - name: peertube-videojs-session-id
+    kind: session_storage
+    purpose: statistics
+    category: statistics
+    lifetime: session
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/standalone/player/src/peertube-player-local-storage.ts#L144
+  - name: "ngsw:*"
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Chocobozzz/PeerTube/blob/v9.0.1/client/src/main.ts#L74
 external_hosts: []
 ai:
   interaction: false

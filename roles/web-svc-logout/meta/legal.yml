@@ -38,5 +38,6 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: none
-  reason: "The conductor page (templates/conductor.html.j2 at v1.6.0) is a transient status table without footer or menu element; the platform bar carries the legal links."
+  route: selector
+  selector: "body > .container > p.mt-4"
+  reason: "templates/conductor.html.j2 at v1.6.0 has no option for legal links, but the server renders a closing paragraph with the source link below the status table, which stays visible while the logout runs."

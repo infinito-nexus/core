@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import html
 import importlib
 import json
@@ -13,7 +15,7 @@ import time
 import unittest
 from functools import cached_property
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import requests
 
@@ -39,6 +41,12 @@ USER_ADDRESS = "203.0.113.5"
 ADMIN_ADDRESS = "198.51.100.7"
 PASSWORD, WRONG_PASSWORD, CLIENT_SECRET = (
     f"Aa1-{secrets.token_hex(12)}" for _ in range(3)
+)
+CODE_VERIFIER = secrets.token_urlsafe(48)
+CODE_CHALLENGE = (
+    base64.urlsafe_b64encode(hashlib.sha256(CODE_VERIFIER.encode()).digest())
+    .rstrip(b"=")
+    .decode()
 )
 START_SECONDS = 240
 LOG_SECONDS = 20
@@ -181,25 +189,33 @@ class Caller:
         path = f"/realms/{realm}/protocol/openid-connect/token"
         return self.call("POST", path, ok, data=form).json()
 
-    def open_console(self, login: dict[str, str]) -> None:
+    def sign_in(
+        self, client: str, redirect: str, login: dict[str, str], ok: int
+    ) -> requests.Response:
         """
         Args:
-            login: ``username`` and ``password`` for the login form of the
-                administration console.
+            client: the client whose login page is used.
+            redirect: where that client takes the code.
+            login: ``username`` and ``password`` for the login form.
+            ok: the status the sent form has to answer: 302 with the code, 200
+                with the form again for a wrong password.
+
+        Returns:
+            The answer to the sent form.
         """
         query = {
-            "client_id": CONSOLE,
-            "redirect_uri": CONSOLE_URL,
+            "client_id": client,
+            "redirect_uri": redirect,
             "response_type": "code",
             "scope": "openid",
-            "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+            "code_challenge": CODE_CHALLENGE,
             "code_challenge_method": "S256",
         }
         path = f"/realms/{REALM}/protocol/openid-connect/auth"
         page = self.call("GET", path, 200, params=query).text
         action = re.search(r'<form[^>]*action="([^"]+)"', page).group(1)
         target = urlsplit(html.unescape(action))
-        self.call("POST", f"{target.path}?{target.query}", 302, data=login)
+        return self.call("POST", f"{target.path}?{target.query}", ok, data=login)
 
 
 def cause_events(url: str) -> dict[str, object]:
@@ -227,18 +243,30 @@ def cause_events(url: str) -> dict[str, object]:
     }
     created = admin.call("POST", f"{base}/users", 201, json=alice)
     user = created.headers["Location"].rsplit("/", 1)[-1]
-    person = Caller(url, USER_ADDRESS)
+    query = {"clientId": REALM}
+    (shared,) = admin.call("GET", f"{base}/clients", 200, params=query).json()
+    secret = admin.call("GET", f"{base}/clients/{shared['id']}/client-secret", 200)
+    redirect = shared["redirectUris"][0].replace("*", "")
     login = {"username": "alice", "password": PASSWORD}
-    person.grant(REALM, REALM, {**login, "password": WRONG_PASSWORD}, 400)
-    own = person.grant(REALM, REALM, login, 200)["access_token"]
-    person.open_console(login)
+    person = Caller(url, USER_ADDRESS)
+    person.sign_in(REALM, redirect, {**login, "password": WRONG_PASSWORD}, 200)
+    signed_in = person.sign_in(REALM, redirect, login, 302).headers["Location"]
+    exchange = {
+        "grant_type": "authorization_code",
+        "client_id": REALM,
+        "client_secret": secret.json()["value"],
+        "code": parse_qs(urlsplit(signed_in).query)["code"][0],
+        "redirect_uri": redirect,
+        "code_verifier": CODE_VERIFIER,
+    }
+    path = f"/realms/{REALM}/protocol/openid-connect/token"
+    own = person.call("POST", path, 200, data=exchange).json()["access_token"]
+    Caller(url, USER_ADDRESS).sign_in(CONSOLE, CONSOLE_URL, login, 302)
     admin.call("POST", f"{base}/roles", 201, json={"name": "auditor"})
     role = admin.call("GET", f"{base}/roles/auditor", 200).json()
     mapping = f"{base}/users/{user}/role-mappings/realm"
     admin.call("POST", mapping, 204, json=[role])
     admin.call("POST", f"{base}/users/{user}/impersonation", 200)
-    query = {"clientId": REALM}
-    shared = admin.call("GET", f"{base}/clients", 200, params=query).json()[0]
     changed = {**shared, "secret": CLIENT_SECRET}
     admin.call("PUT", f"{base}/clients/{shared['id']}", 204, json=changed)
     enums = admin.call("GET", "/admin/serverinfo", 200).json()["enums"]

@@ -25,5 +25,6 @@ ai:
   models: none
 publishes_user_content: true
 native_entry:
-  route: script
-  reason: the Confluence templates render the footer and upstream offers no option or fixed address for legal links
+  route: selector
+  selector: "#footer > .footer-body"
+  reason: "The page templates close every page and every step of the setup with this footer, read in confluence/decorators/includes/footer-content.vm and confluence/decorators/setup.vmd of the last layer of https://hub.docker.com/layers/atlassian/confluence/10.2.18/images/sha256-0de3f3fc16d9ca16430143cf2cf51705f26d5ce4a3dea5c37049aa2631749275"

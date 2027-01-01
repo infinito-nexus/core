@@ -21,11 +21,11 @@ Checked in the image `louislam/uptime-kuma:2.5.13-slim-rootless`, on its Docker 
 | Public data | `/api/status-page/<slug>` names a monitor's address only when its `sendUrl` is on. |
 | Memory | 124 MiB for the app after the first start against MariaDB, without monitors. |
 
-## Proposed Decisions
+## Decisions
 
-Every row is a proposal of the implementing agent. Nobody has confirmed one yet.
+The operator confirmed every decision below on 2027-01-01.
 
-| # | Proposal | Reason |
+| # | Decision | Reason |
 |---|---|---|
 | 1 | The role is `web-app-uptime-kuma`, its address `status.{{ DOMAIN_PRIMARY }}`. | A customer understands the word, and no role uses it. |
 | 2 | The image is `louislam/uptime-kuma` with a pinned `-slim-rootless` tag. | The database comes from the platform, no browser check is needed to see whether an app answers, and nothing in the container needs root. |

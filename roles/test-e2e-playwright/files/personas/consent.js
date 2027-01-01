@@ -1,14 +1,15 @@
 const { decodeDotenvQuotedValue } = require("./utils/dotenv");
 
-const ANSWER = "playwright~statistics=1~seen=1~ai=1";
+const ANSWER = "playwright~statistics=1~preferences=1~seen=1~ai=1";
 
 /**
  * Args:
  *   raw: the LEGAL_CHECK_JSON the harness renders, empty without web-svc-legal.
  *
  * Returns:
- *   The consent cookies of a visitor who allowed statistics and dismissed the
- *   notice on AI systems, one per base domain of the run.
+ *   The consent cookies of a visitor who allowed statistics and comfort
+ *   settings and dismissed the notice on AI systems, one per base domain of
+ *   the run.
  */
 function answeredCookies(raw) {
   const decoded = decodeDotenvQuotedValue(raw || "");

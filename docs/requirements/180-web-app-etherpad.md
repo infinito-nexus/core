@@ -24,9 +24,9 @@ The facts below were read from the release 3.3.30, its image and its source.
 
 ## Decisions
 
-Every decision here is a proposal of the implementing agent. None of them is confirmed.
+The operator confirmed every decision below on 2027-01-01.
 
-| # | Proposal | Reason |
+| # | Decision | Reason |
 |---|---|---|
 | 1 | The role runs the official image unchanged, pinned to one release. | No build, and an update is one version line. |
 | 2 | Sign-in uses the platform gate, `sso.flavor: oauth2`. A role-local Etherpad plugin takes the user and the groups from the headers of the gate. | The plugin `ep_openid_connect` speaks OIDC itself, but it cannot refuse a person outside a group, and it reads administrators from a claim that the shared Keycloak client does not send. |

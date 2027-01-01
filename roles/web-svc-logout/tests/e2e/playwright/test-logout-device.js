@@ -19,10 +19,11 @@ const {
 } = require("./logout-flow");
 
 /**
- * Sign biber in on device A on every network and on device B on the canonical one.
- *
  * Args:
  *   browser: the Playwright browser.
+ *
+ * Returns:
+ *   Biber's devices: A signed in on every network, B on the canonical one.
  */
 async function twoDevices(browser) {
   const a = await openContext(browser);
@@ -50,7 +51,7 @@ exports.register = function () {
     });
 
     test("logout-device: on this device ends every network of device A and keeps device B", async ({ browser }) => {
-      test.setTimeout(resolveTimeout(900_000)); // four OIDC round trips over two networks plus a conductor sweep per network
+      test.setTimeout(resolveTimeout(900_000));
       const devices = await twoDevices(browser);
       try {
         await logOutThisDeviceFromAccountMenu(devices.pageA);
@@ -70,7 +71,7 @@ exports.register = function () {
     });
 
     test("logout-device: everywhere ends every session of biber on every device", async ({ browser }) => {
-      test.setTimeout(resolveTimeout(900_000)); // four OIDC round trips over two networks, the Account calls and a conductor sweep per network
+      test.setTimeout(resolveTimeout(900_000));
       const devices = await twoDevices(browser);
       try {
         const dashboardOrigin = new URL(logoutEnv.dashboardUrls[0]).origin;
@@ -105,7 +106,7 @@ exports.register = function () {
         if (devices.synapseB) {
           await expectSynapseSession(devices.b.request, devices.synapseB, 401);
         }
-        const offline = (await accountApplications(devices.b.request)).filter((entry) => entry.offlineAccess === true);
+        const offline = (await accountApplications(browser, devices.b.request)).filter((entry) => entry.offlineAccess === true);
         expect(offline, "no offline token of biber may still refresh").toEqual([]);
       } finally {
         await devices.a.close();
@@ -114,7 +115,7 @@ exports.register = function () {
     });
 
     test("logout-device: a failing Account call still logs this device out and says others may remain", async ({ browser }) => {
-      test.setTimeout(resolveTimeout(600_000)); // two OIDC round trips over two networks plus a conductor sweep per network
+      test.setTimeout(resolveTimeout(600_000));
       const a = await openContext(browser);
       try {
         await a.route("**/account/sessions", (route) =>

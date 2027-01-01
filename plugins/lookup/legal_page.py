@@ -8,6 +8,7 @@ from ansible.plugins.lookup import LookupBase
 
 from utils.legal.facts import declarations
 from utils.legal.pages.addresses import address
+from utils.legal.providers import named_by_hand
 
 
 class LookupModule(LookupBase):
@@ -16,7 +17,8 @@ class LookupModule(LookupBase):
         Args:
             terms: one page name of ``utils.legal.pages.build.PAGES`` or ``report``.
             variables: the play variables; ``group_names`` is read, and
-                ``service_provider.legal.statements`` of the inventory when set.
+                ``service_provider.legal.statements`` and ``providers`` of the
+                inventory when set.
             **kwargs: ``base``, the base URL of web-svc-html.
 
         Returns:
@@ -40,7 +42,7 @@ class LookupModule(LookupBase):
                     str(terms[0]),
                     str(kwargs["base"]),
                     deployed,
-                    declarations(applications, deployed),
+                    declarations(applications, deployed, named_by_hand(provider)),
                     statements,
                 )
             ]

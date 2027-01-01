@@ -6,6 +6,7 @@ from typing import Any
 from utils.cache.yaml import load_yaml
 
 LEGAL_ROLE = "web-svc-legal"
+MEASURING_ROLE = "web-app-matomo"
 VOCABULARY_FILE = Path("roles") / LEGAL_ROLE / "files" / "vocabulary.yml"
 LIST_TERMS = (
     "purposes",

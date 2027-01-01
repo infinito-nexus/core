@@ -28,9 +28,9 @@ Checked on 2026-12-24 at tag `2026.10.2`, at the sign-in plugin `1.0.0` and at t
 
 ## Decisions
 
-Every line is a proposal by the agent that wrote this file. None of them is confirmed.
+The operator confirmed every decision below on 2027-01-01.
 
-| # | Proposal | Reason | Way back |
+| # | Decision | Reason | Way back |
 |---|---|---|---|
 | 1 | The role is `web-app-cryptpad`. The main address is `cryptpad.{{ DOMAIN_PRIMARY }}`, the sandbox is `sandbox.cryptpad.{{ DOMAIN_PRIMARY }}`. | Both share one parent, so one session of the sign-in gate covers both. | Change `meta/domains.yml`. |
 | 2 | The platform's sign-in gate stands before both addresses and lets in only the groups `user` and `administrator`. | The plugin has no group check. A person without a group must not reach the application at all. | Remove `allowed_groups`. |
@@ -47,7 +47,7 @@ Every line is a proposal by the agent that wrote this file. None of them is conf
 | 13 | Shared database, cache and mail are not connected. | CryptPad has no use for them. The gate uses the shared sign-in and its session store. | None needed. |
 | 14 | A small page of the role keeps the whole link in the browser tab while the person signs in. | The sign-in form loses the part behind the `#`, and a shared link would open nothing. | Remove the page from the proxy template. |
 | 15 | After a sign-out only the tab the person used goes to the sign-out page of the platform. The other tabs stay on CryptPad's notice. When CryptPad ends its own session, the person gives the CryptPad password again and comes back to the document. | CryptPad opens each document in its own tab. Two tabs on that page make each other's form invalid, and the platform session stays open. | Remove one condition in the template. |
-| 16 | The page of proposal 14 also deletes what CryptPad left in the browser, except the colour theme and the language. | Somebody may sign out elsewhere on the platform. The next person at the same browser would open the drive of the one before. | Remove two statements from the page. |
+| 16 | The page of decision 14 also deletes what CryptPad left in the browser, except the colour theme and the language. | Somebody may sign out elsewhere on the platform. The next person at the same browser would open the drive of the one before. | Remove two statements from the page. |
 | 17 | The image gives the names of the fonts Arial and Calibri to the free fonts Arimo and Carlito. | Nobody may hand on the originals. The free ones have the same widths. | Install licensed fonts. |
 | 18 | One small script writes the server's own secret before the first start. | On empty data CryptPad sometimes waits for ever while it makes this secret itself: 1 of 6 first starts on a busy machine, and 0 of 8 with the script. | Remove the script once upstream repairs the start. |
 | 19 | Behind the gate a person logs in to CryptPad before any page but a shared link opens, and then comes back to that page. | Without the login the own document looks closed, and the key of a new document is lost with the next sign-in. | Remove `beforeLogin` from the template. |
@@ -55,7 +55,7 @@ Every line is a proposal by the agent that wrote this file. None of them is conf
 
 ## Acceptance Criteria
 
-Every box is a proposal too. Each one names how a command proves it.
+Each box names how a command proves it.
 
 ### Requirement and registration
 

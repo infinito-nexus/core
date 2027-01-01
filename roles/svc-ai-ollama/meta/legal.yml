@@ -5,7 +5,7 @@ processing:
     basis: contract
     retention: session
     recipients: []
-    evidence: https://github.com/ollama/ollama/blob/main/docs/faq.mdx
+    evidence: https://github.com/ollama/ollama/blob/v0.40.25/docs/faq.mdx
 storage: []
 external_hosts: []
 ai:
