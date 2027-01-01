@@ -163,7 +163,8 @@ DRIVER = textwrap.dedent(
           jumps -= 1;
           throw new Error("Unable to retrieve content because the page is navigating");
         }
-        return replaced || current === scenario.onward ? "<html></html>" : scenario.html;
+        const elsewhere = replaced || ["about:blank", scenario.onward].includes(current);
+        return elsewhere ? "<html></html>" : scenario.html;
       },
     };
     entry.fn({ page }).then(

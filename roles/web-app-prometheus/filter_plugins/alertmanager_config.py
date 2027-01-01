@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 from ansible.module_utils.parsing.convert_bool import boolean
 
 from utils.cache import ROLES_DIR
+from utils.roles.applications.wazuh.channels import stays_inside
 from utils.roles.applications.wazuh.messages import (
     ALERT,
     DEPLOY,
@@ -26,10 +27,9 @@ SUMMARY = "[{{ .Status | toUpper }}] {{ .CommonAnnotations.summary }}"
 DESCRIPTION = "{{ .CommonAnnotations.description }}"
 
 
-def _mail(given: Mapping[str, Any], title: str, **more: Any) -> dict[str, Any]:
-    person = given["administrator"]
+def _mail(receiver: str, title: str, **more: Any) -> dict[str, Any]:
     return {
-        "to": person.get("secondary_email") or person["email"],
+        "to": receiver,
         "headers": {"Subject": title},
         **more,
     }
@@ -73,8 +73,8 @@ def alertmanager_config(given: Mapping[str, Any]) -> dict[str, Any]:
 
     Returns:
         The configuration of the Alertmanager. A way without its settings gets
-        no receiver, and a message about a finding of Wazuh never leaves the
-        platform with an address or a name in it.
+        no receiver. A message about a finding of Wazuh names the address of a
+        visitor only to a mailbox :func:`stays_inside` accepts.
     """
     messages, alerts = given["messages"], given["alerts"]
     texts = Texts(ROLES_DIR)
@@ -88,10 +88,13 @@ def alertmanager_config(given: Mapping[str, Any]) -> dict[str, Any]:
     everyone: dict[str, Any] = {"name": ALL}
     findings: dict[str, Any] = {"name": FINDINGS}
     if boolean(given["email"]["enabled"]):
-        everyone["email_configs"] = [_mail(given, SUMMARY, send_resolved=True)]
-        title, text = finding("mail", source=True)
+        person = given["administrator"]
+        receiver = person.get("secondary_email") or person["email"]
+        everyone["email_configs"] = [_mail(receiver, SUMMARY, send_resolved=True)]
+        inside = stays_inside(given["email"], receiver)
+        title, text = finding("mail", source=inside)
         findings["email_configs"] = [
-            _mail(given, title, send_resolved=False, html="", text=text)
+            _mail(receiver, title, send_resolved=False, html="", text=text)
         ]
     if given["telegram_token"] and int(given["telegram"]["chat_id"]):
         everyone["telegram_configs"] = [

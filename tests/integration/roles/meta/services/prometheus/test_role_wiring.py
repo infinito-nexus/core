@@ -618,6 +618,7 @@ def _alertmanager_receiver(channels: tuple[str, ...] = (), **settings: object) -
             "port": 465,
             "from": f"alerts@{_DOMAIN}",
             "domain": _DOMAIN,
+            "external": True,
             "tls": True,
             "auth": False,
         },

@@ -66,6 +66,8 @@ MAIL_SERVER = {
     "host": "mail.test",
     "port": "25",
     "from": "wazuh@mail.test",
+    "domain": "mail.test",
+    "external": "true",
     "tls": "false",
     "start_tls": "false",
 }
@@ -317,6 +319,22 @@ class TestTheMailOfTheIndexer(MessagesCase):
             self.assertIn(part, title)
         for part in (german(OWN)["guessing.next"], HOST, SINCE, ADDRESS, "https://"):
             self.assertIn(part, text)
+
+    def test_only_a_mailbox_on_the_instance_reads_the_source(self) -> None:
+        for receiver, changes, named in (
+            ("person@MAIL.test", {}, True),
+            ("person@elsewhere.test", {}, False),
+            ("person@sub.mail.test", {}, False),
+            ("person@notmail.test", {}, False),
+            ("person@mail.test", {"external": "false"}, False),
+        ):
+            with self.subTest(receiver=receiver, changes=changes):
+                server = {**MAIL_SERVER, **changes}
+                plan = self.plan(CHAT, mail=(server, receiver))
+                (action,) = plan["counted"]["Guessing"]["actions"]
+                text = rendered(action["message_template"]["source"], tallied(12))
+                self.assertEqual(named, ADDRESS in text)
+                self.assertIn(HOST, text)
 
     def test_the_server_comes_before_the_channel_that_uses_it(self) -> None:
         channels = self.plan(CHAT, mail=(MAIL_SERVER, "person@mail.test"))["channels"]

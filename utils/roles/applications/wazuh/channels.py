@@ -32,6 +32,20 @@ def denied_except(ranges: Sequence[str], address: str) -> list[str]:
     return left
 
 
+def stays_inside(server: Mapping[str, Any], receiver: str) -> bool:
+    """
+    Args:
+        server: ``external`` and ``domain`` as the lookup ``email`` returns them.
+        receiver: the address that gets the messages.
+
+    Returns:
+        Whether the mailbox lies on the instance: its mail provider runs there
+        and the address is one of its own domain.
+    """
+    domain = receiver.rpartition("@")[2]
+    return boolean(server["external"]) and domain.lower() == server["domain"].lower()
+
+
 def mail_channels(
     server: Mapping[str, Any], account: str, receiver: str
 ) -> dict[str, dict[str, Any]]:

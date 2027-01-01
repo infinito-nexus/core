@@ -58,6 +58,8 @@ MAIL = (
         "host": "mail.test",
         "port": "25",
         "from": "wazuh@mail.test",
+        "domain": "mail.test",
+        "external": "true",
         "tls": "false",
         "start_tls": "false",
     },

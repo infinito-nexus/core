@@ -18,6 +18,8 @@ SERVER = {
     "host": "mail.test",
     "port": 25,
     "from": "wazuh@mail.test",
+    "domain": "mail.test",
+    "external": True,
     "tls": False,
     "start_tls": False,
 }

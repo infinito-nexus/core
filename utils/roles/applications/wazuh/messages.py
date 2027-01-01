@@ -13,6 +13,7 @@ from utils.roles.applications.wazuh.channels import (
     alertmanager_channels,
     denied_except,
     mail_channels,
+    stays_inside,
 )
 from utils.roles.applications.wazuh.monitoring import WATCHER
 from utils.roles.applications.wazuh.rulebook import APPLICATION, Entry
@@ -316,12 +317,13 @@ def to_alertmanager(
     return write
 
 
-def to_mail(texts: Texts, language: str, page: str) -> Write:
+def to_mail(texts: Texts, language: str, page: str, *, source: bool) -> Write:
     """
     Args:
         texts: the texts of the roles.
         language: the language of the receiver.
         page: what :func:`link_of` takes.
+        source: what :func:`letter` takes.
 
     Returns:
         What writes the action of a monitor that sends one mail per new alert.
@@ -334,7 +336,7 @@ def to_mail(texts: Texts, language: str, page: str) -> Write:
             values = values_of(entry) | texts.about(entry, language)
             values["link"] = link_of(page, entry, values)
             titles.append(section(key, f"{subject(values)} "))
-            letters.append(section(key, f"{letter(words, values, source=True)}\n\n"))
+            letters.append(section(key, f"{letter(words, values, source=source)}\n\n"))
         title, text = "".join(titles), "".join(letters)
         return [_action("Mail", TO_PERSON, title, text, ONCE_PER_ALERT)]
 
@@ -429,7 +431,8 @@ def plan_of(
         write = to_alertmanager(texts, languages, page, settings["expected"])
     elif mail:
         channels = mail_channels(mail[0], settings["account"], mail[1])
-        write = to_mail(texts, settings["language"], page)
+        inside = stays_inside(*mail)
+        write = to_mail(texts, settings["language"], page, source=inside)
     excepted = exceptions_of(settings["exceptions"], entries, roles_dir)
     return {
         "channels": channels,

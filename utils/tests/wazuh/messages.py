@@ -101,6 +101,7 @@ def mail_server(host: str, port: int) -> dict[str, Any]:
         "port": port,
         "from": SENDER,
         "domain": "example.org",
+        "external": True,
         "tls": False,
         "start_tls": False,
     }

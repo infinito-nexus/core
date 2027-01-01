@@ -26,6 +26,7 @@ EMAIL = {
     "port": 465,
     "from": "alerts@mail.test",
     "domain": "mail.test",
+    "external": True,
     "tls": True,
     "auth": False,
 }
@@ -124,6 +125,20 @@ class TestTheReceiversOfAFinding(unittest.TestCase):
         self.assertNotIn(ADDRESS, message)
         self.assertIn("50×", rendered(mail["headers"]["Subject"], notes))
         self.assertEqual((API, -100123), (telegram["api_url"], telegram["chat_id"]))
+
+    def test_a_mailbox_outside_the_instance_never_reads_the_source(self) -> None:
+        person = {"email": "administrator@mail.test"}
+        outside = {**person, "secondary_email": "private@elsewhere.test"}
+        elsewhere = {**EMAIL, "external": False}
+        for given in (
+            settings(administrator=outside),
+            settings(email=elsewhere),
+        ):
+            found = receiver_of(self.config(given), alertname="WazuhFinding")
+            (mail,) = found["email_configs"]
+            text = rendered(mail["text"], self.notes("en"))
+            self.assertNotIn(ADDRESS, text)
+            self.assertIn("server-1", text)
 
     def test_each_receiver_reads_its_own_language(self) -> None:
         languages = {"mail": "de", "telegram": "en"}
