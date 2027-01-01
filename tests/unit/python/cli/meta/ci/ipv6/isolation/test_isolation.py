@@ -12,9 +12,10 @@ from ipaddress import ip_address, ip_network
 
 from cli.meta.ci.ipv6 import isolation, reachability
 from cli.meta.ci.ipv6.isolation import (
+    CLOSED_PORT,
     CONNECT,
     Target,
-    host_port,
+    control_port,
     probe,
     targets,
     uplink,
@@ -155,12 +156,11 @@ class TestControls(unittest.TestCase):
             uplink(docker, INFINITO)
 
     def test_the_control_port_is_the_lowest_wildcard_ipv6_listener(self):
-        self.assertEqual(80, host_port(FakeDocker(), INFINITO))
+        self.assertEqual(80, control_port(FakeDocker(), INFINITO))
 
-    def test_a_host_without_a_wildcard_ipv6_listener_is_refused(self):
+    def test_a_host_without_a_wildcard_ipv6_listener_gets_a_closed_port(self):
         docker = _docker(host=_table(("::1", 22)))
-        with self.assertRaisesRegex(RuntimeError, "no TCP port of ::"):
-            host_port(docker, INFINITO)
+        self.assertEqual(CLOSED_PORT, control_port(docker, INFINITO))
 
 
 def _probe(docker: FakeDocker, found: list[Target]) -> list[isolation.Attempt]:
@@ -220,6 +220,16 @@ class TestProbe(unittest.TestCase):
         docker = _docker(remote="TimeoutError TimeoutError")
         failure = _probe(docker, [TARGET])[0].failure
         self.assertIn("does not reach the gateway", failure)
+
+    def test_a_refusing_gateway_proves_the_route(self):
+        docker = _docker(remote="ConnectionRefusedError TimeoutError")
+        self.assertEqual("", _probe(docker, [TARGET])[0].failure)
+
+    def test_a_reached_port_behind_a_refusing_gateway_fails(self):
+        docker = _docker(remote="ConnectionRefusedError ok")
+        self.assertEqual(
+            "reached over the injected route", _probe(docker, [TARGET])[0].failure
+        )
 
     def test_a_missing_outcome_is_refused(self):
         with self.assertRaisesRegex(RuntimeError, "2 connects printed 1 outcomes"):
