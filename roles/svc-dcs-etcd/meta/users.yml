@@ -1,0 +1,8 @@
+---
+nonroot:
+  username: nonroot
+  uid: 65532
+  gid: 65532
+  scope: container
+  accounts: []
+  description: "etcd image (FROM gcr.io/distroless/static-debian13): GoogleContainerTools/distroless /etc/passwd nonroot:x:65532:65532"

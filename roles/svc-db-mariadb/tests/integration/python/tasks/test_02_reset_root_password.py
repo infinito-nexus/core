@@ -25,6 +25,7 @@ VARIABLES = {
     "MARIADB_ALLOW_RESET_WITHOUT_PREVIOUS": True,
     "MARIADB_CONTAINER_ADDRESS": "mariadb",
     "MARIADB_EXPOSE_LOCAL": False,
+    "MARIADB_HA": False,
     "MARIADB_NAME": "mariadb",
     "MARIADB_RECOVERY_IMAGE": "mariadb:13.1",
     "MARIADB_RECOVERY_NAME": "mariadb-recovery",
@@ -64,6 +65,7 @@ def _run(base: Path, refusal: str, refusals: int) -> dict[str, Any]:
     (base / "refusal").write_text(refusal, encoding="utf-8")
     (base / "refusals").write_text(f"{refusals}\n", encoding="utf-8")
     (base / RESET).symlink_to(ROLE / "tasks" / RESET)
+    (base / "roles").symlink_to(ROLE.parent)
     run = play_with_fake_container(base, FAKE_CONTAINER, _login_tasks(), VARIABLES)
     return {**run, "verbs": [call[0] for call in run["calls"]]}
 

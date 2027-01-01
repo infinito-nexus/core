@@ -47,8 +47,8 @@
   ansible.builtin.shell:
     cmd: >-
       sh -c {{ lookup('file', lookup('path_absolute', 'roles/web-app-openbao/files/shell/kv-compare.sh')) | quote }} openbao-kv-compare
-      {{ lookup('file', lookup('path_absolute', 'roles/web-app-openbao/files/python/kv_compare.py')) | quote }}
       {{ openbao_kv_mount | quote }} {{ openbao_kv_path | quote }} {{ openbao_kv_exec }}
+      | python3 -c {{ lookup('file', lookup('path_absolute', 'roles/web-app-openbao/files/python/kv_compare.py')) | quote }}
     stdin: |-
       {{ openbao_kv_login | to_json }}
       {{ openbao_kv_data | to_json }}

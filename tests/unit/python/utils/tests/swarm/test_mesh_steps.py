@@ -140,6 +140,30 @@ class TestProxmoxHostMesh(unittest.TestCase):
         self.assertNotIn(f"{PVE}={PVE_IP}", argv)
 
 
+class TestLabEndpoints(unittest.TestCase):
+    def test_the_managers_of_an_ha_lab_are_dialled_at_their_lab_address(self):
+        env = {
+            "MGR2": "t-swarm-mgr-02",
+            "INFINITO_SWARM_MGR2_IP": "192.0.2.15",
+            "MGR3": "t-swarm-mgr-03",
+            "INFINITO_SWARM_MGR3_IP": "192.0.2.16",
+        }
+        with (
+            tempfile.TemporaryDirectory() as td,
+            mock.patch.dict("os.environ", env, clear=True),
+        ):
+            arguments = mesh_steps._lab_endpoints(td)
+        self.assertEqual(
+            arguments,
+            [
+                "--endpoint",
+                "t-swarm-mgr-02=192.0.2.15",
+                "--endpoint",
+                "t-swarm-mgr-03=192.0.2.16",
+            ],
+        )
+
+
 LINKS = """[
   {"ifname": "alpha", "addr_info": [{"local": "10.100.10.11", "prefixlen": 24}]},
   {"ifname": "swarm", "addr_info": [{"local": "10.100.0.11", "prefixlen": 24}]},

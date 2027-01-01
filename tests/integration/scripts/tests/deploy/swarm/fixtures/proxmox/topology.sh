@@ -5,3 +5,4 @@ WRK2=wrk2
 NFS_SERVER=nfs
 BACKUP_NODE=backup
 PROXMOX_NODE=pve
+SWARM_LAB_NODES="mgr wrk1 wrk2 nfs backup"

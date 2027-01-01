@@ -13,6 +13,7 @@ from jinja2 import (
 )
 
 from plugins.filter.resource_filter import resource_filter
+from plugins.filter.swarm.deploy import swarm_deploy, swarm_deploy_replicas
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.mapping import (
@@ -94,6 +95,8 @@ def render_swarm(services=SERVICES):
     environment.filters["bool"] = bool
     environment.filters["resource_filter"] = resource_filter
     environment.filters["swarm_restart_condition"] = str
+    environment.filters["swarm_deploy"] = swarm_deploy
+    environment.filters["swarm_deploy_replicas"] = swarm_deploy_replicas
     text = environment.from_string(COMPOSE).render(
         application_id=APPLICATION_ID,
         compose_mode="swarm",

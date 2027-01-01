@@ -1,0 +1,46 @@
+---
+# Returns: DB_HA_ROLL_LEAD[application_id] - the instance the deploy has to move first, when it cannot log in to the empty store before that
+- name: "🔍 POSTGRES | List the services of the swarm"
+  ansible.builtin.command:
+    argv:
+      - container
+      - service
+      - ls
+      - --format
+      - "{{ '{{.Name}}' }}"
+  register: postgres_dcs_live
+  changed_when: false
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🔧 POSTGRES | Remember which instances are services of the swarm"
+  ansible.builtin.set_fact:
+    postgres_dcs_services: >-
+      {{ postgres_dcs_live.stdout_lines
+         | intersect(POSTGRES_INSTANCES.instances | map(attribute='service') | map('regex_replace', '^', entity_name ~ '_') | list) }}
+
+- name: "🔄 POSTGRES | Rejoin the running instances when the coordination store is empty"
+  when: postgres_dcs_services | length > 0
+  block:
+    - name: "🔍 POSTGRES | Ask the coordination store for this cluster"
+      ansible.builtin.include_role:
+        name: svc-dcs-etcd
+        tasks_from: list_prefix.yml
+        apply:
+          run_once: true
+      vars:
+        application_id: svc-dcs-etcd
+        etcd_list_prefix: "{{ POSTGRES_PATRONI_KEYS }}"
+
+    - name: "🔄 POSTGRES | Restart the instances that lost the rebuilt coordination store"
+      when: not etcd_prefix_known
+      vars:
+        dcs_instances: >-
+          {{ POSTGRES_INSTANCES.instances | selectattr('service', 'in', postgres_dcs_services | map('regex_replace', '^' ~ entity_name ~ '_', '') | list) | list
+             | union(POSTGRES_INSTANCES.instances | selectattr('has_data', 'defined') | selectattr('has_data') | list) }}
+      block:
+        - name: "🔄 POSTGRES | Rejoin the instances, the newest data first"
+          ansible.builtin.include_tasks: utils/dcs/rejoin.yml
+
+        - name: "🔧 POSTGRES | Have the deploy move the newest data first"
+          ansible.builtin.set_fact:
+            DB_HA_ROLL_LEAD: "{{ DB_HA_ROLL_LEAD | combine({application_id: postgres_dcs_shut_out}) }}"

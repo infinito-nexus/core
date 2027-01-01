@@ -31,6 +31,7 @@ MAKE_STUB = FIXTURES / "roundtrip" / "make.sh"
 PRINTING_MAKE_STUB = FIXTURES / "roundtrip" / "make_printing.sh"
 ASSERT_STATE_STUB = FIXTURES / "roundtrip" / "assert" / "state.sh"
 ASSERT_PROXY_PAGE_STUB = FIXTURES / "roundtrip" / "assert" / "proxy_page.sh"
+KILL_PRIMARY_STUB = FIXTURES / "roundtrip" / "kill_primary.sh"
 DRILL_TAIL = FIXTURES / "roundtrip" / "drill_tail.sh"
 
 
@@ -230,6 +231,7 @@ def drill_tail(assert_rc: int, page_rc: int) -> subprocess.CompletedProcess:
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "07_assert_state.sh").symlink_to(ASSERT_STATE_STUB)
         (Path(tmp) / "08_assert_proxy_page.sh").symlink_to(ASSERT_PROXY_PAGE_STUB)
+        (Path(tmp) / "09_kill_primary.sh").symlink_to(KILL_PRIMARY_STUB)
         return subprocess.run(
             ["bash", str(DRILL_TAIL), str(DRILL), str(start + 1)],
             env={

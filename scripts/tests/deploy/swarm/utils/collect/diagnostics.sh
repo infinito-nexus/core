@@ -32,13 +32,15 @@ dexec() {
 	timeout 30 docker exec "$@"
 }
 
+read -ra swarm_nodes <<<"${SWARM_LAB_MANAGERS} ${SWARM_LAB_WORKERS}"
+
 sep "node-package-manager" "package manager logs (a failed download names the mirror, the URL and the status)"
-for node in "${MGR}" "${WRK1}" "${WRK2}" "${NFS_SERVER}" "${BACKUP_NODE}"; do
+for node in "${swarm_nodes[@]}" "${NFS_SERVER}" "${BACKUP_NODE}"; do
 	echo "=== ${node} ==="
 	dexec "${node}" sh -c "tail -n 3000 /var/log/dnf5.log /var/log/dnf.librepo.log 2>&1"
 done
 
-for node in "${MGR}" "${WRK1}" "${WRK2}"; do
+for node in "${swarm_nodes[@]}"; do
 	sep "compose-tree" "${node}: /opt/compose tree"
 	dexec "${node}" find /opt/compose -maxdepth 3 -type f -name '*.yml' 2>/dev/null
 	for f in $(dexec "${node}" sh -c \
@@ -49,7 +51,7 @@ for node in "${MGR}" "${WRK1}" "${WRK2}"; do
 done
 
 sep "images" "docker images per node (filter custom + db + ${ENTITY})"
-for node in "${MGR}" "${WRK1}" "${WRK2}"; do
+for node in "${swarm_nodes[@]}"; do
 	echo "--- ${node} ---"
 	dexec "${node}" docker images | grep -E "mariadb|postgres|${ENTITY}|custom" || echo "(none)"
 done
@@ -138,7 +140,7 @@ for _ip in ${_nfs_ip}; do
 done
 
 sep "volumes-mounts" "volumes and nfs mount points per node"
-for node in "${MGR}" "${WRK1}" "${WRK2}"; do
+for node in "${swarm_nodes[@]}"; do
 	echo "=== ${node} volumes ==="
 	dexec "${node}" docker volume ls
 	echo "=== ${node} mount points (nfs filter) ==="
@@ -146,7 +148,7 @@ for node in "${MGR}" "${WRK1}" "${WRK2}"; do
 done
 
 sep "node-resolver" "per-node name resolution state (a build that cannot resolve dies here)"
-for node in "${MGR}" "${WRK1}" "${WRK2}" "${NFS_SERVER}"; do
+for node in "${swarm_nodes[@]}" "${NFS_SERVER}"; do
 	echo "=== ${node} ==="
 	echo "--- /etc/resolv.conf ---"
 	dexec "${node}" cat /etc/resolv.conf
@@ -179,7 +181,7 @@ fi' || echo "(dnsmasq cmdline unavailable)"
 done
 
 sep "node-disk" "per-node disk headroom (the drill sizes images off the pulled tree)"
-for node in "${MGR}" "${WRK1}" "${WRK2}" "${NFS_SERVER}"; do
+for node in "${swarm_nodes[@]}" "${NFS_SERVER}"; do
 	echo "=== ${node} ==="
 	dexec "${node}" df -h
 	dexec "${node}" docker system df
@@ -188,7 +190,7 @@ done
 sep "node-loop" "loop devices (one kernel pool, shared by the runner and every node; cryptsetup and the data roots both draw from it)"
 echo "=== runner host ==="
 losetup -a
-for node in "${MGR}" "${WRK1}" "${WRK2}" "${NFS_SERVER}" "${BACKUP_NODE}"; do
+for node in "${swarm_nodes[@]}" "${NFS_SERVER}" "${BACKUP_NODE}"; do
 	echo "=== ${node} ==="
 	dexec "${node}" sh -c "losetup -a 2>&1" || echo "(losetup unavailable)"
 	dexec "${node}" sh -c "ls -l /dev/loop* 2>&1" || echo "(no loop nodes in /dev)"

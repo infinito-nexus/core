@@ -39,6 +39,7 @@ class TestASecondRunStopsAtOnce(unittest.TestCase):
             "BACKUP_FILE": str(self.workdir / "backup" / "stalwart-v016.dump"),
             "PG_ADDRESS": "postgres",
             "PG_ADMIN": "postgres",
+            "PG_OS_USER": "postgres",
             "DB": "stalwart",
         }
         (self.workdir / "migrate.env").write_text(

@@ -82,7 +82,7 @@
     loop_var: rbac_sync_role
 
 - name: "🔍 Resolve the swarm node of {{ rbac_sync_application_id }}"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: "{{ rbac_sync_service_key }}"
     resolve_service_name: "{{ rbac_sync_swarm_service }}"

@@ -21,6 +21,7 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
+from plugins.filter.swarm.placement import swarm_placement_rules
 from utils.roles.meta_lookup import get_role_placement
 
 
@@ -68,9 +69,19 @@ class LookupModule(LookupBase):
 
         lines = ["deploy:", f"  {replicas}"]
         placement = get_role_placement(str(application_id))
-        constraint = f"node.role == {placement}" if placement else ""
+        constraints = []
         if kwargs.get("node"):
-            constraint = f"node.id == {kwargs['node']}"
-        if constraint:
-            lines += ["  placement:", "    constraints:", f"      - {constraint}"]
+            constraints = [f"node.id == {kwargs['node']}"]
+        elif placement:
+            label = vars_.get("SWARM_NODE_LABEL_STACK_HOST", "")
+            if templar is not None and label:
+                label = templar.template(label)
+            constraints = swarm_placement_rules(
+                placement,
+                (vars_.get("groups") or {}).get("svc-swarm-manager") or [],
+                label,
+            )
+        if constraints:
+            lines += ["  placement:", "    constraints:"]
+            lines += [f"      - {constraint}" for constraint in constraints]
         return ["\n".join(lines)]

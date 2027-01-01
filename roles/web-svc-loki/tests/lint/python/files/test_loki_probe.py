@@ -3,7 +3,7 @@ import unittest
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
-from utils.roles.swarm_loopback_reads import flattened, loopback_names, read_pattern
+from utils.roles.swarm.loopback_reads import flattened, loopback_names, read_pattern
 
 ROLE_DIR = PROJECT_ROOT / "roles" / "web-svc-loki"
 

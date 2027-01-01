@@ -34,7 +34,9 @@ INCLUDES = {
 }
 
 
-def _lookup(kind: str, _application_id: str = "", path: str = "") -> object:
+def _lookup(
+    kind: str, _application_id: str = "", path: str = "", **_options: object
+) -> object:
     if kind != "config":
         return ""
     node = load_yaml(str(ROLE / ROLE_FILE_META_SERVICES))
@@ -43,14 +45,25 @@ def _lookup(kind: str, _application_id: str = "", path: str = "") -> object:
     return node
 
 
-def settings(version: str) -> dict[str, str]:
+def resolved(environment: Environment, version: str) -> dict[str, str]:
     """
     Args:
+        environment: what renders the values.
         version: the major version of the server.
 
     Returns:
-        ``{name: value}`` of the settings of every ``-c name=value`` of the rendered ``compose.yml.j2``.
+        Every ``POSTGRES_LOG_*`` of ``vars/main.yml`` with its value.
     """
+    return {
+        name: environment.from_string(value).render(
+            application_id="svc-db-postgres", POSTGRES_VERSION_MAJOR=version
+        )
+        for name, value in load_yaml(str(ROLE / ROLE_FILE_VARS_MAIN)).items()
+        if name.startswith("POSTGRES_LOG_")
+    }
+
+
+def renderer() -> Environment:
     environment = Environment(
         loader=DictLoader(
             {**INCLUDES, "compose": read_text(str(ROLE / ROLE_FILE_TEMPL_COMPOSE))}
@@ -63,13 +76,19 @@ def settings(version: str) -> dict[str, str]:
     )
     environment.globals["lookup"] = _lookup
     environment.filters["bool"] = bool
-    values = {
-        name: environment.from_string(value).render(
-            application_id="svc-db-postgres", POSTGRES_VERSION_MAJOR=version
-        )
-        for name, value in load_yaml(str(ROLE / ROLE_FILE_VARS_MAIN)).items()
-        if name.startswith("POSTGRES_LOG_")
-    }
+    return environment
+
+
+def settings(version: str) -> dict[str, str]:
+    """
+    Args:
+        version: the major version of the server.
+
+    Returns:
+        ``{name: value}`` of the settings of every ``-c name=value`` of the rendered ``compose.yml.j2``.
+    """
+    environment = renderer()
+    values = resolved(environment, version)
     rendered = environment.get_template("compose").render(**values)
     command = load_yaml_str(rendered)["services"]["postgres"]["command"]
     return dict(
@@ -91,6 +110,22 @@ class TestTheSignInLine(unittest.TestCase):
 
     def test_no_text_of_the_client_stands_in_the_prefix(self) -> None:
         self.assertNotIn(FORGED, prefix())
+
+    def test_a_cluster_logs_its_sign_ins_like_a_single_server(self) -> None:
+        environment = renderer()
+        values = resolved(environment, VERSION)
+        tuning = load_yaml(str(ROLE / ROLE_FILE_VARS_MAIN))["POSTGRES_TUNING"]
+        cluster = {
+            name: environment.from_string(value).render(**values)
+            for name, value in tuning.items()
+            if name.startswith("log_")
+        }
+        single = {
+            name: value
+            for name, value in settings(VERSION).items()
+            if name.startswith("log_")
+        }
+        self.assertEqual(single, cluster)
 
 
 if __name__ == "__main__":

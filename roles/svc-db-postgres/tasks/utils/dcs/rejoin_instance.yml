@@ -1,0 +1,44 @@
+---
+# Param: rejoin_instance - instance to restart, as db_instances lists it
+# Returns: postgres_dcs_login - its rc is 0 when the instance can log in to the store with what it runs with now
+- name: "🔍 POSTGRES | Ask '{{ rejoin_instance.service }}' for a login to the store"
+  ansible.builtin.shell: >
+    container exec --user {{ POSTGRES_OS_USER }} {{ lookup('container_address', application_id, entity_name, instance=rejoin_instance) }}
+    timeout {{ lookup('timeout', 20) | int }} {{ POSTGRES_PATRONICTL }} list --format json
+  register: postgres_dcs_login
+  delegate_to: "{{ rejoin_instance.host }}"
+  changed_when: false
+  failed_when: false
+  retries: "{{ POSTGRES_RETRIES }}"
+  delay: "{{ POSTGRES_DELAY }}"
+  until: postgres_dcs_login.rc == 0
+
+- name: "🔄 POSTGRES | Rejoin '{{ rejoin_instance.service }}'"
+  when: postgres_dcs_login.rc == 0
+  block:
+    - name: "🔄 POSTGRES | Restart '{{ rejoin_instance.service }}' on the empty store"
+      ansible.builtin.command:
+        argv:
+          - container
+          - service
+          - update
+          - --force
+          - --detach=false
+          - "{{ entity_name ~ '_' ~ rejoin_instance.service }}"
+      changed_when: true
+      timeout: "{{ lookup('timeout', 600) | int }}"
+      delegate_to: "{{ STACK_HOST }}"
+
+    - name: "⏳ POSTGRES | Wait until '{{ rejoin_instance.service }}' has one leader"
+      ansible.builtin.shell: >
+        container exec --user {{ POSTGRES_OS_USER }} {{ lookup('container_address', application_id, entity_name, instance=rejoin_instance) }}
+        {{ POSTGRES_PATRONICTL }} list --format json
+      register: postgres_dcs_rejoined
+      delegate_to: "{{ rejoin_instance.host }}"
+      changed_when: false
+      retries: 60
+      delay: 5
+      until:
+        - postgres_dcs_rejoined.rc == 0
+        - rejoin_instance.service in (postgres_dcs_rejoined.stdout | from_json | map(attribute='Member'))
+        - postgres_dcs_rejoined.stdout | from_json | selectattr('Role', 'equalto', 'Leader') | list | length == 1

@@ -1,6 +1,6 @@
 # PostgreSQL Major Upgrade ⬆️
 
-Every deploy, in compose and in swarm mode, brings the cluster in `postgres_data` to the pinned major on its own.
+Every deploy, in compose and in swarm mode, brings the cluster in `postgres_data` to the pinned major on its own, unless it runs in the HA form, see [below](#high-availability-).
 
 ## Detection 🔍
 
@@ -17,6 +17,14 @@ When several older clusters exist, the one whose `global/pg_control` changed las
 | A `base` or `global` directory without the rest of a cluster | Stops, a move to another disk broke off; bring the other half back or restore the backup |
 | A newer cluster | Stops, a downgrade is impossible |
 | A cluster whose `global/pg_control` became `pg_control.old` and no newer cluster | Stops, an upgrade broke after `pg_upgrade --link` started; restore the backup |
+
+## High Availability 🔱
+
+With more than one host in the `svc-db-postgres` group nothing is upgraded.
+The deploy reads the volume of every member first and stops, before it touches PostgreSQL, when one of them holds an older major: `pg_upgrade` needs a single stopped server, and in this form the other members keep writing.
+
+- **The engine still runs standalone:** take the added hosts out of the group, deploy, and add them again once the upgrade is done.
+- **The engine is an HA cluster:** keep its current major pinned, or go back to standalone through backup and restore.
 
 ## Upgrade 🛠️
 

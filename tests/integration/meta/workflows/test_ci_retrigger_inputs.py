@@ -38,6 +38,7 @@ _VALUES = {
     "filesystem": "btrfs",
     "architectures": "arm64",
     "network": "tor",
+    "db_topology": "true",
     "vpn": "enforced",
     "migration": "enabled",
     "meshes": "inventories/examples/wireguard-three-meshes/wireguard.yml",
@@ -47,6 +48,7 @@ _VALUES = {
     "sweep": "7",
     "workspace": "true",
     "workspace_track": "compose",
+    "failover": "redis",
 }
 """A value for every dispatch input, distinct from that input's default so a
 dropped one shows up as a missing key rather than as a coincidence."""

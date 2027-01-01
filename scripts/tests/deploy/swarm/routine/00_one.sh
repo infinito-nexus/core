@@ -213,5 +213,6 @@ bash "${SCRIPT_DIR}/05_seed_content.sh"
 bash "${SCRIPT_DIR}/06_drain_worker.sh"
 bash "${SCRIPT_DIR}/07_assert_state.sh"
 bash "${SCRIPT_DIR}/08_assert_proxy_page.sh"
+bash "${SCRIPT_DIR}/09_kill_primary.sh"
 
 echo "==> swarm drill complete: app=${APP_ID} distro=${INFINITO_DISTRO}"

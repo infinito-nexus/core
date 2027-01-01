@@ -12,11 +12,12 @@ the architecture on both lines.
 Two spellings are accepted, so an operator can either type the token or paste
 back the job title of the run they want repeated:
 
-* the job label CI emits (``🐝🧅🚇🌀🦓🦾🔺🪜𓏛Nextcloud#2``) -- the glyphs
-  carry mode, network mode, mesh state, distro, filesystem, architecture and
-  migration state (🪜 upgrade, 🆕 fresh), the ``#`` shard the variants; the
-  engine glyph is dropped, since the engine rotates and no token pins it;
-* an ASCII form (``web-app-nextcloud#0,2@swarm+tor%debian/zfs:arm64&vpn``).
+* the job label CI emits (``🐝🧅🛣️🌀🦓🦾🔱🆕🔺𓏛Nextcloud#2``) -- the glyphs
+  carry mode, network mode, mesh state, distro, filesystem, architecture,
+  db topology and migration state (🪜 upgrade, 🆕 fresh), the ``#`` shard the
+  variants; the engine glyph is dropped, since the engine rotates and no token
+  pins it;
+* an ASCII form (``web-app-nextcloud#0,2@swarm+tor%debian/zfs:arm64&direct~ha^off``).
 
 The network mode spells out as ``+clearnet``/``+tor``/``+multi`` rather than
 as a ``-tor`` suffix: a role id may itself end in ``-tor`` (``svc-net-tor``),
@@ -38,6 +39,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from utils.github.variant.axes import ARCHITECTURES, DISTROS, FILESYSTEMS, MODES
 from utils.github.variant.migration import MIGRATION_GLYPH_WORDS, MIGRATION_WORDS
 from utils.github.variant.pools import ENGINES
+from utils.github.variant.topology import TOPOLOGIES
 from utils.networks.reachability import NODE_MODES
 from utils.roles.display import VARIANT_SEPARATOR, display_names
 from utils.symbol_glossary import to_emoji
@@ -58,6 +60,8 @@ ARCHITECTURE_SEPARATOR = ":"
 
 VPN_SEPARATOR = "&"
 
+TOPOLOGY_SEPARATOR = "~"
+
 MIGRATION_SEPARATOR = "^"
 
 NETWORK_WORDS = tuple(NODE_MODES)
@@ -76,6 +80,7 @@ _SEPARATORS = (
     + FILESYSTEM_SEPARATOR
     + ARCHITECTURE_SEPARATOR
     + VPN_SEPARATOR
+    + TOPOLOGY_SEPARATOR
     + MIGRATION_SEPARATOR
 )
 
@@ -88,6 +93,7 @@ _TOKEN = re.compile(
     r"(?:" + re.escape(FILESYSTEM_SEPARATOR) + r"(?P<filesystem>[a-z0-9]+))?"
     r"(?:" + re.escape(ARCHITECTURE_SEPARATOR) + r"(?P<architecture>[a-z0-9]+))?"
     r"(?:" + re.escape(VPN_SEPARATOR) + r"(?P<vpn>[a-z]+))?"
+    r"(?:" + re.escape(TOPOLOGY_SEPARATOR) + r"(?P<topology>[a-z]+))?"
     r"(?:" + re.escape(MIGRATION_SEPARATOR) + r"(?P<migration>[a-z]+))?$"
 )
 
@@ -99,6 +105,7 @@ _SYNTAX = (
     f"[{FILESYSTEM_SEPARATOR}<{'|'.join(FILESYSTEMS)}>]"
     f"[{ARCHITECTURE_SEPARATOR}<{'|'.join(ARCHITECTURES)}>]"
     f"[{VPN_SEPARATOR}<{'|'.join(VPN_WORDS)}>]"
+    f"[{TOPOLOGY_SEPARATOR}<{'|'.join(TOPOLOGIES)}>]"
     f"[{MIGRATION_SEPARATOR}<{'|'.join(MIGRATION_WORDS)}>]"
 )
 
@@ -119,6 +126,7 @@ class Pin(NamedTuple):
     filesystem: str | None = None
     architecture: str | None = None
     vpn: bool | None = None
+    topology: str | None = None
     migration: bool | None = None
 
     @property
@@ -136,6 +144,7 @@ class Pin(NamedTuple):
         str | None,
         str | None,
         bool | None,
+        str | None,
         bool | None,
     ]:
         """What the token narrows, as the key two tokens are equal under."""
@@ -146,6 +155,7 @@ class Pin(NamedTuple):
             self.filesystem,
             self.architecture,
             self.vpn,
+            self.topology,
             self.migration,
         )
 
@@ -166,6 +176,7 @@ def describe(pin: Pin) -> str:
             if pin.vpn is not None
             else ""
         )
+        + (f"{TOPOLOGY_SEPARATOR}{pin.topology}" if pin.topology else "")
         + (
             f"{MIGRATION_SEPARATOR}{'on' if pin.migration else 'off'}"
             if pin.migration is not None
@@ -199,6 +210,7 @@ def _glyphs(
     str | None,
     str | None,
     bool | None,
+    str | None,
     bool | None,
 ]:
     """Take the label glyphs off a pasted job title and read them as axes."""
@@ -208,6 +220,7 @@ def _glyphs(
     text, filesystem = _word_glyph(text, FILESYSTEMS)
     text, architecture = _word_glyph(text, ARCHITECTURES)
     text, mesh = _word_glyph(text, VPN_WORDS)
+    text, topology = _word_glyph(text, TOPOLOGIES)
     text, migrated = _word_glyph(text, MIGRATION_GLYPH_WORDS)
     for word in _STRIPPED_GLYPHS:
         text = text.replace(_bare(word), "")
@@ -219,6 +232,7 @@ def _glyphs(
         filesystem,
         architecture,
         None if mesh is None else VPN_WORDS[mesh],
+        topology,
         None if migrated is None else MIGRATION_GLYPH_WORDS[migrated],
     )
 
@@ -253,6 +267,7 @@ def parse(token: str) -> Pin:
         glyph_fs,
         glyph_arch,
         glyph_vpn,
+        glyph_topology,
         glyph_migration,
     ) = _glyphs(_VARIATION.sub("", token.strip()))
     match = _TOKEN.match(text)
@@ -266,6 +281,7 @@ def parse(token: str) -> Pin:
         ("filesystem", "filesystem", FILESYSTEMS),
         ("architecture", "architecture", ARCHITECTURES),
         ("vpn", "mesh state", VPN_WORDS),
+        ("topology", "db topology", TOPOLOGIES),
         ("migration", "migration state", MIGRATION_WORDS),
     ):
         value = match.group(group)
@@ -288,6 +304,7 @@ def parse(token: str) -> Pin:
         _agree(match.group("filesystem"), glyph_fs, token, "filesystem"),
         _agree(match.group("architecture"), glyph_arch, token, "architecture"),
         _agree(VPN_WORDS[mesh_word] if mesh_word else None, glyph_vpn, token, "mesh"),
+        _agree(match.group("topology"), glyph_topology, token, "db topology"),
         _agree(
             MIGRATION_WORDS[migration_word] if migration_word else None,
             glyph_migration,
@@ -317,6 +334,7 @@ def covers(pin: Pin, entry: Mapping[str, Any]) -> bool:
         (pin.distro, "distro"),
         (pin.filesystem, "filesystem"),
         (pin.architecture, "architecture"),
+        (pin.topology, "db_topology"),
     ):
         if value is not None and entry.get(key) != value:
             return False
@@ -416,6 +434,7 @@ def apply(
             filesystem,
             arch,
             vpn,
+            topology,
             migrated,
         ), pinned in _explicit_by_axes(chosen).items():
             kept.append(
@@ -427,6 +446,7 @@ def apply(
                     "pin_filesystem": filesystem,
                     "pin_architecture": arch,
                     "pin_vpn": vpn,
+                    "pin_topology": topology,
                     "pin_migration": migrated,
                     "pin_explicit": pinned,
                 }

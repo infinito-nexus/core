@@ -79,8 +79,9 @@ CLIENT = {
         "ON_ERROR_STOP=1",
         "-tAc",
     ),
-    "mariadb": ("mariadb", "-u{user}", "-p{password}", "-N", "-B", "{database}", "-e"),
+    "mariadb": ("mariadb", "-u{user}", "-N", "-B", "{database}", "-e"),
 }
+PASSWORD_ENV = {"postgres": "PGPASSWORD", "mariadb": "MYSQL_PWD"}
 
 
 def volume_mountpoint(volume: str) -> Path:
@@ -109,12 +110,13 @@ def sql(
     engine: str, container: str, user: str, password: str, database: str, statement: str
 ) -> str:
     """Run one statement through the engine's own client inside its container."""
-    client = [
-        part.format(user=user, password=password, database=database)
-        for part in CLIENT[engine]
-    ]
+    os.environ[PASSWORD_ENV[engine]] = password
+    client = [part.format(user=user, database=database) for part in CLIENT[engine]]
     return recovery_docker._run(
-        [recovery_docker.DOCKER_BIN, "exec", container, *client, statement],
+        [
+            *(recovery_docker.DOCKER_BIN, "exec", "-e", PASSWORD_ENV[engine]),
+            *(container, *client, statement),
+        ],
         secret=password,
     ).strip()
 

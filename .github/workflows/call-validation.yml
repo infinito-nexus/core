@@ -47,6 +47,11 @@ on:
         required: false
         type: string
         default: "auto"
+      db_topology:
+        description: "🔱 'true' turns on the db topology axis of the rows the batches are planned from. Empty: the INFINITO_CI_DB_TOPOLOGY repository variable decides."
+        required: false
+        type: string
+        default: ""
       vpn:
         description: "🕸️ WireGuard axis of the run; decides whether a pinned mesh state is reachable."
         required: false
@@ -140,6 +145,7 @@ permissions:
 
 env:
   INFINITO_CI_CONCURRENCY: ${{ vars.CI_CONCURRENCY }}
+  INFINITO_CI_DB_TOPOLOGY: ${{ (inputs.db_topology == true || inputs.db_topology == 'true') && 'true' || vars.INFINITO_CI_DB_TOPOLOGY }}
   INFINITO_CI_JOB_LIMIT: ${{ vars.CI_JOB_LIMIT }}
 
 jobs:

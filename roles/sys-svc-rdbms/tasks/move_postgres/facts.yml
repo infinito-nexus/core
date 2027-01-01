@@ -10,7 +10,7 @@
            if _dedicated_data.major | int >= _dedicated_database.versioned_since | int else '' }}
       image: "{{ lookup('database', _database_consumer_id, 'image') }}"
       libraries: "{{ _database_libraries }}"
-      container: "{{ lookup('database', _database_consumer_id, 'container') }}"
+      container: "{{ lookup('database', _database_consumer_id, 'own_container') }}"
       superuser: "{{ lookup('database', _database_consumer_id, 'username') }}"
       hosts: "{{ [_dedicated_data.host] if _dedicated_data.node else query('node_hosts') }}"
       limits: "{{ lookup('config', 'svc-db-postgres', 'services.postgres.upgrade') }}"

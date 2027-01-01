@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 import unittest
 
 from utils.cache.files import read_text
@@ -9,15 +10,19 @@ from . import PROJECT_ROOT
 from ._kv_shell import HELD, KV, LOGIN, SHELL, run
 
 PROGRAM = PROJECT_ROOT / "roles/web-app-openbao/files/python/kv_compare.py"
-COMPARE = (
+READ = (
     "sh",
     "-c",
     read_text(str(SHELL / "kv-compare.sh")),
     "openbao-kv-compare",
-    read_text(str(PROGRAM)),
     "tenant",
     "ws/ssh",
     *KV,
+)
+COMPARE = (
+    "sh",
+    "-c",
+    f"{shlex.join(READ)} | {shlex.join(('python3', '-c', read_text(str(PROGRAM))))}",
 )
 
 

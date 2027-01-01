@@ -8,7 +8,6 @@ import functools
 import io
 import os
 import re
-import sqlite3
 import tempfile
 import time
 from pathlib import Path
@@ -26,8 +25,10 @@ from .test_script import (
     FakeEngines,
     _age,
     _config,
+    _engine_layers,
     _rule,
     _suppressions,
+    grype_database,
 )
 
 OSV_SOURCE = f"{SCRIPT.WORK}/{CENTOS_TARGET.key}.osv.cdx.json"
@@ -56,13 +57,6 @@ CASES = {
 VERDICT = SCRIPT.verdict_inputs(_config(), _suppressions())
 DURATION = re.compile(r"^⏱️ (?P<label>.+): \d+\.\d+s$")
 GRYPE_CASES = ("grype", "runtime.grype")
-
-
-def grype_database(path: Path, built: dt.datetime) -> None:
-    with contextlib.closing(sqlite3.connect(path)) as db:
-        db.execute("CREATE TABLE db_metadata (build_timestamp TEXT)")
-        db.execute("INSERT INTO db_metadata VALUES (?)", (str(built),))
-        db.commit()
 
 
 class MissingEcosystemEngines(FakeEngines):
@@ -96,7 +90,8 @@ class TestReportReuse(TestCase):
         )
         self.images = {engine: f"{engine}:1" for engine in SCRIPT.ENGINES}
         self.image_ids = {
-            image: f"sha256:{engine}-1" for engine, image in self.images.items()
+            image: _engine_layers(f"sha256:{engine}-1")
+            for engine, image in self.images.items()
         }
         for engine in SCRIPT.SCANNERS:
             for marker in SCRIPT.DB_MARKERS[engine]:
@@ -200,14 +195,15 @@ class TestReportReuse(TestCase):
                     self._rescanned(
                         name,
                         functools.partial(
-                            self.image_ids.update, {image: "sha256:moved"}
+                            self.image_ids.update,
+                            {image: _engine_layers("sha256:moved")},
                         ),
                         CENTOS_TARGET,
                         VERDICT,
                     ),
                     1,
                 )
-                self.image_ids[image] = f"sha256:{engine}-1"
+                self.image_ids[image] = _engine_layers(f"sha256:{engine}-1")
 
     def test_a_changed_threshold_scans_again(self):
         strict = SCRIPT.verdict_inputs(_config(severity=STRICT), _suppressions())

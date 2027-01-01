@@ -1,6 +1,6 @@
 ---
 - name: "🔍 Resolve the {{ dashboard_instance.network }} Dashboard node + container"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: "{{ 'dashboard' | labelled(dashboard_instance.label, '-') }}"
     resolve_service_name: "{{ (lookup('container_service', DASHBOARD_APPLICATION_ID, 'dashboard') | labelled(dashboard_instance.label, '-')) if IS_SWARM_MODE else

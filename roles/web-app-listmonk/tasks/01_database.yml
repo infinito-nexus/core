@@ -1,6 +1,11 @@
 ---
 - name: 🔎 Check that the Listmonk database is reachable
-  shell: '{{ LISTMONK_EXEC_DATABASE }} -c "SELECT 1"'
+  ansible.builtin.shell:
+    cmd: >-
+      IFS= read -r PGPASSWORD || :; : "${PGPASSWORD:?arrived empty on stdin}" && export PGPASSWORD &&
+      {{ LISTMONK_EXEC_DATABASE }} -c "SELECT 1"
+    stdin: "{{ LISTMONK_DATABASE_PASSWORD }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
   register: listmonk_db_probe
   changed_when: false
   failed_when: false
@@ -10,14 +15,19 @@
     msg: |
       Listmonk database is not reachable.
 
-      Container: {{ lookup('database', application_id, 'container') }}
-      Database:  {{ lookup('database', application_id, 'name') }}
+      Instance: {{ lookup('database', application_id, 'instance') }}
+      Database: {{ lookup('database', application_id, 'name') }}
 
       Please ensure the shared PostgreSQL stack is running.
   when: listmonk_db_probe.rc != 0
 
 - name: ⏳ Wait for the listmonk container to seed schema and admin user
-  shell: "{{ LISTMONK_EXEC_DATABASE }} -tAc 'SELECT COUNT(*) FROM users'"
+  ansible.builtin.shell:
+    cmd: >-
+      IFS= read -r PGPASSWORD || :; : "${PGPASSWORD:?arrived empty on stdin}" && export PGPASSWORD &&
+      {{ LISTMONK_EXEC_DATABASE }} -tAc 'SELECT COUNT(*) FROM users'
+    stdin: "{{ LISTMONK_DATABASE_PASSWORD }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
   register: listmonk_seeded
   changed_when: false
   retries: 150

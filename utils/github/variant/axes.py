@@ -49,7 +49,7 @@ A row's position is its index in the uncapped discovery order, not its index
 inside a chunk, so slicing the list into chunks never changes what a row is
 assigned. A priority row, which deploys several mode/network combinations at
 once, walks the distro and filesystem rotations across those combinations
-rather than repeating one pair.
+rather than repeating one pair. The db topology axis lives in :mod:`.topology`.
 """
 
 from __future__ import annotations
@@ -76,7 +76,8 @@ from utils.github.variant.migration import (
 from utils.github.variant.network import (
     NETWORK_DEPLOY_MODES,
     disabled_services,
-    network_states,
+    offering,
+    rotated_network,
     row_pulls_tor,
     row_states,
 )
@@ -96,6 +97,10 @@ from utils.github.variant.pools import (
     MODES,
     rotate,
     runner_of,
+)
+from utils.github.variant.topology import (
+    matrix_keys,
+    topologies,
 )
 from utils.github.variant.vpn import rotated_vpn
 from utils.networks.reachability import NODE_MODES
@@ -182,6 +187,7 @@ def assign(
     architectures: Sequence[str] = ARCHITECTURES,
     vpn_mode: str = "auto",
     variants_per_app: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+    db_topology: bool = False,
     migration_mode: str = "disabled",
     baselines: Callable[[str, str, str, str], Baseline] | None = None,
 ) -> list[dict[str, str]]:
@@ -207,9 +213,14 @@ def assign(
             instead of substituting one. A wider pool leaves the kind a
             preference, because the matrix narrows every row to one anyway.
         vpn_mode: ``enforced`` meshes every swarm row, ``disabled`` none,
-            ``auto`` rotates.
+            ``auto`` rotates. An ``ha`` row is never meshed: the mesh hangs
+            off one ``svc-swarm-manager`` hub, and an HA lab runs three.
         variants_per_app: rendered variant configs per app, so a variant that
             switches the tor gate off is never offered a Tor network mode.
+        db_topology: whether the db topology axis is on
+            (:func:`resolve_db_topology`). Every entry carries
+            ``db_topology`` (empty off the axis or outside swarm) and
+            ``kill_primary``.
         migration_mode: ``auto`` rotates the migration axis over the rows
             whose role has a baseline, ``enabled`` migrates all of them,
             ``latest`` too but from the newest release, ``disabled`` none and
@@ -264,6 +275,7 @@ def assign(
         pin_filesystem = row.get("pin_filesystem")
         pin_architecture = row.get("pin_architecture")
         pin_vpn = row.get("pin_vpn")
+        pin_topology = row.get("pin_topology")
         pin_migration = row.get("pin_migration")
         offered_architectures = row_architectures(
             app, architectures, row.get("services", ())
@@ -293,6 +305,7 @@ def assign(
             pin_filesystem=pin_filesystem,
             pin_architecture=pin_architecture,
             pin_vpn=pin_vpn,
+            pin_topology=pin_topology,
             pin_migration=pin_migration,
             baselines=tags,
             migration_mode=migration_mode,
@@ -323,7 +336,7 @@ def assign(
                 )
             ]
         else:
-            modes = _offering(
+            modes = offering(
                 offered, pin_network, states=states, network_input=network_input
             )
             if pin_migration:
@@ -349,7 +362,7 @@ def assign(
                     ),
                 )
                 for state in (
-                    _rotated_network(
+                    rotated_network(
                         mode,
                         states=states,
                         network_input=network_input,
@@ -362,7 +375,26 @@ def assign(
                 )
             ]
         label = codec.encode(app, variant_csv)
-        for step, (mode, state, meshed, migrated) in enumerate(picked):
+        staged = dict.fromkeys(
+            (
+                mode,
+                state,
+                meshed and topology != "ha",
+                topology,
+                migrated and topology != "ha",
+            )
+            for mode, state, meshed, migrated in picked
+            for topology in topologies(
+                mode,
+                enabled=db_topology,
+                priority=priority,
+                position=position,
+                sweep=sweep,
+                pin=pin_topology
+                or ("standalone" if db_topology and pin_migration else None),
+            )
+        )
+        for step, (mode, state, meshed, topology, migrated) in enumerate(staged):
             upgradable = resolved[mode] if migrated else {}
             distro, architecture = draw_pair(
                 [pair for pair in pairs if pair[1] in upgradable]
@@ -390,6 +422,7 @@ def assign(
                 + to_emoji(distro)
                 + to_emoji(filesystem)
                 + to_emoji(architecture)
+                + (to_emoji(topology) if topology else "")
                 + to_emoji(engine)
                 + migration_glyph(migrated)
             )
@@ -404,9 +437,11 @@ def assign(
                 architecture,
                 meshed,
                 migrated,
+                db_topology=topology,
             )
             entries.extend(
                 {
+                    **matrix_keys(topology),
                     "apps": app,
                     "variant": variant_csv,
                     "mode": mode,
@@ -442,44 +477,3 @@ def assign(
                 for part in parts_of(app, variant_csv, mode)
             )
     return instructions.mark(instructions.one_per_deploy(entries), variants_per_app)
-
-
-def _offering(
-    offered: Sequence[str],
-    pin: str | None,
-    *,
-    states: Sequence[str],
-    network_input: str,
-) -> tuple[str, ...]:
-    """The modes the rotation may still draw from: the ones that can take the
-    pinned network mode, or any network mode the run's input leaves open.
-    Pinning ``tor``, or running the whole sweep on ``tor``, must not rotate a
-    row that also offers host onto host, where no onion exists."""
-    kept = []
-    for mode in offered:
-        allowed = network_states(mode, states=states, network_input=network_input)
-        if (pin in allowed) if pin is not None else allowed:
-            kept.append(mode)
-    return tuple(kept)
-
-
-def _rotated_network(
-    mode: str,
-    *,
-    states: Sequence[str],
-    network_input: str,
-    position: int,
-    sweep: int,
-    pin: str | None = None,
-) -> list[str]:
-    """The single network mode a regular row takes this sweep, or nothing when
-    the run's network input rules the row out. A pinned mode replaces the
-    rotation -- it was proven possible by :func:`check_pins` before we get
-    here. The rotation turns on ``sweep // 2`` so it does not flip in lockstep
-    with the deploy mode."""
-    allowed = network_states(mode, states=states, network_input=network_input)
-    if pin is not None:
-        return [pin]
-    if len(allowed) < 2:
-        return allowed
-    return [rotate(allowed, position, sweep // 2)]

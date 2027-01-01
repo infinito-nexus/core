@@ -1,0 +1,60 @@
+---
+# Param: _mariadb_ha_ready  instances that hold a full copy, at least one
+- name: "🏁 MariaDB HA | Get exactly one writer"
+  vars:
+    _mariadb_ha_writer_probe: >-
+      {{ lookup('path_absolute', 'roles/sys-svc-compose/files/shell/wait_single_writer.sh') }}
+      {{ entity_name | quote }} {{ (_mariadb_ha_ready | first).service | quote }}
+      {% for instance in MARIADB_INSTANCES.instances %}http://{{ instance.service }}:{{ MARIADB_ELECTOR_PORT }}/writer {% endfor %}
+  environment:
+    BIN_RESOLVE_CONTAINER_ID: "{{ BIN_RESOLVE_CONTAINER_ID }}"
+    BIN_WRITER_COUNT: "{{ BIN_WRITER_COUNT }}"
+  block:
+    - name: "🏁 MariaDB HA | Let a ready minority without a writer promote alone"
+      when: (_mariadb_ha_ready | length) <= ((MARIADB_INSTANCES.instances | length) // 2)
+      block:
+        - name: "🔍 MariaDB HA | Look for a writer that a majority elected"
+          ansible.builtin.script: "{{ _mariadb_ha_writer_probe }}"
+          register: _mariadb_ha_writer_found
+          until: _mariadb_ha_writer_found.rc == 0
+          retries: 10
+          delay: 3
+          changed_when: false
+          failed_when: false
+          delegate_to: "{{ (_mariadb_ha_ready | first).host }}"
+          when: _mariadb_ha_ready | length > 1
+
+        - name: "⏳ MariaDB HA | Wait until every full instance answers"
+          ansible.builtin.shell: |
+            container exec -i {{ lookup('container_address', application_id, entity_name, instance=item) }} {{ MARIADB_HA_SQL }}
+          args:
+            stdin: "{{ lookup('file', role_path ~ '/files/sql/health_probe.sql') }}"
+          register: _mariadb_ha_answers
+          until: _mariadb_ha_answers.rc == 0
+          retries: 60
+          delay: 5
+          changed_when: false
+          delegate_to: "{{ item.host }}"
+          loop: "{{ _mariadb_ha_ready }}"
+          loop_control:
+            label: "{{ item.service }}"
+          when: _mariadb_ha_writer_found is skipped or 'writers=0 ' in _mariadb_ha_writer_found.stdout
+
+        - name: "🏁 MariaDB HA | Let a ready minority elect a seeding writer"
+          ansible.builtin.shell: |
+            container exec {{ lookup('container_address', application_id, entity_name, instance=item) }} touch {{ MARIADB_HA_BOOTSTRAP_MARKER | quote }}
+          changed_when: true
+          delegate_to: "{{ item.host }}"
+          loop: "{{ _mariadb_ha_ready }}"
+          loop_control:
+            label: "{{ item.service }}"
+          when: _mariadb_ha_answers is not skipped
+
+    - name: "⏳ MariaDB HA | Wait until exactly one elector holds the writer lease"
+      ansible.builtin.script: "{{ _mariadb_ha_writer_probe }}"
+      register: _mariadb_ha_writer_wait
+      until: _mariadb_ha_writer_wait.rc == 0
+      retries: 60
+      delay: 3
+      changed_when: false
+      delegate_to: "{{ (_mariadb_ha_ready | first).host }}"

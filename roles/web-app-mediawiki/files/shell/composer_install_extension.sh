@@ -11,7 +11,7 @@
 #   composer_install_extension.sh MW_USER HTML_DIR EXT_NAME EXT_BRANCH
 #
 # Required env, supplied by the calling Ansible task:
-#   MW_CID                     resolved container id (resolve_host_cid), local to this node
+#   MW_CID                     resolved container id (swarm/resolve/host_cid.yml), local to this node
 #   MEDIAWIKI_EXT_HELPER_DIR   node-side directory holding the staged helpers
 set -euo pipefail
 

@@ -1,0 +1,54 @@
+---
+- name: "🧩 POSTGRES | Load the container runtime the member check talks to"
+  ansible.builtin.include_role:
+    name: sys-svc-container
+    public: false
+  when: run_once_sys_svc_container is not defined
+
+- name: "🔍 POSTGRES | Resolve the data volume of every member"
+  ansible.builtin.command:
+    argv:
+      - container
+      - volume
+      - inspect
+      - --format
+      - "{{ '{{' }} .Mountpoint {{ '}}' }}"
+      - "{{ item.volume }}"
+  register: postgres_member_volumes
+  changed_when: false
+  failed_when:
+    - postgres_member_volumes.rc != 0
+    - not (postgres_member_volumes.stderr | lower is search('no such volume|volume .* not found'))
+  ignore_unreachable: true
+  delegate_to: "{{ item.host }}"
+  loop: "{{ POSTGRES_INSTANCES.instances }}"
+  loop_control:
+    label: "{{ item.service }}"
+
+- name: "🔍 POSTGRES | Detect the major in the data volume of every member"
+  ansible.builtin.script:
+    cmd: >-
+      python/cluster.py detect
+      --root {{ item.stdout | trim | quote }}
+      --target {{ POSTGRES_VERSION_MAJOR | quote }}
+  register: postgres_member_clusters
+  changed_when: false
+  delegate_to: "{{ item.item.host }}"
+  loop: "{{ postgres_member_volumes.results | selectattr('rc', 'defined') | selectattr('rc', 'equalto', 0) | list }}"
+  loop_control:
+    label: "{{ item.item.service }}"
+
+- name: "🛡️ POSTGRES | Refuse a new major in the HA form"
+  ansible.builtin.assert:
+    that: postgres_members_behind | length == 0
+    fail_msg: >-
+      PostgreSQL {{ POSTGRES_VERSION_MAJOR }} is pinned, but the volumes of {{ postgres_members_behind | join(', ') }}
+      hold an older major. The automatic upgrade runs on a standalone server only, because the other members
+      of an HA cluster keep writing meanwhile. An engine that still runs standalone: take the added hosts out
+      of the {{ application_id }} group, deploy, then add them again. An HA cluster: keep its current major
+      pinned, or go back to standalone through backup and restore. PostgreSQL and its data are unchanged.
+    quiet: true
+  vars:
+    postgres_members_behind: >-
+      {{ postgres_member_clusters.results | selectattr('stdout', 'defined')
+         | selectattr('stdout', 'search', '"state": "upgrade"') | map(attribute='item.item.service') | list }}

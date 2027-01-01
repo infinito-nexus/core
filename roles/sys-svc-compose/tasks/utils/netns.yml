@@ -1,10 +1,10 @@
 ---
 # Set <prefix>_NETNS_ENTER, an argv prefix that runs a host binary inside the
-# network namespace of a container already resolved by swarm/resolve_host_cid.yml,
+# network namespace of a container already resolved by swarm/resolve/host_cid.yml,
 # and <prefix>_NETNS_PYTHON, that prefix running host python3 on stdin.
 # Run them on <prefix>_HOST_NODE with become.
 #
-# Param: netns_output_prefix - prefix of resolve_host_cid; reads <prefix>_HOST_NODE / <prefix>_LOCAL_CID
+# Param: netns_output_prefix - prefix of swarm/resolve/host_cid.yml; reads <prefix>_HOST_NODE / <prefix>_LOCAL_CID
 - name: "🔍 netns | resolve the network namespace pid for {{ netns_output_prefix }}"
   ansible.builtin.command:
     argv:

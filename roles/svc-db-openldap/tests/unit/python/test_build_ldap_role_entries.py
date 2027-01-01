@@ -244,9 +244,7 @@ class TestBuildLdapRoleEntriesTenantAware(unittest.TestCase):
         }
         entries = build_ldap_role_entries(self.applications, self.users, LDAP_FIXTURE)
         emitted = {
-            dn
-            for dn in entries
-            if dn.split(",", 1)[0].endswith("-administrator")
+            dn for dn in entries if dn.split(",", 1)[0].endswith("-administrator")
         }
         expected = {
             f"cn={role_group_cn('web-app-wordpress', r['tenant'], r['role'])},"

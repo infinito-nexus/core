@@ -87,7 +87,9 @@ class TestSbomCacheAcrossNodes(TestCase):
         )
 
     def _engines(self, layout, syft_id=SYFT_ID):
-        return fixtures.FakeEngines(layout, {}, image_ids={SYFT: syft_id})
+        return fixtures.FakeEngines(
+            layout, {}, image_ids={SYFT: fixtures._engine_layers(syft_id)}
+        )
 
     def _scan(self, node, images, *, targets=None, runner=None, **layout):
         layout = self._layout(node, **layout)
@@ -104,7 +106,9 @@ class TestSbomCacheAcrossNodes(TestCase):
 
     def _cached(self, node, image):
         layout = self._layout(node)
-        tag = fixtures.SCRIPT.sbom_fingerprint(layout, SYFT_ID)
+        tag = fixtures.SCRIPT.sbom_fingerprint(
+            layout, fixtures.SCRIPT.layer_key([SYFT_ID])
+        )
         return fixtures.SCRIPT.sbom_paths(
             dataclasses.replace(layout, sbom_tag=tag), self._targets(node, [image])[0]
         )

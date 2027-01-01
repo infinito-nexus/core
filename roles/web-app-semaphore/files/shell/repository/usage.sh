@@ -27,6 +27,7 @@ guard_workspace_inventory "${inventory}"
 workdir="$(mktemp -d)"
 trap 'rm -rf "${workdir}"' EXIT
 install -d -m 0700 "${workdir}/hosts"
+# nocheck: inline-python  the unit test runs a copy of this script beside lib.sh alone, where a helper file would be missing
 python3 -c 'import json, sys
 json.dump({"ansible_connection": "local", "usage_result_dir": sys.argv[1], "usage_workspace_domain": sys.argv[2]}, sys.stdout)' \
 	"${workdir}/hosts" "ws-${WORKSPACE}.${WORKSPACE_DNS_ZONE}" >"${workdir}/operation.json"
@@ -38,6 +39,7 @@ echo "${SCRIPT}: counting the active people on ${limit}"
 	python3 "${HELPERS_DIR}/bao/preflight.py" "${inventory}" \
 		ansible-playbook -i "${inventory}" playbook-usage.yml --limit "${limit}" -e "@${workdir}/operation.json"
 )
+# nocheck: inline-python  the unit test runs a copy of this script beside lib.sh alone, where a helper file would be missing
 python3 -c 'import json, os, sys
 workspace, counted_at, directory = sys.argv[1:]
 hosts = []

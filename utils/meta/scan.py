@@ -109,9 +109,10 @@ def _subnet_at(node: object, *keys: str) -> str | None:
 def iter_subnets() -> Iterable[tuple[str, ipaddress.IPv4Network]]:
     """Yield ``(owner, subnet)`` for every subnet a role pins.
 
-    ``owner`` is the role for its ``local.subnet`` and ``<role>:stream_relay``
-    for the subnet of its stream relay network, so the allocator and the pool
-    lint see both.
+    ``owner`` is the role for its ``local.subnet``, ``<role>:stream_relay``
+    for the subnet of its stream relay network and ``<role>:internal`` for
+    the subnet of its engine-internal overlay, so the allocator and the pool
+    lint see all three.
     """
     for role_dir in iter_role_dirs():
         networks = _load_yaml(role_dir / ROLE_FILE_META_NETWORKS)
@@ -120,6 +121,10 @@ def iter_subnets() -> Iterable[tuple[str, ipaddress.IPv4Network]]:
             (
                 f"{role_dir.name}:{STREAM_RELAY}",
                 _subnet_at(networks, "overlay", STREAM_RELAY, "subnet"),
+            ),
+            (
+                f"{role_dir.name}:internal",
+                _subnet_at(networks, "internal", "subnet"),
             ),
         )
         for owner, subnet_str in pinned:

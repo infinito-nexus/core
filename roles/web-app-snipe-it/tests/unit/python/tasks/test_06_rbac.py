@@ -4,22 +4,26 @@ from __future__ import annotations
 import copy
 import re
 import unittest
+from typing import TYPE_CHECKING
 
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_USERS, ROLE_FILE_VARS_MAIN
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 ROLE = PROJECT_ROOT / "roles/web-app-snipe-it"
 RBAC_TASKS = ROLE / "tasks/06_rbac.yml"
 WEB_USER = "SNIPE_IT_WEB_USER"
 WEB_USER_LOOKUP = re.compile(r"\{\{ lookup\('users', '([^']+)'\)\.username \}\}")
-CONVERGE_EXEC = "container exec {{ SNIPE_IT_CONTAINER_ADDRESS }} sh -c"
+CONVERGE_EXEC = "container exec -i {{ SNIPE_IT_LOCAL_CID | quote }} sh -s --"
 CONVERGE_ARGS = (
-    "_ {{ SNIPE_IT_WEB_USER | quote }} {{ SNIPE_IT_LDAP_LOG_PATH | quote }} "
+    "{{ SNIPE_IT_WEB_USER | quote }} {{ SNIPE_IT_LDAP_LOG_PATH | quote }} "
     "{{ SNIPE_IT_FILE_CACHE_PATH | quote }}"
 )
-CONVERGE_SCRIPT = re.compile(r"sh -c '(.*)' _ ", re.DOTALL)
+CONVERGE_SCRIPT = re.compile(r"^\{\{ lookup\('file', '([^']+)'\) \}\}$")
 STACK_HOST_GATE = "IS_STACK_HOST | bool"
 
 
@@ -79,9 +83,10 @@ def _rbac_tasks() -> list[dict]:
     return load_yaml_any(str(RBAC_TASKS), default_if_missing=[])
 
 
-def _converge_script() -> str:
-    task = _rbac_tasks()[_converge_index(_rbac_tasks())]
-    return CONVERGE_SCRIPT.search(task["ansible.builtin.shell"]["cmd"]).group(1)
+def _converge_script() -> Path:
+    tasks = _rbac_tasks()
+    stdin = tasks[_converge_index(tasks)]["args"]["stdin"]
+    return ROLE / "files" / CONVERGE_SCRIPT.match(stdin).group(1)
 
 
 class TestLdapLogConverge(unittest.TestCase):

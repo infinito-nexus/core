@@ -63,6 +63,11 @@ on:
           - "clearnet"
           - "tor"
           - "multi"
+      db_topology:
+        description: "🔱 Alternate Swarm rows between standalone and HA databases"
+        required: false
+        default: false
+        type: boolean
       vpn:
         description: "🚇 WireGuard axis for swarm; auto rotates, the others hold every row"
         required: false
@@ -125,6 +130,18 @@ on:
           - "rotate"
           - "compose"
           - "swarm"
+      failover:
+        description: "🗄️ Failover suite of the HA databases; 'auto' follows the variable"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - "auto"
+          - "all"
+          - "postgres"
+          - "mariadb"
+          - "redis"
+          - "openldap"
 permissions:
   contents: read
 
@@ -154,7 +171,9 @@ jobs:
       workspace: ${{ inputs.workspace }}
       workspace_track: ${{ inputs.workspace_track }}
       network: ${{ inputs.network }}
+      db_topology: ${{ inputs.db_topology && 'true' || '' }}
       vpn: ${{ inputs.vpn }}
       migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
+      failover: ${{ inputs.failover }}
     secrets: inherit

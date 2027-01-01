@@ -22,8 +22,13 @@
 
 - name: 🔎 List the Listmonk accounts and their Super Admin role
   ansible.builtin.shell:
-    cmd: "{{ LISTMONK_EXEC_DATABASE }} -v ON_ERROR_STOP=1 -tAq"
-    stdin: "{{ lookup('file', 'sql/admin_accounts.sql') }}"
+    cmd: >-
+      IFS= read -r PGPASSWORD || :; : "${PGPASSWORD:?arrived empty on stdin}" && export PGPASSWORD &&
+      {{ LISTMONK_EXEC_DATABASE }} -v ON_ERROR_STOP=1 -tAq
+    stdin: |-
+      {{ LISTMONK_DATABASE_PASSWORD }}
+      {{ lookup('file', 'sql/admin_accounts.sql') }}
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
   register: listmonk_admin_accounts
   changed_when: false
 
@@ -35,6 +40,9 @@
 
 - name: 🔄 Update administrator email and password login in Listmonk (as superuser)
   shell: |
+    IFS= read -r PGPASSWORD || :
+    : "${PGPASSWORD:?arrived empty on stdin}"
+    export PGPASSWORD
     {{ LISTMONK_EXEC_DATABASE }} -v ON_ERROR_STOP=1 << 'EOSQL'
     UPDATE users
     SET email = '{{ LISTMONK_ADMIN_EMAIL }}',
@@ -43,18 +51,21 @@
     EOSQL
   args:
     executable: /bin/bash
+    stdin: "{{ LISTMONK_DATABASE_PASSWORD }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: 🔑 Ensure the Listmonk Super Admin exists and accepts the declared password
   ansible.builtin.shell:
     cmd: >-
-      IFS= read -r LISTMONK_REALIGN_PASSWORD && : "${LISTMONK_REALIGN_PASSWORD:?arrived empty on stdin}" && export LISTMONK_REALIGN_PASSWORD &&
+      IFS= read -r PGPASSWORD || :; : "${PGPASSWORD:?arrived empty on stdin}" && export PGPASSWORD &&
       {{ LISTMONK_EXEC_DATABASE }} -v ON_ERROR_STOP=1
       -v login={{ LISTMONK_ADMIN_USERNAME | quote }}
       -v email={{ LISTMONK_ADMIN_EMAIL | quote }}
       -v password_login={{ LISTMONK_LOGIN_NATIVE | bool | string | lower }}
       -v create={{ 'true' if listmonk_admin_plan == 'create' else 'false' }}
     stdin: |-
-      {{ LISTMONK_ADMIN_PASSWORD }}
+      {{ LISTMONK_DATABASE_PASSWORD }}
+      \set pw '{{ LISTMONK_ADMIN_PASSWORD | replace('\\', '\\\\') | replace("'", "''") }}'
       {{ lookup('file', 'sql/realign_admin_credential.sql') }}
   register: listmonk_admin_password
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
@@ -66,9 +77,13 @@
 - name: "⬇️ Read the managed Listmonk settings"
   ansible.builtin.shell:
     cmd: >-
+      IFS= read -r PGPASSWORD || :; : "${PGPASSWORD:?arrived empty on stdin}" && export PGPASSWORD &&
       {{ LISTMONK_EXEC_DATABASE }} -v ON_ERROR_STOP=1 -tAq
       -v forms={{ LISTMONK_PREFIXED_FORMS | to_json | quote }}
-    stdin: "{{ lookup('file', 'sql/select/managed_settings.sql') }}"
+    stdin: |-
+      {{ LISTMONK_DATABASE_PASSWORD }}
+      {{ lookup('file', 'sql/select/managed_settings.sql') }}
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
   register: listmonk_settings_stored
   changed_when: false
 
@@ -79,8 +94,13 @@
 
 - name: 📌 Apply every Listmonk setting that differs, in one psql run
   ansible.builtin.shell:
-    cmd: "{{ LISTMONK_EXEC_DATABASE }} -v ON_ERROR_STOP=1"
-    stdin: "{{ lookup('template', 'sql/apply_settings.sql.j2') }}"
+    cmd: >-
+      IFS= read -r PGPASSWORD || :; : "${PGPASSWORD:?arrived empty on stdin}" && export PGPASSWORD &&
+      {{ LISTMONK_EXEC_DATABASE }} -v ON_ERROR_STOP=1
+    stdin: |-
+      {{ LISTMONK_DATABASE_PASSWORD }}
+      {{ lookup('template', 'sql/apply_settings.sql.j2') }}
+    executable: /bin/bash
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
   register: listmonk_settings
   changed_when: "'UPDATE 0' not in listmonk_settings.stdout"

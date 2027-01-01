@@ -68,6 +68,8 @@
         argv: "{{ TEST_E2E_PLAYWRIGHT_RBAC_SYNC_START }}"
       changed_when: true
       become: true
+      delegate_to: "{{ item }}"
+      loop: "{{ TEST_E2E_PLAYWRIGHT_RBAC_SYNC_NODES }}"
       when: _playwright_rbac_hooked | bool
 
     - name: ▶️ Stage Playwright for each detected role
@@ -103,6 +105,8 @@
         argv: "{{ TEST_E2E_PLAYWRIGHT_RBAC_SYNC_STOP }}"
       changed_when: true
       become: true
+      delegate_to: "{{ item }}"
+      loop: "{{ TEST_E2E_PLAYWRIGHT_RBAC_SYNC_NODES }}"
       when: _playwright_rbac_hooked | bool
 
     - name: 🧹 Remove any handed-over container the scheduler did not stop

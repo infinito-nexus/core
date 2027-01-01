@@ -10,6 +10,7 @@ Environment:
     MYSQL_PWD: password of the Pixelfed database user, forwarded by name.
     PIXELFED_DB_USER: the Pixelfed database user.
     PIXELFED_DB_NAME: the Pixelfed database.
+    PIXELFED_DB_HOST, PIXELFED_DB_PORT: the HA write endpoint; empty in standalone form.
     RBAC_ADMINISTRATORS: JSON list of the administrator role's members.
     PIXELFED_RBAC_KEPT: JSON list of usernames whose flag the run never changes.
 
@@ -29,6 +30,17 @@ SELECT_USERS = (
 SELECT_MAPPINGS = "SELECT JSON_OBJECT('user_id', user_id, 'oidc_id', oidc_id) FROM user_oidc_mappings;"
 
 
+def endpoint(environ):
+    """Return the ``-h``/``-P`` arguments of the HA write endpoint, else none.
+
+    Args:
+        environ: the process environment.
+    """
+    host = environ.get("PIXELFED_DB_HOST", "")
+    port = environ.get("PIXELFED_DB_PORT", "")
+    return [*(["-h", host] if host else []), *(["-P", port] if port else [])]
+
+
 def mariadb(environ, run, sql):
     """Return the output lines of one ``mariadb`` call in the database container.
 
@@ -45,6 +57,7 @@ def mariadb(environ, run, sql):
         "MYSQL_PWD",
         environ["RBAC_SYNC_CID"],
         "mariadb",
+        *endpoint(environ),
         "-u",
         environ["PIXELFED_DB_USER"],
         "-D",

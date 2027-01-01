@@ -222,6 +222,7 @@ def render_compose_networks(
     internal: tuple[str, ...] = (),
     internal_only: bool = False,
     bridge_mtu: int | None = None,
+    engine_overlay: bool = False,
 ) -> str:
     """
     Args:
@@ -240,6 +241,9 @@ def render_compose_networks(
         bridge_mtu: MTU every bridge network carries, ``default`` and
             ``internal`` alike, the nested daemon's MTU under
             Docker-in-Docker; None leaves Docker's 1500.
+        engine_overlay: also declare the stack-scoped, non-attachable
+            engine-internal overlay ``internal`` on
+            ``networks.internal.subnet`` (swarm only).
 
     Returns:
         The top-level ``networks:`` block, or ``""`` when it holds none.
@@ -299,9 +303,64 @@ def render_compose_networks(
                     lines.append(f"        - subnet: {subnet}")
             lines.extend(_bridge_mtu_lines(bridge_mtu))
 
+    if engine_overlay and deployment_mode == "swarm":
+        subnet = lookup_config(application_id, "networks.internal.subnet", "")
+        if not subnet:
+            raise ValueError(
+                f"{application_id}: the internal overlay needs networks.internal.subnet"
+            )
+        lines.append("  internal:")
+        lines.append("    driver: overlay")
+        lines.append("    driver_opts:")
+        lines.append(f'      encrypted: "{"true" if swarm_encrypted else "false"}"')
+        lines.append("    ipam:")
+        lines.append("      driver: default")
+        lines.append("      config:")
+        lines.append(f"        - subnet: {subnet}")
+
     return _close_networks(
         lines, tuple(internal), deployment_mode, swarm_encrypted, bridge_mtu
     )
+
+
+def _alias_lines(aliases: list[str] | None) -> list[str]:
+    """Args:
+        aliases: the names of a service on one network.
+
+    Returns:
+        The lines under the network key: the aliases, or ``{}`` for none.
+    """
+    if not aliases:
+        return ["    {}"]
+    return ["    aliases:", *(f"      - {alias}" for alias in aliases)]
+
+
+def _joins(
+    att: dict[str, Any],
+    own_network_only: bool,
+    reverse_proxy: bool,
+    roles_only: list[str] | None,
+    roles_exclude: list[str] | None,
+) -> bool:
+    """Args:
+        att: one attachment of ``_compute_attachments``.
+        own_network_only, reverse_proxy, roles_only, roles_exclude: as in
+            :func:`render_container_networks`.
+
+    Returns:
+        Whether the service joins the attachment's network.
+    """
+    if att["is_provider"] and att["topology"] == "default_net":
+        return False
+    if (
+        own_network_only
+        and not att["is_provider"]
+        and not (reverse_proxy and att["role"] == REVERSE_PROXY_APPLICATION_ID)
+    ):
+        return False
+    if roles_only is not None and att["role"] not in roles_only:
+        return False
+    return not (roles_exclude and att["role"] in roles_exclude)
 
 
 def render_container_networks(
@@ -320,6 +379,11 @@ def render_container_networks(
     egress: bool = False,
     serves: tuple[str, ...] = (),
     aliases: list[str] | None = None,
+    engine_overlay: bool = False,
+    engine_overlay_aliases: list[str] | None = None,
+    roles_only: list[str] | None = None,
+    roles_exclude: list[str] | None = None,
+    include_default: bool = True,
     reach: tuple[str, ...] = (),
 ) -> str:
     """
@@ -342,6 +406,14 @@ def render_container_networks(
         serves: role-private internal networks the service joins next to
             its role networks, so their members reach it by service name.
         aliases: extra names of the service on the role's default network.
+        engine_overlay: also attach the engine-internal overlay ``internal``
+            (swarm only).
+        engine_overlay_aliases: names of the service that resolve on the
+            engine overlay alone.
+        roles_only: keep only attachments to these provider roles.
+        roles_exclude: drop attachments to these provider roles.
+        include_default: attach the stack ``default`` network when it is
+            rendered.
         reach: with ``egress``, the hosts the egress forwards to; it also
             joins each role network named like one of them, so it reaches a
             provider by its service name. Hosts naming no role network are
@@ -380,24 +452,16 @@ def render_container_networks(
     if aliases:
         default_aliases = list(dict.fromkeys([*default_aliases, *aliases]))
     lines: list[str] = ["networks:"]
+    if engine_overlay and deployment_mode == "swarm":
+        lines += ["  internal:", *_alias_lines(engine_overlay_aliases)]
     for att in attachments:
-        if att["is_provider"] and att["topology"] == "default_net":
+        if not _joins(att, own_network_only, reverse_proxy, roles_only, roles_exclude):
             continue
-        if (
-            own_network_only
-            and not att["is_provider"]
-            and not (reverse_proxy and att["role"] == REVERSE_PROXY_APPLICATION_ID)
-        ):
-            continue
-        lines.append(f"  {att.get('network') or entity_name(att['role'])}:")
-        aliases = att["aliases"]
-        if att["is_provider"] and not provider_self_alias:
-            aliases = []
-        if aliases:
-            lines.append("    aliases:")
-            lines.extend(f"      - {alias}" for alias in aliases)
-        else:
-            lines.append("    {}")
+        shown = [] if att["is_provider"] and not provider_self_alias else att["aliases"]
+        lines += [
+            f"  {att.get('network') or entity_name(att['role'])}:",
+            *_alias_lines(shown),
+        ]
 
     if isinstance(serves, str):
         raise TypeError(f"serves must list network names, not the string {serves!r}")
@@ -410,13 +474,12 @@ def render_container_networks(
             return ""
         return "\n" + "\n".join(lines)
 
-    if not _drops_default(application_id, attachments, lookup_database):
+    if include_default and not _drops_default(
+        application_id, attachments, lookup_database
+    ):
+        lines.append("  default:")
         if default_aliases:
-            lines.append("  default:")
-            lines.append("    aliases:")
-            lines.extend(f"      - {alias}" for alias in default_aliases)
-        else:
-            lines.append("  default:")
+            lines += _alias_lines(default_aliases)
 
     if len(lines) == 1:
         return ""

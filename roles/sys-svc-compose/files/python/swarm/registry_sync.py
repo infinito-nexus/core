@@ -5,20 +5,27 @@ import argparse
 import json
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import yaml
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 PULL_TIMEOUT = 1800
+WORKERS = 4
 
 
 def run(cmd: list[str], timeout: int = 600) -> int:
     print(f">>> {' '.join(cmd)}", file=sys.stderr)
     try:
-        return subprocess.run(cmd, check=False, timeout=timeout).returncode
+        done = subprocess.run(cmd, check=False, timeout=timeout)
     except subprocess.TimeoutExpired:
         print(f">>> TIMEOUT after {timeout}s: {' '.join(cmd)}", file=sys.stderr)
         return 124
+    return done.returncode
 
 
 def manifest_exists(image: str) -> bool:
@@ -29,6 +36,36 @@ def manifest_exists(image: str) -> bool:
         stderr=subprocess.DEVNULL,
     ).returncode
     return rc == 0
+
+
+def pull_and_tag(upstream: str, image: str) -> None:
+    rc = run(["docker", "pull", upstream], timeout=PULL_TIMEOUT)
+    if rc != 0:
+        raise RuntimeError(f"docker pull {upstream} failed (rc={rc})")
+    rc = run(["docker", "tag", upstream, image])
+    if rc != 0:
+        raise RuntimeError(f"docker tag {upstream} {image} failed (rc={rc})")
+
+
+def push(image: str, image_id: str, pushed_id: str) -> None:
+    if manifest_exists(image) and pushed_id == image_id:
+        print(f">>> skip push (already in registry): {image}", file=sys.stderr)
+        return
+    rc = run(["docker", "push", image])
+    if rc != 0:
+        raise RuntimeError(f"docker push {image} failed (rc={rc})")
+
+
+def in_parallel(job: Callable[..., None], arguments: list[tuple]) -> None:
+    """Run *job* for every argument tuple, ``WORKERS`` at a time.
+
+    Args:
+        job: one pull or push; raises on failure.
+        arguments: positional arguments of each call.
+    """
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        for future in [pool.submit(job, *args) for args in arguments]:
+            future.result()
 
 
 def local_image_id(image: str) -> str:
@@ -72,15 +109,6 @@ def _label_image_id(svc: dict, image_id: str) -> bool:
     return True
 
 
-def _pull_and_tag(upstream: str, image: str) -> None:
-    rc = run(["docker", "pull", upstream], timeout=PULL_TIMEOUT)
-    if rc != 0:
-        raise RuntimeError(f"docker pull {upstream} failed (rc={rc})")
-    rc = run(["docker", "tag", upstream, image])
-    if rc != 0:
-        raise RuntimeError(f"docker tag {upstream} {image} failed (rc={rc})")
-
-
 def seed(*, images: list[str], prefix: str) -> int:
     """
     Args:
@@ -98,7 +126,7 @@ def seed(*, images: list[str], prefix: str) -> int:
             print(f">>> skip seed (already in registry): {image}", file=sys.stderr)
             continue
         upstream = image[len(prefix) :]
-        _pull_and_tag(upstream, image)
+        pull_and_tag(upstream, image)
         rc = run(["docker", "push", image])
         if rc != 0:
             raise RuntimeError(f"docker push {image} failed (rc={rc})")
@@ -138,7 +166,6 @@ def sync(*, compose_file: Path, prefix: str) -> int:
             upstream = image[len(prefix) :]
             if "build" in svc or manifest_exists(image) or upstream in locally_built:
                 continue
-            _pull_and_tag(upstream, image)
             pulled.append((upstream, image))
             continue
 
@@ -158,8 +185,9 @@ def sync(*, compose_file: Path, prefix: str) -> int:
         changed = True
         if manifest_exists(new_image):
             continue
-        _pull_and_tag(image, new_image)
         pulled.append((image, new_image))
+
+    in_parallel(pull_and_tag, list(dict.fromkeys(pulled)))
 
     for svc in services.values():
         if not isinstance(svc, dict) or not isinstance(svc.get("image"), str):
@@ -178,16 +206,18 @@ def sync(*, compose_file: Path, prefix: str) -> int:
 
     pushed_file = compose_file.parent / ".pushed-images.json"
     pushed = json.loads(pushed_file.read_text()) if pushed_file.is_file() else {}
-    for image in targets:
-        image_id = (
-            local_image_id(image) if image.removeprefix(prefix) in locally_built else ""
+    pending = [
+        (
+            image,
+            local_image_id(image)
+            if image.removeprefix(prefix) in locally_built
+            else "",
+            pushed.get(image, ""),
         )
-        if manifest_exists(image) and pushed.get(image, "") == image_id:
-            print(f">>> skip push (already in registry): {image}", file=sys.stderr)
-            continue
-        rc = run(["docker", "push", image])
-        if rc != 0:
-            raise RuntimeError(f"docker push {image} failed (rc={rc})")
+        for image in dict.fromkeys(targets)
+    ]
+    in_parallel(push, pending)
+    for image, image_id, _ in pending:
         if image_id:
             pushed[image] = image_id
     pushed_file.write_text(json.dumps(pushed, indent=2, sort_keys=True))

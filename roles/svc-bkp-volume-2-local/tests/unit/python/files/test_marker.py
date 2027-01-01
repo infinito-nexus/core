@@ -4,7 +4,7 @@ import importlib.util
 import os
 import tempfile
 from pathlib import Path
-from unittest import TestCase, main
+from unittest import TestCase, main, mock
 
 from . import PROJECT_ROOT
 
@@ -53,6 +53,26 @@ class TestMarkerSql(TestCase):
 
     def test_the_read_statement_names_the_same_table(self):
         self.assertIn(SCRIPT.MARKER_TABLE, SCRIPT.read_sql())
+
+
+class TestSql(TestCase):
+    """How a statement reaches an engine that asks for a password."""
+
+    def test_the_client_gets_the_password_but_no_argument_shows_it(self):
+        for engine, variable in SCRIPT.PASSWORD_ENV.items():
+            with (
+                self.subTest(engine=engine),
+                mock.patch.dict(os.environ),
+                mock.patch.object(
+                    SCRIPT.recovery_docker, "_run", return_value="dr-1-2\n"
+                ) as run,
+            ):
+                found = SCRIPT.sql(engine, "db", "app", "pass word", "shop", "SELECT 1")
+                argv = run.call_args.args[0]
+                self.assertEqual(found, "dr-1-2")
+                self.assertEqual(os.environ[variable], "pass word")
+                self.assertEqual(argv[1:5], ["exec", "-e", variable, "db"])
+                self.assertFalse([part for part in argv if "pass word" in part])
 
 
 class TestFileVolumes(TestCase):
