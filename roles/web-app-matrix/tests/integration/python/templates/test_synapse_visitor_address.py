@@ -13,6 +13,7 @@ from jinja2 import (
     select_autoescape,
 )
 
+from tests.utils.templating import bind_any
 from utils.cache.files import read_text
 
 from . import PROJECT_ROOT
@@ -76,6 +77,9 @@ def vhost(flavor: str) -> list:
         lookup=lambda name, *_terms, **_options: (
             "proxy_pass http://matrix;" if name == "proxy_pass" else ""
         ),
+        query=lambda _name, *terms, **options: bind_any(False)(*terms, **options),
+        application_id="web-app-matrix",
+        MATRIX_FEDERATION_PORT=8448,
         MATRIX_CONFERENCING_ELEMENT_CALL=True,
     )
     (server,) = block(iter(TOKEN.findall(rendered)))
