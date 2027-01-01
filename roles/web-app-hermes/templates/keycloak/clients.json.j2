@@ -1,0 +1,10 @@
+{% from 'roles/web-app-keycloak/templates/import/clients/consumer.json.j2' import login_client with context %}
+{{ login_client(
+     application_id='web-app-hermes',
+     client_id=lookup('config', 'web-app-hermes', 'services.sso.oidc.clients.web'),
+     name='Hermes',
+     secret=lookup('config', 'web-app-hermes', 'secrets.credentials.oidc_client_secret'),
+     login_url=false,
+     audience=false,
+     scopes=[],
+     redirect_path='/auth/callback') }}
