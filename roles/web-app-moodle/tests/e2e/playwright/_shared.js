@@ -1,5 +1,6 @@
 const { expect } = require("@playwright/test");
 const {
+  accountTokens,
   decodeDotenvQuotedValue,
   gotoOnion,
   installCspViolationObserver,
@@ -20,7 +21,6 @@ const USER_TOUR_END = '[data-role="flexitour-step"] [data-role="end"]';
 const env = {
   moodleBaseUrl: normalizeBaseUrl(process.env.APP_BASE_URL),
   oidcIssuerUrl: normalizeBaseUrl(process.env.OIDC_ISSUER_URL || ""),
-  oidcClientId: decodeDotenvQuotedValue(process.env.OIDC_CLIENT_ID || ""),
   adminUsername: decodeDotenvQuotedValue(process.env.ADMIN_USERNAME),
   adminPassword: decodeDotenvQuotedValue(process.env.ADMIN_PASSWORD),
   adminNativePassword: decodeDotenvQuotedValue(process.env.ADMIN_NATIVE_PASSWORD || ""),
@@ -32,8 +32,6 @@ const env = {
 };
 
 /**
- * Open an authenticated site-administrator session.
- *
  * @param {import('@playwright/test').Page} page browser page to authenticate
  */
 async function loginAsSiteAdmin(page) {
@@ -88,8 +86,6 @@ async function loginAsSiteAdmin(page) {
 }
 
 /**
- * Submit Moodle's own login form.
- *
  * @param {import('@playwright/test').Page} page browser page without a Moodle session
  * @param {string} username login of the account
  * @param {string} password password of the account
@@ -113,8 +109,6 @@ async function submitLoginForm(page, username, password) {
 }
 
 /**
- * Open a session for a directory account through the login path the deploy configured.
- *
  * @param {import('@playwright/test').Page} page browser page to authenticate
  * @param {string} username directory login of the account
  * @param {string} password directory password of the account
@@ -163,29 +157,24 @@ async function beforeEach({ page }) {
   await installCspViolationObserver(page);
 }
 
+/**
+ * Args:
+ *   browser: the Playwright browser.
+ *
+ * Returns:
+ *   An access token of biber that the Account REST API accepts.
+ */
+async function biberAccountToken(browser) {
+  const biber = { username: env.biberUsername, password: env.biberPassword };
+  return (await accountTokens(browser, env.oidcIssuerUrl, biber)).access_token;
+}
+
 const setMiddleNameViaAccountRest = async ({
   issuer,
-  clientId,
-  username,
-  password,
+  accessToken,
   middleName,
   withRestore,
 }) => {
-  const tokenForm = new URLSearchParams({
-    grant_type: "password",
-    client_id: clientId,
-    username,
-    password,
-    scope: "openid",
-  });
-  const tokenResp = await fetch(`${issuer}/protocol/openid-connect/token`, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
-    body: tokenForm.toString(),
-  });
-  const tokenBody = await tokenResp.text();
-  if (!tokenResp.ok) return { stage: "token", status: tokenResp.status, body: tokenBody };
-  const accessToken = JSON.parse(tokenBody).access_token;
   const auth = { authorization: `Bearer ${accessToken}`, accept: "application/json" };
 
   const metaResp = await fetch(`${issuer}/account/?userProfileMetadata=true`, { headers: auth });
@@ -243,6 +232,7 @@ const setMiddleNameViaAccountRest = async ({
 };
 
 module.exports = {
+  biberAccountToken,
   env,
   beforeEach,
   endUserTour,

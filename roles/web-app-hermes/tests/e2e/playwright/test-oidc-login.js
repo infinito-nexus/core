@@ -16,7 +16,7 @@ const canonicalDomain = decodeDotenvQuotedValue(process.env.CANONICAL_DOMAIN || 
 const adminUsername = decodeDotenvQuotedValue(process.env.ADMIN_USERNAME);
 const adminPassword = decodeDotenvQuotedValue(process.env.ADMIN_PASSWORD);
 
-exports.register = function () {
+exports.register = function (shared) {
   test("OIDC: oauth2-proxy redirects visitors through Keycloak onto the agent", async ({ page }) => {
     expect(baseUrl, "HERMES_BASE_URL must be set").toBeTruthy();
     expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
@@ -52,5 +52,15 @@ exports.register = function () {
     const health = await apiGetOnion(page.request, `${baseUrl}/health`, { timeout: resolveTimeout(30_000) });
     expect(health.status(), "Expected the agent behind the proxy to answer, not a gateway error page").toBe(200);
     expect((await health.json()).status, "Expected /health to report an ok status").toBe("ok");
+  });
+
+  test("administrator: the identity provider button opens the Webapp without its password", async ({ page }) => {
+    skipUnlessServiceEnabled("webui");
+    skipUnlessServiceEnabled("sso");
+    // nocheck: playwright-sso-ldap-gate -- gates on the issuer's scheme inside the sso gate; an onion realm has an http issuer
+    test.skip(!oidcIssuerUrl.startsWith("https://"), "the Webapp takes an HTTPS issuer only and shows no button for this realm");
+    await shared.openSignIn(page);
+    await page.locator("a.provider-btn").first().click();
+    await shared.openTalk(page);
   });
 };

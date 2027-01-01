@@ -17,7 +17,7 @@ This role deploys Hermes Agent in gateway mode as a Docker service, published be
 - **Corporate design:** With the design service deployed, the sign-in page renders the corporate palette, logo and title in light and dark mode, and the Webapp takes the palette and the font.
 - **Isolating runtime:** The compose service is pinned to Kata Containers when hardware virtualization and the Kata shim are present, and to gVisor otherwise.
 - **Gateway-routed models:** With the LiteLLM Gateway deployed, the agent's model base URL points at that gateway and authenticates with a per-consumer virtual key. `config.yaml` then pins `model.provider: ollama-cloud` and `model.default` to the gateway alias in `services.hermes.model`, or to the platform chat model when that is empty, so the chat works without `/model`.
-- **MCP client contract:** With Home Assistant deployed, the role declares the MCP client side of the platform contract as an internal streamable-HTTP client with a read-only tool policy. Every discovered server is rendered into `config.yaml` under `mcp_servers` in the agent's `HERMES_HOME`, with the bearer referenced as `${env:<ROLE>_MCP_TOKEN}` so the config file carries no secret. The deploy then runs `hermes mcp test` per server and fails when one does not answer.
+- **MCP client contract:** With Home Assistant deployed, the role declares the MCP client side of the platform contract as an internal streamable-HTTP client with a read-only tool policy. Every discovered server is rendered into `config.yaml` under `mcp_servers` in the agent's `HERMES_HOME`, with the bearer referenced as `${env:<ROLE>_MCP_TOKEN}` so the config file carries no secret. The end-to-end check of the role runs `hermes mcp test` per server and fails when one does not answer.
 - **Persistent agent data:** Agent state is stored in a named volume mounted at `/opt/data`, which the Backup Docker Volumes service captures without stopping the container.
 - **Health endpoint:** A `/health` endpoint reports the runtime status and backs the container healthcheck.
 
@@ -80,7 +80,7 @@ An adopted talk stays with the gateway: Hermes offers no way back except a copy 
 
 | Deployment | In front of the Webapp | Webapp sign-in page |
 | --- | --- | --- |
-| Keycloak deployed, HTTPS realm | OAuth2 proxy, administrator and MCP groups only | Password form plus the OIDC button from `HERMES_DASHBOARD_OIDC_ISSUER` and `HERMES_DASHBOARD_OIDC_CLIENT_ID` |
+| Keycloak deployed, HTTPS realm | OAuth2 proxy, administrator and MCP groups only | Password form plus the OIDC button (`HERMES_DASHBOARD_OIDC_*`), which signs in through the role's own confidential client `hermes-web` |
 | Keycloak deployed, plaintext `.onion` realm | OAuth2 proxy, administrator and MCP groups only | Password form; the OIDC provider of the Webapp takes an HTTPS issuer only, so the role renders no OIDC variables |
 | Keycloak absent | Nothing | Password form |
 
@@ -185,7 +185,7 @@ rendering, so the config never carries an unusable credential.
 
 ### Verification
 
-The configured set is proven at deploy time: the deploy runs `hermes mcp test <server>` for every configured server and fails when one does not answer.
+The end-to-end check of the role proves the configured set: it runs `hermes mcp test <server>` for every configured server and fails when one does not answer.
 A successful run reports the negotiated connection and the discovered tool count.
 The Playwright spec covers the complementary case, that the agent API holding
 the MCP credentials refuses an unauthenticated caller.

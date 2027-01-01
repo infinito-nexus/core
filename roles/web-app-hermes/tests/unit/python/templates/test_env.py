@@ -30,10 +30,19 @@ SIGN_IN = {
 SINGLE_SIGN_ON = {
     "HERMES_DASHBOARD_OIDC_ISSUER": SECURE_ISSUER,
     "HERMES_DASHBOARD_OIDC_CLIENT_ID": "sample-client",
+    "HERMES_DASHBOARD_OIDC_CLIENT_SECRET": "sample-client-key",
+}
+CONFIG = {
+    "services.sso.oidc.clients.web": SINGLE_SIGN_ON["HERMES_DASHBOARD_OIDC_CLIENT_ID"],
+    "secrets.credentials.oidc_client_secret": SINGLE_SIGN_ON[
+        "HERMES_DASHBOARD_OIDC_CLIENT_SECRET"
+    ],
 }
 
 
-def _lookup(kind: str, *_terms: str) -> SimpleNamespace:
+def _lookup(kind: str, *terms: str) -> SimpleNamespace | str:
+    if kind == "config":
+        return CONFIG[terms[-1]]
     return {
         "volume": SimpleNamespace(target="/opt/seed/config.yaml"),
         "users": SimpleNamespace(username="owner"),
@@ -81,7 +90,7 @@ def rendered(
         HERMES_WEBUI_PASSWORD=SIGN_IN["HERMES_DASHBOARD_BASIC_AUTH_PASSWORD"],
         HERMES_WEBUI_SESSION_SECRET=SIGN_IN["HERMES_DASHBOARD_BASIC_AUTH_SECRET"],
         HERMES_SSO_ENABLED=sso,
-        OIDC={"CLIENT": {"ISSUER_URL": issuer, "ID": "sample-client"}},
+        OIDC={"CLIENT": {"ISSUER_URL": issuer}},
         HERMES_LITELLM_ENABLED=False,
         HERMES_MCP_SERVERS=[],
         HOST_TIMEZONE="UTC",
