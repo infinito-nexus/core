@@ -27,13 +27,76 @@ security_analyst:
 
 readonly_auditor:
   reserved: true
-  description: "Read-only Auditor: read-only access to dashboards and every Wazuh index, no agent/rule/configuration actions."
+  description: "Read-only Auditor: reads dashboards, findings and events without the whole address of a visitor, a user name or a line of a log, no agent/rule/configuration actions."
   cluster_permissions:
     - "cluster_composite_ops_ro"
   index_permissions:
     - index_patterns:
-        - "wazuh-*"
+        - "wazuh-events-v5-*"
+        - "wazuh-findings-v5-*"
+      fls:
+        - "@timestamp"
+        - "container.image.name"
+        - "container.name"
+        - "event.action"
+        - "event.code"
+        - "event.dataset"
+        - "event.doc_id"
+        - "event.index"
+        - "event.kind"
+        - "event.module"
+        - "event.outcome"
+        - "event.provider"
+        - "event.start"
+        - "event.type"
+        - "http.request.method"
+        - "http.response.status_code"
+        - "log.level"
+        - "package.name"
+        - "process.name"
+        - "service.name"
+        - "source.address"
+        - "vulnerability.id"
+        - "vulnerability.severity"
+        - "wazuh.agent.groups"
+        - "wazuh.agent.host.hostname"
+        - "wazuh.agent.host.name"
+        - "wazuh.agent.id"
+        - "wazuh.agent.name"
+        - "wazuh.cluster.*"
+        - "wazuh.integration.*"
+        - "wazuh.rule.id"
+        - "wazuh.rule.level"
+        - "wazuh.schema.*"
+        - "wazuh.space.*"
+      masked_fields:
+        - 'source.address::/([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})\.[0-9]{1,3}/::$1.x::/([0-9a-fA-F]{1,4}:[0-9a-fA-F]{0,4}):[0-9a-fA-F:]*/::$1:x'
+      allowed_actions:
+        - "read"
+    - index_patterns:
+        - "wazuh-alerts-4.x-*"
+      fls:
+        - "@timestamp"
+        - "timestamp"
+        - "agent.id"
+        - "agent.name"
+        - "decoder.name"
+        - "manager.name"
+        - "rule.groups"
+        - "rule.id"
+        - "rule.level"
+      allowed_actions:
+        - "read"
+    - index_patterns:
         - ".kibana*"
+        - "wazuh-metrics-*"
+        - "wazuh-states-inventory-hardware*"
+        - "wazuh-states-inventory-hotfixes*"
+        - "wazuh-states-inventory-packages*"
+        - "wazuh-states-inventory-system*"
+        - "wazuh-states-sca*"
+        - "wazuh-states-vulnerabilities*"
+        - "wazuh-threatintel-*"
       allowed_actions:
         - "read"
   tenant_permissions:

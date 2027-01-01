@@ -209,6 +209,8 @@ Break-glass access while `sso` is on runs over HTTP basic auth against the index
 - A group change applies on the user's next request, because the indexer's auth cache is disabled.
 - Only Administrators reach the OpenSearch Dashboards Security app.
 - Read-only Auditors stay read-only through their index and tenant permissions, not through the Security plugin's read-only mode: that mode makes every app outside its allowlist inaccessible, including `/app/wz-home`.
+- Read-only Auditors see findings and events without the line of the log, without user names and without the title of a rule, which can hold a name. The last part of an IPv4 address and all but the first two groups of an IPv6 address are masked. Administrators and Security Analysts see them in full. Changed files and the accounts, processes and ports of a host stay hidden from Read-only Auditors.
+- A page that searches several indices at once shows each role only the ones it may read, without an error about the others.
 - Every role lands on the Wazuh overview, `/app/wz-home`, after login. Wazuh 5.0 has no `/app/home`.
 
 ## Removing the hidden feed of an earlier 5.0 deploy
