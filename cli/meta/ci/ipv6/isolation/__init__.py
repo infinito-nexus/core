@@ -8,8 +8,8 @@ ULA on its lowest TCP port that has no IPv6 publish. Every connect must fail.
 Two controls make that failure mean the infinito container refuses to forward
 the connect: the infinito container itself reaches the same address and port,
 and the attacker reaches the network's gateway, an address of the infinito
-container, through the same route on a port the infinito container serves on
-every IPv6 address.
+container, through the same route. There an accepted connect counts as much as
+a refused one, because either answer comes from the infinito container.
 
 CLI: ``python -m cli.meta.ci.ipv6.isolation --container <infinito container>``.
 """
@@ -30,6 +30,8 @@ if TYPE_CHECKING:
     from cli.meta.ci.ipv6.reachability import Runner
 
 OK = "ok"
+REFUSED = ConnectionRefusedError.__name__
+CLOSED_PORT = 1
 CONNECT = (
     "import socket, sys\n"
     "pairs = sys.argv[1:]\n"
@@ -90,7 +92,7 @@ class Attempt:
         """Why the attempt proves no isolation, empty when it does."""
         if self.local != OK:
             return f"the infinito container does not reach it ({self.local})"
-        if self.gateway != OK:
+        if self.gateway not in (OK, REFUSED):
             return f"the injected route does not reach the gateway ({self.gateway})"
         if self.attack == OK:
             return "reached over the injected route"
@@ -207,24 +209,23 @@ def sockets(runner: Runner, container: str, table: str) -> list[Listener]:
     return parse(rows)[1]
 
 
-def host_port(runner: Runner, container: str) -> int:
-    """The lowest TCP port the infinito container serves on every IPv6 address.
+def control_port(runner: Runner, container: str) -> int:
+    """The TCP port of the infinito container the attacker's control connects to.
 
     Args:
         runner: runs a command, :func:`reachability.run` outside tests.
         container: the infinito container.
 
-    Raises:
-        RuntimeError: no socket of the container listens on ``::``.
+    Returns:
+        The lowest port a socket listens on at ``::``, :data:`CLOSED_PORT`
+        when no socket does.
     """
-    ports = sorted(
+    ports = [
         item.port
         for item in sockets(runner, container, "tcp6")
         if item.address == IPv6Address(0)
-    )
-    if not ports:
-        raise RuntimeError(f"{container} listens on no TCP port of ::")
-    return ports[0]
+    ]
+    return min(ports, default=CLOSED_PORT)
 
 
 def _outcomes(
@@ -253,7 +254,7 @@ def probe(
     if not found:
         return []
     network, via = uplink(runner, container)
-    port = host_port(runner, container)
+    port = control_port(runner, container)
     local = _outcomes(
         runner,
         [
