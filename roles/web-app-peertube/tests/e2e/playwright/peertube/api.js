@@ -43,6 +43,8 @@ function openOutsideRateLimit(page, url) {
  *   baseUrl: the PeerTube base URL.
  *   route: path of the page, opened once the API rate limit has room for the requests of a whole sign-in.
  *   open: callback that navigates the page to an address.
+ *
+ * Returns: what open resolves to.
  */
 async function gotoWithinRateLimit(page, baseUrl, route, open = gotoOnion) {
   const configUrl = `${baseUrl}/api/v1/config`;
@@ -53,7 +55,7 @@ async function gotoWithinRateLimit(page, baseUrl, route, open = gotoOnion) {
       message: `PeerTube must have ${SIGN_IN_REQUESTS} requests of its API rate limit left before ${route} opens`,
     })
     .toBeGreaterThanOrEqual(SIGN_IN_REQUESTS);
-  await open(page, `${baseUrl}${route}`);
+  return open(page, `${baseUrl}${route}`);
 }
 
 function signedInRequest(request, token, method, url, options) {
@@ -129,6 +131,7 @@ module.exports = {
   fixture,
   gotoWithinRateLimit,
   openOutsideRateLimit,
+  outsideRateLimit,
   passwordAccessToken,
   peertubeAccountOf,
   requestPasswordToken,

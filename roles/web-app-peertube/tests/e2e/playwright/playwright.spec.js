@@ -3,7 +3,7 @@ const { resolveTimeout } = require("./timeouts");
 
 const { decodeDotenvQuotedValue, normalizeBaseUrl, runGuestFlow, gotoOnion } = require("./personas");
 const { forgetSessions } = require("./personas/consent");
-const { gotoWithinRateLimit } = require("./peertube/api");
+const { gotoWithinRateLimit, openOutsideRateLimit } = require("./peertube/api");
 const { AUTHENTICATED_MARKER, openKeycloakFromLogin, signInViaOidc } = require("./peertube/login");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 require("./test-seaweedfs");
@@ -79,7 +79,7 @@ test("administrator: peertube OIDC login and logout", async ({ page }) => {
 });
 
 test("administrator: root signs in to the break-glass form at /login?fallback=local with the administrator password", async ({ page }) => {
-  await gotoWithinRateLimit(page, peertubeBaseUrl, "/login?fallback=local");
+  await gotoWithinRateLimit(page, peertubeBaseUrl, "/login?fallback=local", openOutsideRateLimit);
   const username = page.locator("#username");
   const password = page.locator("#password");
   await expect(username).toBeEditable({ timeout: resolveTimeout(10_000) });
