@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 REGISTRY = "https://api.launchpad.net/devel/ubuntu/archive_mirrors?ws.size=75"
 UBUNTU_SUITE = "noble"
-STALE_AFTER = timedelta(hours=24)
+STALE_AFTER = timedelta(hours=72)
 SLOWEST_SHARE = 0.25
 SAMPLE = {"Range": "bytes=0-524287"}
 WORKERS = 8
