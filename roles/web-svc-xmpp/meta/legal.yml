@@ -13,7 +13,7 @@ processing:
     basis: contract
     retention: request
     recipients: []
-    evidence: https://docs.ejabberd.im/admin/configuration/modules/#mod_offline
+    evidence: https://github.com/processone/ejabberd/blob/26.12/src/mod_offline.erl
   - purpose: operation
     data: [technical, usage]
     basis: legitimate_interests

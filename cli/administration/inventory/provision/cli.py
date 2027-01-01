@@ -153,10 +153,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--vars-file",
-        default=None,
+        action="append",
+        default=[],
+        type=Path,
         help=(
             "Optional YAML file with additional values for host_vars/<host>.yml. "
-            "Merged and overwrites existing values."
+            "Merged and overwrites existing values. Repeatable; a later file "
+            "wins over an earlier one."
         ),
     )
 
@@ -273,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
     gateway_host = named_gateway_host(
         host_vars_file,
         args.vars,
-        Path(args.vars_file).resolve() if args.vars_file else None,
+        args.vars_file,
     )
     if gateway_host and drop_gateway_role(dyn_inv):
         print(
@@ -386,12 +389,12 @@ def main(argv: list[str] | None = None) -> int:
             "[WARN] No application_ids found after filtering. Skipping credentials generation."
         )
 
-    if args.vars_file:
+    for vars_file in args.vars_file:
         print(
-            f"[INFO] Applying YAML overrides to host_vars for host '{args.host}' via --vars-file"
+            f"[INFO] Applying YAML overrides to host_vars for host '{args.host}' via --vars-file {vars_file}"
         )
         apply_vars_overrides_from_file(
-            host_vars_file=host_vars_file, vars_file=Path(args.vars_file).resolve()
+            host_vars_file=host_vars_file, vars_file=vars_file.resolve()
         )
 
     if args.vars:

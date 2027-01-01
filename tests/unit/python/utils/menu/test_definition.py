@@ -117,6 +117,12 @@ def _ids(entries):
     ]
 
 
+def _groups(entries):
+    return [
+        (entry["id"], entry["children"]) for entry in entries if "children" in entry
+    ]
+
+
 ALL = ["web-app-dashboard", "web-app-docs", "web-app-keycloak"]
 
 
@@ -199,6 +205,16 @@ class TestResolve(unittest.TestCase):
             ["applications", "account", "documentation", "wiki", "legal"],
         )
         self.assertEqual(entries[2]["url"], "https://handbook.example/")
+
+    def test_an_entry_stays_away_from_a_surface_that_signs_nobody_in(self) -> None:
+        for off in (False, "False"):
+            entries = _deep_merge(ENTRIES, {"account": {"sign_in": {"dashboard": off}}})
+            found = {
+                surface: "account" in dict(_groups(_resolve(entries, surface, ALL)))
+                for surface in ("bar", "dashboard")
+            }
+            with self.subTest(off=off):
+                self.assertEqual(found, {"bar": True, "dashboard": False})
 
     def test_a_missing_required_key_is_named(self) -> None:
         complete = {

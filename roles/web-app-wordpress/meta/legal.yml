@@ -26,34 +26,174 @@ processing:
     recipients: instance
     evidence: roles/web-app-wordpress/meta/services.yml
 storage:
-  - name: wordpress_logged_in_*
+  - name: "wordpress_logged_in_*"
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: session
+    lifetime: days_15
     party: instance
-    evidence: https://developer.wordpress.org/reference/functions/wp_set_auth_cookie/
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-includes/pluggable.php#L1201
   - name: "wordpress_sec_*"
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: session
+    lifetime: days_15
     party: instance
-    evidence: https://developer.wordpress.org/reference/functions/wp_set_auth_cookie/
-  - name: "wp-settings-*"
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-includes/pluggable.php#L1199
+  - name: "wordpress_*"
     kind: cookie
-    purpose: preferences
+    purpose: authentication
     category: essential
-    lifetime: years_1
+    lifetime: days_15
     party: instance
-    evidence: https://developer.wordpress.org/reference/functions/wp_set_all_user_settings/
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-includes/default-constants.php#L276
   - name: wordpress_test_cookie
     kind: cookie
     purpose: security
     category: essential
     lifetime: session
     party: instance
-    evidence: https://developer.wordpress.org/reference/functions/wp_login_form/
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-login.php#L521
+  - name: wordpress_openid_connect_generic_browser
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/oidc-wp/openid-connect-generic/blob/3.12.1/includes/openid-connect-generic-client.php#L138
+  - name: "wordpress_rec_*"
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-includes/class-wp-recovery-mode-cookie-service.php#L50
+  - name: "wp-resetpass-*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-login.php#L935
+  - name: "wp-activate-*"
+    kind: cookie
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-activate.php#L41
+  - name: "wp-postpass_*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_10
+    party: instance
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-login.php#L785
+  - name: wp_lang
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-login.php#L528
+  - name: "wp-settings-*"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-includes/option.php#L1740
+  - name: wp-saving-post
+    kind: cookie
+    purpose: content
+    category: essential
+    lifetime: hours
+    party: instance
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-admin/post.php#L243
+  - name: "comment_author_*"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-includes/comment.php#L682
+  - name: wpEmojiSettingsSupports
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-includes/js/wp-emoji-loader.js#L28
+  - name: "wp-autosave-*"
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-includes/js/autosave.js#L255
+  - name: "WP_PREFERENCES_USER_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-includes/js/dist/preferences-persistence.js#L521
+  - name: "WP_DATA_USER_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-includes/script-loader.php#L401
+  - name: wp-font-library-google-fonts-permission
+    kind: local_storage
+    purpose: consent
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/WordPress/WordPress/blob/7.2/wp-includes/js/dist/editor.js#L59273
+  - name: fediverse-remote-user
+    kind: local_storage
+    purpose: federation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/Automattic/wordpress-activitypub/blob/9.6.0/src/remote-reply/view.js#L186
+  - name: freedomtranslate_lang
+    kind: cookie
+    purpose: translation
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/WPPlugins/freedomtranslate-wp/blob/7603f95e390ecacc1ee9f399be39529dce6f8914/freedomtranslate-wp.php#L4601
+  - name: mwai_session_id
+    kind: cookie
+    purpose: ai
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/jordymeow/ai-engine/blob/4.0.4/classes/services/session.php#L145
+  - name: "mwai-*"
+    kind: local_storage
+    purpose: ai
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jordymeow/ai-engine/blob/4.0.4/app/js/chatbot/helpers/storageKey.js#L14
+  - name: "mwai_*"
+    kind: local_storage
+    purpose: ai
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jordymeow/ai-engine/blob/4.0.4/app/js/modules/EditorAssistant.js#L917
+  - name: "neko-header-tier:*"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jordymeow/ai-engine/blob/4.0.4/app/vendor.js
 external_hosts:
   - host: fonts.bunny.net
     purpose: content
@@ -71,5 +211,6 @@ ai:
   service: litellm
 publishes_user_content: true
 native_entry:
-  route: script
-  reason: "The WordPress theme footer is site-specific and upstream offers no option or fixed address for legal links; the role's injected script inserts the entry."
+  route: selector
+  selector: "footer.wp-block-template-part, #login"
+  reason: "WordPress has an option for the privacy page but none for an imprint. The theme the role sets ends each page with the footer part, read in https://github.com/WordPress/WordPress/blob/7.2/wp-content/themes/twentytwentyfive/templates/home.html and https://github.com/WordPress/WordPress/blob/7.2/wp-includes/block-template-utils.php; #login is its sign-in page, read in https://github.com/WordPress/WordPress/blob/7.2/wp-login.php. Another theme needs its own selector."

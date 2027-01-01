@@ -64,6 +64,8 @@ The agent MAY write to the paths listed in `sandbox.filesystem.allowWrite`. All 
 
 Adding entries here widens the agent's effective write scope. New paths SHOULD be justified against the same standard as the existing entries (required for normal workflow, no sensitive content, narrow as possible). `~/.local/state/agents-shared/logs` is the one deliberate exception to *no sensitive content*: logs that must survive a reboot can hold deploy credentials, so the grant is bounded by mode `0700` and the 14-day retention of *Command output logging* instead.
 
+`sandbox.filesystem.denyWrite` takes one file out of the working tree again: [cloud_permission.py](../../../../../utils/claude/cloud_permission.py) answers the prompts of cloud sessions (see [settings.md](settings.md)), so a command that rewrote it would let an agent grant itself more. The price is that a sandboxed `git` cannot switch to or merge a branch that changes this file; do that outside the sandbox.
+
 ## Read Restrictions 🚫
 
 The following paths are never readable, even if a task explicitly requests access:

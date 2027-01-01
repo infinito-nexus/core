@@ -25,5 +25,7 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: "The frontend renders inside shadow DOM and offers no option for legal links; the role's injected script inserts the entry."
+  route: selector
+  selector: ".content:has(> ha-authorize)"
+  page: /auth/authorize
+  reason: "The frontend offers no option for legal links. Its sign-in page, to which the start page sends a visitor without a login, has one element outside the shadow DOM, read in https://raw.githubusercontent.com/home-assistant/frontend/20260624.6/src/html/authorize.html.template; the pages after the sign-in have none, so the platform bar covers them."

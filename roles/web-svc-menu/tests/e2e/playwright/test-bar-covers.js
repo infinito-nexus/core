@@ -21,8 +21,8 @@ async function coveredControls(page) {
       const bar = shown.getBoundingClientRect();
       const found = [];
       for (const control of document.querySelectorAll(controls)) {
+        if (!control.checkVisibility()) continue;
         const box = control.getBoundingClientRect();
-        if (box.width === 0 || box.height === 0) continue;
         const left = Math.max(box.left, bar.left);
         const right = Math.min(box.right, bar.right, window.innerWidth);
         const top = Math.max(box.top, bar.top);

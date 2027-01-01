@@ -63,8 +63,15 @@ def _gated_out(spec: dict, deployed: frozenset[str]) -> bool:
     return bool(requires) and not deployed.intersection(requires)
 
 
+def _is_true(value: Any) -> bool:
+    return str(value).strip().lower() == "true"
+
+
 def _kept(spec: dict, scope: MenuScope, surfaces: tuple) -> bool:
     if spec.get("enabled") is False or scope.surface not in surfaces:
+        return False
+    signs_in = spec.get("sign_in", {})
+    if scope.surface in signs_in and not _is_true(signs_in[scope.surface]):
         return False
     return not _gated_out(spec, scope.deployed)
 
@@ -80,7 +87,7 @@ def _url(spec: dict, scope: MenuScope) -> str:
 
 
 def _iframe(spec: dict, url: str, scope: MenuScope) -> bool:
-    wanted = str(spec.get("iframe", True)).strip().lower() == "true"
+    wanted = _is_true(spec.get("iframe", True))
     if "frame" not in spec:
         return wanted
     return wanted and scope.fits_frame(spec["frame"], url)
@@ -174,7 +181,8 @@ def resolve(entries: dict, scope: MenuScope, where: str) -> list[dict]:
 
     Returns:
         The kept entries in ascending ``order``. An entry drops out when it is
-        switched off, belongs to the other surface, names an undeployed
+        switched off, belongs to the other surface, stands on a surface whose
+        ``sign_in`` is off, names an undeployed
         ``application``, deploys none of its ``requires``, or ends without a
         URL, a child, an ``onclick`` or an ``identifier``.
 

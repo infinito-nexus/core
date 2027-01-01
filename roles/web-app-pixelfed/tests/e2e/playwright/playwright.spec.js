@@ -23,6 +23,7 @@ require("./test-rbac-admin-flag").register(shared);
 require("./test-native-login-administrator").register(shared);
 require("./test-login-methods").register(shared);
 require("./test-guest-persona").register(shared);
+require("./test-legal-entry").register();
 require("./test-biber-persona").register(shared);
 require("./test-administrator-persona").register(shared);
 require("./test-seaweedfs");

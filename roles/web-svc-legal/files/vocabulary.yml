@@ -43,15 +43,30 @@ bases:
 retention:
   - request
   - session
+  - seconds
+  - minutes
+  - hours
+  - days_2
   - days_7
+  - days_9
+  - days_10
   - days_14
+  - days_15
   - days_30
+  - days_31
+  - days_60
+  - days_63
   - days_90
   - months_6
+  - days_180
   - months_13
   - years_1
+  - days_400
   - years_2
+  - days_1000
   - years_10
+  - years_20
+  - year_2100
   - account
   - deletion
   - withdrawal

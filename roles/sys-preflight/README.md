@@ -26,6 +26,7 @@ While `MIGRATE` is true (`--migrate`), the constructor first runs `tasks/migrate
 - **Address pools:** Fails when a `default-address-pools` entry in `/etc/docker/daemon.json` overlaps a role subnet, `NETWORK_MESH_POOL` or `NETWORK_TOR_VIRTUAL_CIDR` (`pools`).
 - **Public ports:** Fails when a host process outside Docker listens on a public port the deploy binds (`ports`).
 - **Clearnet domains:** Fails when a clearnet domain the deploy serves on the host does not resolve through `getent hosts` (`domains`).
+- **Managed settings:** Fails when a value of a managed form of a deployed role names nothing in the inventory or still holds template text (`forms`). It names every such form at once, before any application is changed.
 - **Inventory validation:** The deploy CLI validates the inventory before Ansible starts unless `--validate false` is given or `inventory` is switched off (`inventory`).
 
 ## Usage

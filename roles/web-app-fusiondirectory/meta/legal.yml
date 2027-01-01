@@ -25,5 +25,6 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: the FusionDirectory templates render the footer and upstream offers no option or fixed address for legal links
+  route: selector
+  selector: "#header-left, #window-footer"
+  reason: "Header of the signed-in pages and foot of the login box, rendered by the server, read in https://raw.githubusercontent.com/fusiondirectory/fusiondirectory/fusiondirectory-1.5/ihtml/themes/breezy/framework.tpl and https://raw.githubusercontent.com/fusiondirectory/fusiondirectory/fusiondirectory-1.5/ihtml/themes/breezy/login.tpl"
