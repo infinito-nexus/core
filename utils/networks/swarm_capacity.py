@@ -94,6 +94,29 @@ def swarm_address_demand(
     return demand, detail
 
 
+def joined_address_demand(
+    stacks: list[str], *, instances: int, swarm_nodes: int
+) -> tuple[int, str]:
+    """
+    Args:
+        stacks: the roles whose instances join one overlay, its owner included.
+        instances: instances each of them runs, every one a service of its own.
+        swarm_nodes: nodes of the swarm.
+
+    Returns:
+        The addresses they take together while one instance of each stack
+        restarts, and a breakdown of it for a failure message.
+    """
+    services = len(stacks) * instances
+    demand = 2 * services + len(stacks) + swarm_nodes
+    detail = (
+        f"{services} VIPs and {services} tasks ({', '.join(stacks)}) + "
+        f"{len(stacks)} restarting tasks + {swarm_nodes} node "
+        "load-balancer attachments"
+    )
+    return demand, detail
+
+
 def usable_addresses(subnet: ipaddress.IPv4Network) -> int:
     """
     Args:

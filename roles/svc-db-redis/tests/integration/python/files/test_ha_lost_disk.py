@@ -403,6 +403,11 @@ class TestSentinelsMadeToForget(ClusterCase, unittest.TestCase):
         )
         self.assertTrue(wait_for(lambda: self.cluster.masters() == [other]))
         self.assert_recovers(*self.rest)
+        self.assertTrue(
+            wait_for(
+                lambda: all(self.cluster.watched(host) == other for host in self.rest)
+            )
+        )
         self.cluster.redis(other, "SET", "late", "yes")
         self.assertTrue(self.cluster.start_sentinel(self.away))
         self.cluster.start_redis(self.away)

@@ -15,7 +15,7 @@ A part without facts is left out.
 | Page | Address | Content |
 |---|---|---|
 | Imprint | `legal/imprint.html` | § 5 DDG, every optional part the inventory sets, contact points under the Digital Services Act (`#dsa`) while a deployed role publishes user content. |
-| Privacy notice | `legal/privacy.html` | Article 13 GDPR: controller, officer, statistics levels, one section per site (`#<domain>`), recipients and transfers of the whole instance, rights, supervisory authority. |
+| Privacy notice | `legal/privacy.html` | Article 13 GDPR: controller, officer, statistics levels, one section per site (`#<domain>`, for every address the site answers on), recipients and transfers of the whole instance, rights, supervisory authority. |
 | Cookies | `legal/cookies.html` | Cookie settings (`#settings`), one table of the whole instance, one per site. |
 | AI notice | `legal/ai.html` | Only while a deployed role lets a person talk to an AI system or generates synthetic content. |
 | Licences | `legal/licences.html` | The upstream licence of every deployed role from its `meta/license.yml`. |
@@ -40,6 +40,8 @@ A deploy runs it before it touches the server and stops there, unless you give i
 With `--limit`, the legal pages of the other hosts do not count.
 A deploy of single applications with `--id` that does not run this role only prints a warning, so you can repair an application before you complete the inventory.
 
+No page mentions a deployed role without a `meta/legal.yml`, such as one from outside the repository; the deploy names each of them.
+
 ## End-to-end checks
 
 The shared Playwright runner [test-e2e-playwright](../test-e2e-playwright/README.md) runs `files/legal.spec.js` next to every role spec, fed by `LEGAL_CHECK_JSON`, the lookup `legal_check` of the role while this role is deployed: the native entry of route `selector`, `redirect` or `setting` is visible on the start page and leads to a generated page, failing when a declared selector matches nothing, while a `selector` entry behind the sign-in proxy is checked after the sign-in by the role's own spec; and, only while `TEST_E2E_PLAYWRIGHT_LEGAL_STORAGE_CHECK` is true (off by default), the browser holds no undeclared cookie or storage key and no cookie of a category that needs consent before consent.
@@ -49,11 +51,21 @@ The shared Playwright runner [test-e2e-playwright](../test-e2e-playwright/README
 Set under `service_provider.legal` in the inventory; an empty value leaves its part out:
 `representative`, `register`, `vat_id`, `supervisory_authority`, `professional_rules`, `editorial_responsible`, `dispute_resolution` (`unwilling` or `willing` with `dispute_board`), `dsa_contact` (empty for `service_provider.contact.email`), `officer` (`name`, `email`, `address`), `authority` (`name`, `address`, `url`), `processors` (list of `name`, `purpose`, `country` and, outside the EEA, `safeguard`), `providers` and `statements` (`accessibility`, `terms`).
 
-A role whose AI or upstream provider the operator chooses declares `recipients: instance` on that processing entry of its `meta/legal.yml` instead of fixed recipients. The inventory then names them under `service_provider.legal.providers.<role>` as a list of `name`, `country` and, outside the EEA, `safeguard`, `[]` when the instance runs its own models; the privacy notice lists them in place of the marker, and the deploy fails naming every such key the inventory leaves out. A role that names the service its AI runs through in `ai.service` needs the key only while that service is on.
+A role whose AI or upstream provider the operator chooses declares `recipients: instance` on that processing entry of its `meta/legal.yml` instead of fixed recipients. While such a role reaches its models through [svc-ai-litellm](../svc-ai-litellm/README.md), directly or through another role, the privacy notice names the providers that hold a key and serve a model there, with the facts of [files/ai_providers.yml](files/ai_providers.yml). A role that asks for the chat model of the gateway alone (`ai.pinned`) names the provider behind that model only, and the row of the gateway at its site names whom that role and the other AI roles it uses name. Without an active provider it says that nothing is sent to one.
+
+The deploy does not see a provider that an administrator adds inside an application, such as an AI environment in the settings of WordPress while the gateway is off. The operator then names it under `service_provider.legal.processors`.
+
+The inventory lists the recipients by hand under `service_provider.legal.providers.<role>`, as a list of `name`, `country` and, outside the EEA, `safeguard`, with `onward` (`country`, `safeguard`) for a recipient in the EEA that can send the data on to a country outside it, `[]` when the instance runs its own models. A list that names somebody wins over the derived one, also while the gateway is off; an empty list hides no provider the deploy finds by itself. Drop the list of a role whose providers follow the gateway: the deploy names every list it finds beside derived providers. A list it needs, because it does not know every provider behind the role, it names only while the list leaves out one it knows. The deploy fails and names every key that is still needed:
+
+| Key | Needed while |
+|---|---|
+| the role itself, such as `web-app-presenton` | the role runs without the gateway and keeps its AI |
+| `svc-ai-litellm` | the host uses the gateway of another host; the list then holds for every role behind it |
+| `svc-ai-freellmapi` | FreeLLMAPI is deployed; its operator picks the providers in its dashboard, so the role does not know them |
 
 ## Consent
 
-[sys-front-inj-legal](../sys-front-inj-legal/README.md) injects the consent popup into every site while this role is deployed; `services.legal.popup: false` switches the popup off and leaves the legal links and the cookie settings in place.
+[sys-front-inj-legal](../sys-front-inj-legal/README.md) injects the consent popup into every site while this role is deployed; `services.legal.popup: false` switches the popup off and leaves the legal links and the cookie settings in place. Nobody then asks the visitor, so comfort settings are deleted on every page until the visitor allows them in the cookie settings, and the cookie page says so. The deploy refuses `false` while Matomo measures at the level `full` before consent. It refuses `full` before and after consent as well, because the answer to the popup would then change nothing.
 The visitor's choice holds for every site under the base domain, and each consent event is logged pseudonymously by the proxy.
 
 ## Register of checked blocks

@@ -72,7 +72,7 @@
     container exec -i -e ETCDCTL_USER {{ ETCD_EXEC_ADDRESS }} {{ ETCDCTL }}
     user add {{ item.user | quote }} --interactive=false
   args:
-    stdin: "{{ (etcd_admin_login ~ '\\n' ~ item.password) if etcd_admin_login else item.password }}"
+    stdin: "{{ (etcd_admin_login ~ '\n' ~ item.password) if etcd_admin_login else item.password }}"
   loop: "{{ [{'user': 'root', 'password': ETCD_ROOT_PASSWORD}] + ETCD_CONSUMERS }}"
   loop_control:
     label: "{{ item.user }}"
@@ -106,7 +106,7 @@
     container exec -i -e ETCDCTL_USER {{ ETCD_EXEC_ADDRESS }} {{ ETCDCTL }}
     user passwd {{ item.item.user | quote }} --interactive=false
   args:
-    stdin: "{{ (etcd_admin_login ~ '\\n' ~ item.item.password) if etcd_admin_login else item.item.password }}"
+    stdin: "{{ (etcd_admin_login ~ '\n' ~ item.item.password) if etcd_admin_login else item.item.password }}"
   loop: "{{ etcd_password_probe.results }}"
   loop_control:
     label: "{{ item.item.user }}"

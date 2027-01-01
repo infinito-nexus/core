@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from babel import Locale
+
 from utils.legal.pages.register import unchecked
 
 LANGUAGES = ("en", "de")
@@ -29,6 +31,13 @@ def wordings(catalogue: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
     }
 
 
+def _country(code: str, lang: str) -> str:
+    names = Locale.parse(lang).territories
+    if code not in names:
+        raise ValueError(f"`{code}` is the ISO 3166-1 alpha-2 code of no country")
+    return names[code]
+
+
 def _lines(block: dict[str, Any]) -> dict[str, Any]:
     return {"kind": "lines", "lines": block["lines"]}
 
@@ -42,8 +51,9 @@ def _text(block: dict[str, Any]) -> dict[str, Any]:
 
 
 class _Page:
-    def __init__(self, words: dict[str, str]) -> None:
+    def __init__(self, words: dict[str, str], lang: str) -> None:
         self.words = words
+        self.lang = lang
         self.used: set[str] = set()
 
     def word(self, key: str) -> str:
@@ -57,6 +67,8 @@ class _Page:
             return self.word(value["term"])
         if isinstance(value, dict) and "terms" in value:
             return ", ".join(self.word(key) for key in value["terms"])
+        if isinstance(value, dict) and "country" in value:
+            return _country(value["country"], self.lang)
         return str(value)
 
     def say(self, key: str, args: dict[str, Any]) -> str:
@@ -118,18 +130,19 @@ def render_page(
         ``draft`` holding the draft line while a block of the page is
         unchecked, and ``blocks`` naming the text blocks the page shows.
     """
-    state = _Page(texts[lang])
+    state = _Page(texts[lang], lang)
     title = state.word(page["title"])
     sections = [
         {
             "id": spec["id"],
+            "further": spec["further"],
             "heading": state.say(spec["heading"], spec["args"]),
             "blocks": [state.block(block) for block in spec["blocks"]],
         }
         for spec in page["sections"]
     ]
     draft = bool(unchecked(state.used, texts, register))
-    chrome = _Page(texts[lang])
+    chrome = _Page(texts[lang], lang)
     return {
         "lang": lang,
         "name": page["name"],

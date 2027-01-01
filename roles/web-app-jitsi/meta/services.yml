@@ -63,6 +63,7 @@ jitsi:
   enabled: true
   shared: true
   former_subdomain: meet
+  peer_to_peer: false
   healthcheck:
     flavor: tcp
   modes:

@@ -15,5 +15,7 @@ ai:
   models: none
 publishes_user_content: true
 native_entry:
-  route: script
-  reason: the wall is a static page without a footer, so the root page of each wall gets the entry from a script
+  route: selector
+  selector: "#page footer > div"
+  page: /default/
+  reason: "Link line in the footer of every wall, read in https://raw.githubusercontent.com/defnull/fediwall/v1.4.0/src/App.vue; the root page only redirects to the one wall or lists the walls (templates/index.html.j2)"

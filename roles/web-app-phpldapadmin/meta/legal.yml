@@ -18,13 +18,20 @@ processing:
     recipients: []
     evidence: roles/web-app-phpldapadmin/README.md
 storage:
-  - name: PHPSESSID
+  - name: laravel_session
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: session
+    lifetime: hours
     party: instance
-    evidence: https://www.php.net/manual/en/session.configuration.php
+    evidence: https://github.com/leenooks/phpLDAPadmin/blob/2.3.12/config/session.php
+  - name: XSRF-TOKEN
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: hours
+    party: instance
+    evidence: https://github.com/laravel/framework/blob/v12.70.1/src/Illuminate/Foundation/Http/Middleware/VerifyCsrfToken.php
 external_hosts: []
 ai:
   interaction: false

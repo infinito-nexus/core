@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 import tempfile
 import unittest
 import unittest.mock
@@ -33,6 +34,9 @@ class TestDevelopmentQuality(unittest.TestCase):
             unittest.mock.patch(
                 "cli.administration.deploy.development.quality.git_mounts",
                 return_value=mounts,
+            ),
+            unittest.mock.patch(
+                "cli.administration.deploy.development.quality.require_docker"
             ),
         ):
             return quality.handler(argparse.Namespace(args=argv))
@@ -82,6 +86,53 @@ class TestDevelopmentQuality(unittest.TestCase):
         args = parser.parse_args(["quality", "--", "check", "--base", "main"])
         self.assertEqual(args.args, ["--", "check", "--base", "main"])
         self.assertIs(args._handler, quality.handler)
+
+
+class TestRequireDocker(unittest.TestCase):
+    def _handle_without_daemon(self, probe: unittest.mock.Mock) -> str:
+        compose = _compose(0)
+        with (
+            unittest.mock.patch(
+                "cli.administration.deploy.development.quality.make_compose",
+                return_value=compose,
+            ),
+            unittest.mock.patch(
+                "cli.administration.deploy.development.quality.subprocess.run", probe
+            ),
+            self.assertRaises(SystemExit) as refused,
+        ):
+            quality.handler(argparse.Namespace(args=["check", "--staged"]))
+        compose.run.assert_not_called()
+        return str(refused.exception)
+
+    def test_stops_at_once_when_the_daemon_is_unreachable(self):
+        probe = unittest.mock.Mock()
+        probe.return_value.returncode = 1
+        probe.return_value.stderr = "failed to connect to the docker API\n"
+        message = self._handle_without_daemon(probe)
+        self.assertIn("quality needs Docker", message)
+        self.assertIn("failed to connect to the docker API", message)
+
+    def test_stops_at_once_without_a_docker_command(self):
+        probe = unittest.mock.Mock(side_effect=FileNotFoundError)
+        message = self._handle_without_daemon(probe)
+        self.assertIn("quality needs Docker", message)
+
+    def test_stops_when_the_daemon_never_answers(self):
+        probe = unittest.mock.Mock(
+            side_effect=subprocess.TimeoutExpired(cmd="docker", timeout=1)
+        )
+        message = self._handle_without_daemon(probe)
+        self.assertIn("did not answer", message)
+        self.assertIsNotNone(probe.call_args.kwargs["timeout"])
+
+    def test_a_reachable_daemon_lets_the_check_start(self):
+        probe = unittest.mock.Mock()
+        probe.return_value.returncode = 0
+        with unittest.mock.patch(
+            "cli.administration.deploy.development.quality.subprocess.run", probe
+        ):
+            quality.require_docker()
 
 
 class TestGitMounts(unittest.TestCase):

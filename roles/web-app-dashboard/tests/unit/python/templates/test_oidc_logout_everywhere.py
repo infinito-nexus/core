@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import unittest
 import urllib.parse
-from functools import cache
+from functools import cache, partial
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
@@ -37,7 +37,9 @@ def _services(path: str):
     return node
 
 
-def _lookup(name, *args, **_kwargs):
+def _lookup(name, *args, signs_in, **_kwargs):
+    if name == "config" and args == ("web-app-dashboard", "services.sso.enabled"):
+        return signs_in
     if name == "config" and args[1] in (
         "services.tor.enabled",
         "services.dashboard.enabled",
@@ -68,7 +70,7 @@ def _logout_i18n() -> dict[str, dict[str, str]]:
 def _context() -> dict:
     role_vars = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
     return {
-        "lookup": _lookup,
+        "lookup": partial(_lookup, signs_in=True),
         "application_id": "web-app-dashboard",
         "domain": "dashboard.example.test",
         "ORGANIZATION": "Example",
@@ -108,8 +110,11 @@ def _context() -> dict:
 
 
 @cache
-def _dashboard_menu() -> list[dict]:
+def _dashboard_menu(signs_in: bool) -> list[dict]:
     """
+    Args:
+        signs_in: whether the dashboard signs its visitors in through Keycloak.
+
     Returns:
         The dashboard entries of the menu definition of ``web-svc-menu``, as
         ``tasks/_instance_config.yml`` resolves them before the header renders.
@@ -118,7 +123,8 @@ def _dashboard_menu() -> list[dict]:
         undefined=StrictUndefined,
         autoescape=select_autoescape(default_for_string=False),
     ).from_string(read_text(str(MENU_DEFINITION)))
-    entries = load_yaml_str(rendered.render(**_context(), group_names=list(DEPLOYED)))[
+    context = {**_context(), "lookup": partial(_lookup, signs_in=signs_in)}
+    entries = load_yaml_str(rendered.render(**context, group_names=list(DEPLOYED)))[
         "menu"
     ]["entries"]
     return resolve(
@@ -151,7 +157,7 @@ def _render(template: str) -> str:
     )
     return env.get_template(template).render(
         **_context(),
-        dashboard_menu=_dashboard_menu(),
+        dashboard_menu=_dashboard_menu(signs_in=True),
         dashboard_menu_labels=load_yaml(PROJECT_ROOT / MENU_BAR_FILE),
     )
 
@@ -169,6 +175,12 @@ def _item(choice: str) -> dict:
 
 
 class TestAccountMenuChoices(unittest.TestCase):
+    def test_the_account_menu_follows_the_sign_in_of_the_dashboard(self) -> None:
+        for signs_in in (True, False):
+            with self.subTest(signs_in=signs_in):
+                offered = {entry["id"] for entry in _dashboard_menu(signs_in)}
+                self.assertEqual("account" in offered, signs_in)
+
     def test_this_device_is_a_plain_link_to_the_confirmation_page(self) -> None:
         self.assertEqual(_item("choice_device")["url"], LOGOUT_URL)
         self.assertNotIn("id_token_hint", _item("choice_device")["url"])

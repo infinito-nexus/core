@@ -14,3 +14,4 @@ require("./test-login-native-administrator").register(shared);
 require("./test-login-methods").register(shared);
 require("./test-rbac-administrator").register(shared);
 require("./test-design").register(shared);
+require("./test-legal-entry").register(shared);

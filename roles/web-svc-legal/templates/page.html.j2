@@ -29,7 +29,7 @@
 {% endif %}
 {% for part in legal_document.sections %}
     <section id="{{ part.id | e }}">
-      <h2>{{ part.heading | e }}</h2>
+      <h2>{% for anchor in part.further %}<span id="{{ anchor | e }}"></span>{% endfor %}{{ part.heading | e }}</h2>
 {% for block in part.blocks %}
 {% if block.kind == 'p' %}
       <p>{{ block.text | e }}</p>

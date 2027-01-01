@@ -22,16 +22,93 @@ storage:
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: session
+    lifetime: days_9
     party: instance
-    evidence: roles/web-app-snipe-it/README.md
+    evidence: roles/web-app-snipe-it/templates/env.j2
   - name: XSRF-TOKEN
     kind: cookie
     purpose: security
     category: essential
+    lifetime: days_9
+    party: instance
+    evidence: roles/web-app-snipe-it/templates/env.j2
+  - name: snipeit_passport_token
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_9
+    party: instance
+    evidence: https://github.com/grokability/snipe-it/blob/v8.8.7/config/passport.php#L17
+  - name: "remember_web_*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_400
+    party: instance
+    evidence: https://github.com/laravel/framework/blob/v12.76.0/src/Illuminate/Auth/SessionGuard.php#L62
+  - name: optional_info_open
+    kind: cookie
+    purpose: preferences
+    category: essential
     lifetime: session
     party: instance
-    evidence: roles/web-app-snipe-it/README.md
+    evidence: https://github.com/grokability/snipe-it/blob/v8.8.7/resources/views/hardware/edit.blade.php#L496
+  - name: order_info_open
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/grokability/snipe-it/blob/v8.8.7/resources/views/hardware/edit.blade.php#L503
+  - name: "toggle_state_*"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/grokability/snipe-it/blob/v8.8.7/resources/assets/js/snipeit.js#L2494
+  - name: theme
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/grokability/snipe-it/blob/v8.8.7/resources/views/partials/theme-mode-toggle.blade.php#L44
+  - name: side_panel_state
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/grokability/snipe-it/blob/v8.8.7/resources/views/layouts/default.blade.php#L1340
+  - name: "snipe-visibility-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/grokability/snipe-it/blob/v8.8.7/resources/views/blade/visibility-toggles.blade.php#L89
+  - name: "snipeAdvancedFilterShowAll:*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/grokability/snipe-it/blob/v8.8.7/resources/views/blade/table/advanced-filters.blade.php#L119
+  - name: "*.bs.table.*"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/grokability/snipe-it/blob/v8.8.7/resources/views/partials/bootstrap-table.blade.php#L1284
+  - name: "snipeit.check*.requestable_default.*"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/grokability/snipe-it/blob/v8.8.7/resources/assets/js/snipeit.js#L3211
 external_hosts: []
 ai:
   interaction: false
@@ -39,5 +116,7 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: "Snipe-IT renders its own layout and offers no option or fixed address for legal links; the role's injected script inserts the entry."
+  route: selector
+  selector: "footer.main-footer, body.login-page > main"
+  page: /login
+  reason: "Footer of every page after the sign-in and content of the sign-in page, which has no footer (resources/views/layouts/basic.blade.php); rendered by the server, read in https://raw.githubusercontent.com/grokability/snipe-it/v8.8.7/resources/views/layouts/default.blade.php; the start page sends a visitor without a login to /login"

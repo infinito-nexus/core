@@ -29,16 +29,16 @@ storage:
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: session
+    lifetime: minutes
     party: instance
-    evidence: https://raw.githubusercontent.com/decidim/decidim/develop/decidim-core/lib/decidim/core/engine.rb
+    evidence: https://raw.githubusercontent.com/decidim/decidim/v0.31.6/decidim-core/lib/decidim/core/engine.rb
   - name: decidim-consent
     kind: cookie
     purpose: consent
     category: essential
     lifetime: years_1
     party: instance
-    evidence: https://raw.githubusercontent.com/decidim/decidim/develop/decidim-core/app/packs/src/decidim/data_consent/consent_manager.js
+    evidence: https://raw.githubusercontent.com/decidim/decidim/v0.31.6/decidim-core/app/packs/src/decidim/data_consent/consent_manager.js
 external_hosts: []
 ai:
   interaction: false

@@ -120,6 +120,21 @@ class TestIterVhostFiles(NginxVhostsTestBase, unittest.TestCase):
         )
         self.assertEqual(got, sorted([f1, f2]))
 
+    def test_a_web_role_without_declared_domains_is_found_by_its_default(self) -> None:
+        self._mk_role("web-svc-menu", application_id="web-svc-menu", canonical=[])
+        (self.roles_dir / "web-svc-menu" / ROLE_FILE_META_DOMAINS).unlink()
+        own = self._touch_vhost(f"menu.{DOMAIN_PRIMARY}", "https")
+
+        got = list(
+            iter_vhost_files_for_entity(
+                "menu",
+                nginx_dir=self.nginx_dir,
+                domain_primary=DOMAIN_PRIMARY,
+                roles_dir=self.roles_dir,
+            )
+        )
+        self.assertEqual(got, [own])
+
     def test_unknown_entity_is_empty(self) -> None:
         self._mk_role(
             "web-app-matomo",

@@ -39,6 +39,7 @@ require("./test-login-methods").register(shared);
 require("./test-rbac-team").register(shared);
 require("./test-seaweedfs");
 require("./test-design").register(shared);
+require("./test-legal-entry").register(shared);
 
 test("project: administrator creates a design project", async ({ page }) => {
   skipUnlessServiceEnabled("sso");

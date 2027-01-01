@@ -21,13 +21,13 @@ processing:
     recipients: []
     evidence: roles/web-app-pihole/README.md
 storage:
-  - name: PHPSESSID
+  - name: sid
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: session
+    lifetime: minutes
     party: instance
-    evidence: https://www.php.net/manual/en/session.configuration.php
+    evidence: https://github.com/pi-hole/FTL/blob/v6.9.1/src/api/auth.h
 external_hosts: []
 ai:
   interaction: false

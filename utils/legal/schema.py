@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from utils.legal.facts import ai_services
 from utils.legal.native import ENTRY_TOPICS
 from utils.legal.pages.build import PAGES
 
@@ -17,6 +18,8 @@ TOP_KEYS = (
 REQUIRED_TOP_KEYS = TOP_KEYS[:-1]
 PROCESSING_KEYS = ("purpose", "data", "basis", "retention", "recipients", "evidence")
 RECIPIENT_KEYS = ("name", "country")
+TRANSFER_KEYS = ("safeguard", "onward")
+ONWARD_KEYS = ("country", "safeguard")
 PROCESSOR_KEYS = ("name", "purpose", "country")
 STORAGE_KEYS = (
     "name",
@@ -27,13 +30,16 @@ STORAGE_KEYS = (
     "party",
     "evidence",
 )
+OUTLIVING_KINDS = frozenset({"local_storage", "indexed_db", "cache"})
 HOST_KEYS = ("host", "purpose", "country", "evidence")
+UPSTREAM_KEYS = ("name", "country", "host", "evidence")
 AI_KEYS = ("interaction", "synthetic", "models")
 INSTANCE_DECLARED = "instance"
 ROUTES_WITH_REASON = frozenset({"script", "none"})
 _COUNTRY = re.compile(r"^[A-Z]{2}$")
 _HOST = re.compile(r"^(?=.{1,253}$)(?:\*\.)?(?:[a-z0-9-]+\.)+[a-z]{2,}$")
 _PATH = re.compile(r"^/[A-Za-z0-9._~%/-]*$")
+_SERVICE_PATH = re.compile(r"^[a-z0-9_-]+(?:\.[a-z0-9_-]+)+$")
 
 
 def _text(value: Any) -> bool:
@@ -84,6 +90,17 @@ def _country(where: str, entry: dict, vocabulary: dict[str, Any]) -> list[str]:
     )
 
 
+def _transfer(where: str, entry: dict, vocabulary: dict[str, Any]) -> list[str]:
+    problems = _country(where, entry, vocabulary)
+    if "onward" not in entry:
+        return problems
+    here, onward = f"{where}.onward", entry["onward"]
+    wrong = _keys(here, onward, ONWARD_KEYS, ())
+    if not wrong and onward["country"] in vocabulary["eea"]:
+        wrong.append(f"{here}.country: must lie outside the EU and EEA")
+    return problems + (wrong or _country(here, onward, vocabulary))
+
+
 def _list(where: str, value: Any) -> list[str] | None:
     if isinstance(value, list):
         return None
@@ -96,7 +113,9 @@ def recipients_problems(
     """
     Args:
         where: the key path the messages name.
-        value: a list of ``{name, country, safeguard}`` recipients.
+        value: a list of ``{name, country, safeguard, onward}`` recipients.
+            ``onward`` is ``{country, safeguard}``, the country outside the EU
+            and EEA the recipient can send the data on to.
         vocabulary: the mapping ``utils.legal.vocabulary.load_vocabulary`` returns.
 
     Returns:
@@ -108,11 +127,38 @@ def recipients_problems(
     problems: list[str] = []
     for index, recipient in enumerate(value):
         here = f"{where}[{index}]"
-        found = _keys(here, recipient, RECIPIENT_KEYS, ("safeguard",))
+        found = _keys(here, recipient, RECIPIENT_KEYS, TRANSFER_KEYS)
         if not found and not _text(recipient["name"]):
             found.append(f"{here}.name: must be a non-empty string")
-        problems += found or _country(here, recipient, vocabulary)
+        problems += found or _transfer(here, recipient, vocabulary)
     return problems
+
+
+def upstream_problems(where: str, entry: Any, vocabulary: dict[str, Any]) -> list[str]:
+    """
+    Args:
+        where: the key path the messages name.
+        entry: one provider of ``files/ai_providers.yml``: ``{role}``, or
+            ``{name, country, safeguard, onward, host, evidence}``.
+        vocabulary: the mapping ``utils.legal.vocabulary.load_vocabulary`` returns.
+
+    Returns:
+        One message per problem; empty when the entry is valid.
+    """
+    if isinstance(entry, dict) and "role" in entry:
+        problems = _keys(where, entry, ("role",), ())
+        if not problems and not _text(entry["role"]):
+            problems.append(f"{where}.role: must be a non-empty string")
+        return problems
+    problems = _keys(where, entry, UPSTREAM_KEYS, TRANSFER_KEYS)
+    if problems:
+        return problems
+    if not _text(entry["name"]):
+        problems.append(f"{where}.name: must be a non-empty string")
+    if not isinstance(entry["host"], str) or not _HOST.match(entry["host"]):
+        problems.append(f"{where}.host: `{entry['host']}` is no host name")
+    problems += _transfer(where, entry, vocabulary)
+    return problems + _evidence(where, entry)
 
 
 def processors_problems(
@@ -172,8 +218,21 @@ def _processing(entry: Any, where: str, vocabulary: dict[str, Any]) -> list[str]
     return problems + _evidence(where, entry)
 
 
+def _cleared(where: str, entry: dict) -> list[str]:
+    needed = entry["kind"] in OUTLIVING_KINDS and entry["lifetime"] == "session"
+    if needed == ("cleared" in entry) and (not needed or _text(entry["cleared"])):
+        return []
+    return [
+        (
+            f"{where}.cleared: names where the application deletes the entry at "
+            "sign-out, only while `lifetime` is `session` for a `kind` that "
+            "outlives the browser"
+        )
+    ]
+
+
 def _storage(entry: Any, where: str, vocabulary: dict[str, Any]) -> list[str]:
-    problems = _keys(where, entry, STORAGE_KEYS, ())
+    problems = _keys(where, entry, STORAGE_KEYS, ("cleared",))
     if problems:
         return problems
     if not _text(entry["name"]):
@@ -191,7 +250,7 @@ def _storage(entry: Any, where: str, vocabulary: dict[str, Any]) -> list[str]:
             f"{where}.category: `{entry['category']}` is not a key of the "
             "`cookie_categories` vocabulary"
         )
-    return problems + _evidence(where, entry)
+    return problems + _evidence(where, entry) + _cleared(where, entry)
 
 
 def _host(entry: Any, where: str, vocabulary: dict[str, Any]) -> list[str]:
@@ -207,8 +266,41 @@ def _host(entry: Any, where: str, vocabulary: dict[str, Any]) -> list[str]:
     return problems + _evidence(where, entry)
 
 
+def _ai_service(facts: dict[str, Any], uses_ai: bool) -> list[str]:
+    services = ai_services(facts)
+    if "service" not in facts or (uses_ai and services and all(map(_text, services))):
+        return []
+    return [
+        (
+            "ai.service: names the services of the role its AI runs through, only "
+            "while `interaction` or `synthetic` holds"
+        )
+    ]
+
+
+def _ai_direct(facts: dict[str, Any]) -> list[str]:
+    if "direct" not in facts or (
+        "service" in facts
+        and isinstance(facts["direct"], str)
+        and _SERVICE_PATH.match(facts["direct"])
+    ):
+        return []
+    return [
+        (
+            "ai.direct: names, as a dotted path below the services of the role, the "
+            "way its AI takes to a provider without them, only beside `service`"
+        )
+    ]
+
+
+def _ai_pinned(facts: dict[str, Any]) -> list[str]:
+    if "pinned" not in facts or ("service" in facts and facts["pinned"] is True):
+        return []
+    return ["ai.pinned: only `true`, and only beside `service`"]
+
+
 def _ai(value: Any, vocabulary: dict[str, Any]) -> list[str]:
-    problems = _keys("ai", value, AI_KEYS, ("service",))
+    problems = _keys("ai", value, AI_KEYS, ("service", "direct", "pinned"))
     if problems:
         return problems
     for flag in ("interaction", "synthetic"):
@@ -224,12 +316,8 @@ def _ai(value: Any, vocabulary: dict[str, Any]) -> list[str]:
         problems.append(
             "ai.models: `none` exactly when neither `interaction` nor `synthetic` holds"
         )
-    if "service" in value and not (uses_ai and _text(value["service"])):
-        problems.append(
-            "ai.service: names the service of the role its AI runs through, only "
-            "while `interaction` or `synthetic` holds"
-        )
-    return problems
+    problems += _ai_service(value, uses_ai)
+    return problems + _ai_direct(value) + _ai_pinned(value)
 
 
 def _url_path(where: str, value: Any) -> list[str]:
