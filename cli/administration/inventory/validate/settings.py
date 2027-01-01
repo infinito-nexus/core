@@ -9,6 +9,7 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.template import trust_as_template
 
+from utils.annotations.message import throwaway_values
 from utils.preflight.switches import PREFLIGHT_ROLE
 from utils.roles.applications.forms import CREDENTIAL_LEAF_MARKERS, role_credentials
 
@@ -114,9 +115,10 @@ def validate_settings(
                 list(groups.intersection(applications) if applications else groups),
                 roles_dir,
             )
-            found += host_templar(loader, variables, {}, []).template(
-                trust_as_template("{{ lookup('form_faults', group_names) }}")
-            )
+            with throwaway_values():
+                found += host_templar(loader, variables, {}, []).template(
+                    trust_as_template("{{ lookup('form_faults', group_names) }}")
+                )
         except (AnsibleError, AttributeError) as error:
             print(
                 f"Warning: {host.name}: the settings of the applications could not "

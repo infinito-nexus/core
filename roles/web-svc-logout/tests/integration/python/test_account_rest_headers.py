@@ -21,7 +21,6 @@ LOGOUT_FLOW = (
 )
 
 ACCOUNT_URL = "https://auth.example.test/realms/main/account"
-TOKEN_URL = "https://auth.example.test/realms/main/protocol/openid-connect/token"
 
 STUBS = {
     "node_modules/@playwright/test/package.json": json.dumps(
@@ -39,7 +38,6 @@ STUBS = {
     "personas/index.js": f"""
         const calls = [];
         const keycloak = (url, options) => {{
-          if (url === "{TOKEN_URL}") return 200;
           if (!url.startsWith("{ACCOUNT_URL}/")) return 200;
           const accept = (options.headers || {{}}).Accept || "*/*";
           if (accept !== "application/json") return options.method === "GET" ? 200 : 405;
@@ -47,13 +45,15 @@ STUBS = {
         }};
         module.exports = {{
           calls,
+          ACCOUNT_CLIENT: "account-console",
           OIDC_LOGIN_READY_FLAG: "__oidcLoginReady",
+          accountTokens: async () => ({{ access_token: "access", refresh_token: "refresh" }}),
           apiFetchOnion: async (_request, url, options) => {{
             calls.push({{ url, method: options.method, headers: options.headers || {{}} }});
             const status = keycloak(url, options);
             return {{
               status: () => status,
-              json: async () => (url === "{TOKEN_URL}" ? {{ access_token: "access", refresh_token: "refresh" }} : []),
+              json: async () => [],
             }};
           }},
           apiGetOnion: async () => null,
@@ -69,12 +69,11 @@ STUBS = {
     "timeouts.js": "module.exports = { isOnionTarget: () => false, resolveTimeout: (ms) => ms };",
     "run.js": f"""
         process.env.KEYCLOAK_ACCOUNT_URL = "{ACCOUNT_URL}";
-        process.env.KEYCLOAK_TOKEN_URL = "{TOKEN_URL}";
         const {{ calls }} = require("./personas");
         const flow = require("./logout-flow");
         (async () => {{
           try {{
-            await flow[process.argv[2]]({{}});
+            await flow[process.argv[2]]({{}}, {{}});
             process.stdout.write(JSON.stringify({{ calls }}));
           }} catch (error) {{
             process.stdout.write(JSON.stringify({{ calls, error: error.message }}));
