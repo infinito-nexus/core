@@ -8,11 +8,10 @@ const lamPassword = decodeDotenvQuotedValue(process.env.LAM_PASSWORD);
 
 exports.register = function (shared) {
   test.describe("keycloak → ldap write-through, verified via LAM", () => {
-    test("middleName edited in Keycloak appears in LDAP via LAM", async ({ page, context }) => {
+    test("middleName edited in Keycloak appears in LDAP via LAM", async ({ browser, page, context }) => {
       skipUnlessServiceEnabled("sso");
       skipUnlessServiceEnabled("lam");
       expect(shared.env.oidcIssuerUrl, "OIDC_ISSUER_URL must be set in env").toBeTruthy();
-      expect(shared.env.oidcClientId, "OIDC_CLIENT_ID must be set in env").toBeTruthy();
       expect(lamBaseUrl, "LAM_BASE_URL must be set in env").toBeTruthy();
 
       const probe = `LAM-${Date.now()}`;
@@ -20,9 +19,7 @@ exports.register = function (shared) {
       await gotoOnion(page, `${shared.env.oidcIssuerUrl}/.well-known/openid-configuration`);
       const restResult = await page.evaluate(shared.setMiddleNameViaAccountRest, {
         issuer: shared.env.oidcIssuerUrl,
-        clientId: shared.env.oidcClientId,
-        username: shared.env.biberUsername,
-        password: shared.env.biberPassword,
+        accessToken: await shared.biberAccountToken(browser),
         middleName: probe,
         withRestore: false,
       });

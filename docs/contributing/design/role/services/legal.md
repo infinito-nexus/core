@@ -86,7 +86,7 @@ The deploy fails and names the missing key when none applies: a role that runs w
 | `selector` | CSS selector of the place that takes the entry; required by and only by `selector`. |
 | `paths` | Legal page (`imprint`, `privacy`, `cookies`, `ai`, `licences`, `accessibility`, `terms`) mapped to the absolute URL path the application serves it at; required by and only by `redirect`, with at least one of `imprint`, `privacy` and `cookies`: `terms` and `accessibility` exist only where the operator writes a text. Every vhost of the role answers each path with a redirect to the generated page, the privacy path to the section of its site, while the page has an address. |
 | `page` | Absolute URL path of the page that shows the entry; only for an application whose start page does not show it. The legal check of the Playwright run opens it. |
-| `per_network` | `true` for a role that runs one instance per network and gives each the page addresses of its network; allowed only with `setting`. Without it, `setting` writes one address, the same in every network. |
+| `per_network` | `true`, only with `setting`: the role runs one instance per network and gives each the page addresses of its network. `false`, only with `selector`: the start page sends every visitor to one fixed address, so its entry leads to the pages of that address in every network. Without it, `setting` writes one address and `selector` one per network. |
 | `reason` | Why the earlier routes do not fit; required for `script` and `none`. |
 
 A role with route `setting` points its application's options at `service_provider.legal.imprint` and at `service_provider.legal.privacy` followed by `#<domain>`, the section of its site; both are empty while the legal role is not deployed.
