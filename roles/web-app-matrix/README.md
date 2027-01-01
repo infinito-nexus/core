@@ -44,7 +44,7 @@ Pinned MDAD upstream lives at `services.matrix.upstream.{repo,ref}`. To bump:
 
 MDAD knobs are rendered from `templates/flavor/ansible/vars.yml.j2`. Central-service consumers (postgres, redis, mailu, keycloak, openldap) are wired automatically when their `services.<name>.enabled` toggles are true.
 
-**Runner-container encapsulation.** MDAD's `ansible-playbook setup.yml` invocation runs inside a dedicated sub-container (image: `services.matrix.runner.image`, built from `files/flavor/ansible/runner/Dockerfile`). This isolates MDAD's Ansible runtime from the Infinito-Nexus deploy container's Ansible, so MDAD can pin its own `ansible-core` / `community.docker` / `community.general` versions without colliding with Infinito's. The runner mounts:
+**Runner-container encapsulation.** MDAD's `ansible-playbook setup.yml` invocation runs inside a dedicated sub-container (image: `services.matrix.runner.image`, built from `files/flavor/ansible/runner/Dockerfile`). This isolates MDAD's Ansible runtime from the Infinito-Nexus deploy container's Ansible, so MDAD can pin its own `ansible-core` / `community.docker` / `community.general` versions without colliding with Infinito's. Its image loads the collections in `services.matrix.runner.collections`, each at the version `requirements/requirements.git.yml` pins. The runner mounts:
 
 - `/var/run/docker.sock`, so MDAD-launched containers land in the same Docker daemon as the rest of the stack
 - `/etc/systemd/system`, `/run/systemd`, so MDAD's `systemctl` calls target the deploy container's systemd
@@ -186,6 +186,7 @@ MDAD stack where the homeserver runs one docker layer deeper.
 The addon declares `architectures: [amd64]` in
 [`meta/addons/synapse-usage-exporter.yml`](./meta/addons/synapse-usage-exporter.yml),
 which states what MDAD's unconditional source build cannot produce on arm64.
+The same file pins the commit of that source build in `config.ref`.
 `MATRIX_ADDON_SYNAPSE_USAGE_EXPORTER_ENABLED` intersects that list with
 `STACK_HOST`'s architecture, so an arm64 round deploys the rest of the stack
 and hands MDAD `matrix_synapse_usage_exporter_enabled: false`.

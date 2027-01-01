@@ -85,7 +85,9 @@ taiga:
         enabled: "{{ lookup('login_method', 'web-app-taiga', 'registration') }}"
 async:
   healthcheck:
-    test: ["CMD-SHELL", "tr '\\0' ' ' </proc/1/cmdline | grep -qi celery"]
+    test: ["CMD-SHELL", "celery -A taiga.celery inspect ping --destination \"celery@$$HOSTNAME\" --timeout 10"]
+    # nocheck: healthcheck-timing-override  the probe boots Django and then waits up to 10s for the answer of the worker, so the 5s default ends it before it can judge
+    timeout: 30s
     retries: 5
   cpus: "1.0"
   mem_reservation: 1g

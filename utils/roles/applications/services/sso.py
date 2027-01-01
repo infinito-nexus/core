@@ -39,28 +39,6 @@ class SsoConfigConflictError(AnsibleFilterError, ValueError):
     """Raised when an application's ``services.sso`` keys contradict each other."""
 
 
-def is_potentially_enabled(value: Any) -> bool:
-    """Return True unless the value is statically known to be disabled.
-
-    Jinja templates render at runtime, so any unrendered Jinja string
-    (e.g. ``"{{ 'web-app-keycloak' in group_names }}"``) MUST be treated
-    as potentially truthy by static-analysis callers (lint tests,
-    contract checks).
-
-    Statically disabled means: the value is literal ``False``, ``None``,
-    or the string literal ``"false"`` (case-insensitive, whitespace
-    trimmed). Everything else is assumed to *possibly* render truthy.
-
-    Use this for static lint checks that walk ``meta/services.yml``
-    text. Runtime callers should prefer ``get_sso_config``'s
-    ``is_enabled`` predicate, which already runs against the merged +
-    rendered payload.
-    """
-    if value is None or value is False:
-        return False
-    return not (isinstance(value, str) and value.strip().lower() == "false")
-
-
 def _as_bool(value: Any) -> bool:
     """Coerce a merged-payload flag to bool.
 

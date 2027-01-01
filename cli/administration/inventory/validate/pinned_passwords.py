@@ -11,6 +11,7 @@ from cli.administration.inventory.provision.users_generator import (
 )
 
 from .loaders import load_yaml_file, merged_variables
+from .recovery import provision_command
 
 
 def _variable_files(root: Path, kind: str, name: str) -> list[Path]:
@@ -128,9 +129,6 @@ def validate_pinned_passwords(inv_dir, roles_dir, inventory_file=None) -> list[s
             f"{host}: no pinned password for "
             f"{', '.join(f'users.{username}' for username in missing)}; each falls "
             "back to a generated password that changes on every read. Pin them "
-            f"with: infinito administration inventory provision {root} --host {host} "
-            f"--include {','.join(groups) or '<application ids>'} "
-            f"--inventory-file <scratch copy of {record['source']}> "
-            "--vault-password-file <vault password file>"
+            f"with: {provision_command(root, host, groups, record['source'])}"
         )
     return errs

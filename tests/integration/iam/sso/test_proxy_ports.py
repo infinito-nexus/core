@@ -36,7 +36,7 @@ from utils.networks.reachability import (
     effective_networks,
     network,
 )
-from utils.roles.applications.services.sso import is_potentially_enabled
+from utils.roles.applications.services.registry import is_potentially_enabled
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_NETWORKS, ROLE_FILE_META_SERVICES
 

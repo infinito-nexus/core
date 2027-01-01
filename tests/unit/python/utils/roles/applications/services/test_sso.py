@@ -6,10 +6,10 @@ import unittest
 from jinja2.filters import do_urlencode
 
 from plugins.filter.merge.with_defaults import merge_with_defaults
+from utils.roles.applications.services.registry import is_potentially_enabled
 from utils.roles.applications.services.sso import (
     SsoConfigConflictError,
     get_sso_config,
-    is_potentially_enabled,
     logout_url,
     proxy_instances,
     restricted_locations,

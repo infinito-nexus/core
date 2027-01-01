@@ -7,7 +7,7 @@ import yaml
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
-from utils.roles.applications.services.sso import is_potentially_enabled
+from utils.roles.applications.services.registry import is_potentially_enabled
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
@@ -39,7 +39,7 @@ def _potentially_enabled(sso_block) -> bool:
     """Treat sso as potentially enabled unless `enabled` is literal false.
 
     Thin wrapper over the shared
-    ``utils.roles.applications.services.sso.is_potentially_enabled``
+    ``utils.roles.applications.services.registry.is_potentially_enabled``
     helper that adds the dict-shape guard required by this static
     YAML-tree scan.
     """
