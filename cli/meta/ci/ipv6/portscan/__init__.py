@@ -5,7 +5,8 @@ connects to every TCP port of its IPv4 and of its IPv6 address there. Every
 port open on IPv6 must be open on IPv4, and no port of the local band may be
 open on IPv6. On each address, a port that a socket of the infinito container
 holds on every address of that family must show open, which proves the scan
-reached it. With ``--edge`` the container is a Swarm manager whose edge
+reached it. Where no socket holds such a port, a refused connect proves it
+instead. With ``--edge`` the container is a Swarm manager whose edge
 publishes its ports in ``mode: host``, which no socket of the manager holds:
 every port the edge declares public must then be open on both addresses, and
 it proves the reach as such a socket does.
@@ -52,19 +53,22 @@ TCP_SCAN = (
     "import asyncio, sys\n"
     "async def main(hosts):\n"
     "    pairs = iter([(host, port) for host in hosts for port in range(1, 65536)])\n"
-    "    found = []\n"
+    "    found = set()\n"
     "    async def worker():\n"
     "        for host, port in pairs:\n"
     "            try:\n"
     "                connecting = asyncio.open_connection(host, port)\n"
     "                _, writer = await asyncio.wait_for(connecting, 3)\n"
+    "            except ConnectionRefusedError:\n"
+    "                found.add((host, 'refused'))\n"
+    "                continue\n"
     "            except OSError:\n"
     "                continue\n"
     "            writer.close()\n"
-    "            found.append((host, port))\n"
+    "            found.add((host, port))\n"
     "    await asyncio.gather(*(worker() for _ in range(512)))\n"
-    "    for host, port in found:\n"
-    "        print(host, port)\n"
+    "    for host, answer in found:\n"
+    "        print(host, answer)\n"
     "asyncio.run(main(sys.argv[1:]))\n"
 )
 UDP_PROBE = (
@@ -212,7 +216,7 @@ def _client(network: str, client: str, script: str) -> list[str]:
 
 def scan_tcp(
     runner: Runner, network: str, addresses: tuple[Address, ...], client: str
-) -> dict[Address, frozenset[int]]:
+) -> tuple[dict[Address, frozenset[int]], frozenset[Address]]:
     """Connect to every TCP port of every address.
 
     Args:
@@ -222,17 +226,24 @@ def scan_tcp(
         client: the image of the client, a Python with ``asyncio``.
 
     Returns:
-        The open ports per address.
+        The open ports per address, and the addresses that refused a connect.
     """
     found: dict[Address, set[int]] = {address: set() for address in addresses}
+    refused: set[Address] = set()
     output = checked(
         runner, [*_client(network, client, TCP_SCAN), *map(str, addresses)]
     )
     for line in output.splitlines():
         if line.strip():
-            host, port = line.split()
-            found[ip_address(host)].add(int(port))
-    return {address: frozenset(ports) for address, ports in found.items()}
+            host, answer = line.split()
+            if answer == REFUSED:
+                refused.add(ip_address(host))
+            else:
+                found[ip_address(host)].add(int(answer))
+    return (
+        {address: frozenset(ports) for address, ports in found.items()},
+        frozenset(refused),
+    )
 
 
 def _merged(states: list[str]) -> str:
@@ -303,6 +314,7 @@ class Report:
         ipv4: the infinito container's IPv4 address on its outer network.
         ipv6: its IPv6 address there.
         tcp: the open TCP ports per address.
+        refused: the addresses that refused a TCP connect.
         listening: per address, the TCP ports a socket of the infinito
             container holds on ``0.0.0.0`` for the IPv4 address and on ``::``
             for the IPv6 address.
@@ -316,11 +328,18 @@ class Report:
     ipv4: IPv4Address
     ipv6: IPv6Address
     tcp: dict[Address, frozenset[int]]
+    refused: frozenset[Address]
     listening: dict[Address, frozenset[int]]
     udp: dict[int, dict[Address, str]]
     udp6: frozenset[int]
     local: frozenset[int]
     edge: frozenset[int]
+
+    def _reached(self, address: Address) -> bool:
+        expected = self.listening[address] | self.edge
+        if not expected:
+            return address in self.refused
+        return bool(expected & self.tcp[address])
 
     @property
     def failures(self) -> list[str]:
@@ -330,7 +349,7 @@ class Report:
             f"{address}'s family answered on {address}, so the scan did not "
             "reach it"
             for address in (self.ipv4, self.ipv6)
-            if not (self.listening[address] | self.edge) & self.tcp[address]
+            if not self._reached(address)
         ]
         result += [
             f"edge tcp {port} is not open on {address}"
@@ -392,7 +411,7 @@ def probe(runner: Runner, container: str, client: str, edge: frozenset[int]) -> 
     return Report(
         ipv4,
         ipv6,
-        scan_tcp(runner, network, (ipv4, ipv6), client),
+        *scan_tcp(runner, network, (ipv4, ipv6), client),
         listening,
         probe_udp(runner, network, (ipv4, ipv6), client, list(ports)),
         frozenset(port for port, ipv6_served in ports.items() if ipv6_served),
