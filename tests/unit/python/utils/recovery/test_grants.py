@@ -1,3 +1,4 @@
+# covers: group_vars/all/05_paths.yml roles/svc-db-postgres/files/sql/grants.sql
 from __future__ import annotations
 
 import subprocess
