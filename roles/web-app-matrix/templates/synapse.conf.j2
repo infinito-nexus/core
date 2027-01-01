@@ -4,7 +4,9 @@ server {
     {% include 'roles/sys-front-tls/templates/nginx_ssl_header.j2' %}
 
     listen {{ MATRIX_SYNAPSE_LISTEN_FLAGS }};
+{% if NETWORK_KERNEL_IPV6 | bool %}
     listen [::]:{{ MATRIX_SYNAPSE_LISTEN_FLAGS }};
+{% endif %}
     more_clear_input_headers "X-Forwarded-For";
 
     {% include 'roles/sys-front-inj-all/templates/server.conf.j2'%}

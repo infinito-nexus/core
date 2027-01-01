@@ -22,7 +22,7 @@ WORKDIR ${FLOWISE_HOME}
 RUN shim=/tmp/socket-timeout.cjs \
     && echo 'require("http").globalAgent.options.timeout=60000;require("https").globalAgent.options.timeout=60000' > "$shim" \
     && npm init -y > /dev/null \
-    && npm pkg set "overrides.better-sqlite3=^${FLOWISE_SQLITE_VERSION}" \
+    && npm pkg set "name=flowise-image" "overrides.better-sqlite3=^${FLOWISE_SQLITE_VERSION}" \
     && NODE_OPTIONS=--require="$shim" npm install --omit=dev "flowise@${FLOWISE_VERSION}" \
     && rm -f "$shim" \
     && ln -s "${FLOWISE_HOME}/node_modules/.bin/flowise" /usr/local/bin/flowise \

@@ -12,14 +12,16 @@
 # Arguments:
 #   $1 BACKUPS_DIR  local backup root
 #   $2 REPO_NAME    repository directory name inside the machine hash dir
-#   $3.. NAME=DIR   named source directories; a missing optional dir is
+#   $3 MARK         name of the file that marks a finished generation
+#   $4.. NAME=DIR   named source directories; a missing optional dir is
 #                   skipped (CA absent in letsencrypt mode, ACME absent
 #                   in self-signed mode).
 set -euo pipefail
 
-BACKUPS_DIR="${1:?usage: script.sh BACKUPS_DIR REPO_NAME NAME=DIR...}"
-REPO_NAME="${2:?usage: script.sh BACKUPS_DIR REPO_NAME NAME=DIR...}"
-shift 2
+BACKUPS_DIR="${1:?usage: script.sh BACKUPS_DIR REPO_NAME MARK NAME=DIR...}"
+REPO_NAME="${2:?usage: script.sh BACKUPS_DIR REPO_NAME MARK NAME=DIR...}"
+MARK="${3:?usage: script.sh BACKUPS_DIR REPO_NAME MARK NAME=DIR...}"
+shift 3
 
 MACHINE_HASH="$(sha256sum /etc/machine-id | cut -c1-64)"
 REPO_DIR="${BACKUPS_DIR%/}/${MACHINE_HASH}/${REPO_NAME}"
@@ -71,4 +73,5 @@ for key in /etc/ssh/ssh_host_*; do
 done
 echo "OK: node identity snapshot (ssh host keys + machine-id)"
 
+: >"${REPO_DIR}/${GENERATION}/${MARK}"
 echo "OK: differential secrets backup stored in ${DEST_DIR}"

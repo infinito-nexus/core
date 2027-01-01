@@ -36,6 +36,8 @@ This role turns an Arch Linux or Debian host into a showroom: one isolated serve
 | `domains` | Every FQDN the host proxies to this server. |
 | `ssh_authorized_keys` | Public keys root accepts. |
 
+The deploy refuses an entry with any other field before it creates a server, so a misspelled `ssh_authorized_key` cannot leave a server without a key.
+
 The certificate and the DNS records are issued from `domains.canonical` before any role runs, so the inventory lists every project domain there as well. The deploy refuses a mismatch between both lists.
 
 ```yaml

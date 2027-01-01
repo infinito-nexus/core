@@ -4,12 +4,14 @@ import os
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from utils.cache.files import read_text
 from utils.cache.yaml import dump_yaml
 
 from . import PROJECT_ROOT
+from ._shell_environ import without_login
 from .test_kv_handoff import FIXTURES, VVV_WITH_MODULE_ARGS, _inventory, _playbook
 
 STEP = PROJECT_ROOT / "roles" / "web-app-openbao" / "tasks" / "02_auth.yml"
@@ -47,7 +49,7 @@ class TestTheRootLoginEndsWithItsStep(unittest.TestCase):
 
     def _environment(self, refuses: str) -> dict[str, str]:
         return {
-            **os.environ,
+            **without_login(),
             **VVV_WITH_MODULE_ARGS,
             "ANSIBLE_CONFIG": str(PROJECT_ROOT / "ansible.cfg"),
             "ANSIBLE_LOCAL_TEMP": str(self.workdir / "ansible-local"),
@@ -118,6 +120,15 @@ class TestTheRootLoginEndsWithItsStep(unittest.TestCase):
 
         self.assertTrue(succeeded, printed)
         self.assertEqual(self._lines("calls").count(PINNED), 1)
+        self._assert_only_the_short_login_was_used_and_ended(printed)
+
+    def test_a_login_of_the_developers_shell_stays_out(self) -> None:
+        with unittest.mock.patch.dict(
+            os.environ, {"BAO_TOKEN": "developer-login-4d2b"}
+        ):
+            succeeded, printed = self._run()
+
+        self.assertTrue(succeeded, printed)
         self._assert_only_the_short_login_was_used_and_ended(printed)
 
     def test_a_step_that_fails_in_between_ends_the_login_too(self) -> None:

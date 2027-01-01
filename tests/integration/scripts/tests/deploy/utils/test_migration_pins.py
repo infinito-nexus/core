@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import re
-import subprocess
 import tempfile
 import unittest
 from difflib import ndiff
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml, load_yaml_str
@@ -17,9 +17,14 @@ from ._migration_helpers import (
     checkout_fixups,
     patched_compat,
     placed,
+    release_file,
+    released,
     reread,
     stages_here,
 )
+
+if TYPE_CHECKING:
+    import subprocess
 
 PINNED = {
     "web-app-discourse": ("discourse", "ref"),
@@ -39,24 +44,6 @@ MATOMO_LOCK = Path("roles/web-app-matomo/files/shell/first_start.sh")
 
 def _services(root: Path, role: str) -> Path:
     return root / "roles" / role / ROLE_FILE_META_SERVICES
-
-
-def _released(ref: str, path: Path) -> str | None:
-    """Args:
-        ref: the release tag to read from.
-        path: the file to read, relative to the repository root.
-
-    Returns:
-        the file at that release, or None when the tag is not fetched.
-    """
-    shown = subprocess.run(
-        ["git", "show", f"{ref}:{path}"],
-        cwd=PROJECT_ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return shown.stdout if shown.returncode == 0 else None
 
 
 def _fixed(raw: str, texts: dict[str, str], compat: Path) -> dict[str, str]:
@@ -133,12 +120,10 @@ def _from_git(names: list[str]) -> set[str]:
 
 class TestBaselinePinsFixed(unittest.TestCase):
     def _floor(self) -> dict[str, str]:
-        texts = {
-            role: _released(BASELINE_FLOOR, _services(Path(), role)) for role in PINNED
+        return {
+            role: release_file(BASELINE_FLOOR, _services(Path(), role))
+            for role in PINNED
         }
-        if None in texts.values():
-            self.skipTest(f"{BASELINE_FLOOR} is not fetched")
-        return texts
 
     def test_the_floor_release_deploys_no_moving_version(self) -> None:
         before = self._floor()
@@ -179,25 +164,11 @@ class TestBaselinePinsFixed(unittest.TestCase):
         self.assertEqual(after, before)
 
 
-def _release(ref: str, path: Path) -> str:
-    """Args:
-        ref: the release tag to read from.
-        path: the file to read, relative to the repository root.
-
-    Returns:
-        the file at that release; the test is skipped without the tag.
-    """
-    text = _released(ref, path)
-    if text is None:
-        raise unittest.SkipTest(f"{ref} is not fetched")
-    return text
-
-
 class TestBaselineCollectionsFromGit(unittest.TestCase):
     def test_every_release_fetches_its_collections_from_git(self) -> None:
         for ref in RELEASES:
             with self.subTest(ref=ref), tempfile.TemporaryDirectory() as raw:
-                before = _release(ref, RUNNER)
+                before = release_file(ref, RUNNER)
                 result, after = _fixup(raw, RUNNER, before, COMPAT)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 names = [*_requested(before), FILTERING]
@@ -223,7 +194,7 @@ class TestBaselineCollectionsFromGit(unittest.TestCase):
         source = read_text(str(COMPAT))
         dropped = source.replace("\tbaseline-collections-from-git\n", "")
         self.assertNotEqual(dropped, source)
-        before = _release(BASELINE_FLOOR, RUNNER)
+        before = release_file(BASELINE_FLOOR, RUNNER)
         with tempfile.TemporaryDirectory() as raw:
             _empty, compat = patched_compat(raw, dropped)
             result, after = _fixup(raw, RUNNER, before, compat)
@@ -240,7 +211,7 @@ class TestBaselineInstagramBridge(unittest.TestCase):
         Returns:
             the lines the fixups add to the playbook variables of v17.0.0.
         """
-        before = _release("v17.0.0", BRIDGE_VARS)
+        before = release_file("v17.0.0", BRIDGE_VARS)
         result, after = _fixup(raw, BRIDGE_VARS, before, compat)
         self.assertEqual(result.returncode, 0, result.stderr)
         changes = list(ndiff(before.splitlines(), after.splitlines()))
@@ -255,14 +226,14 @@ class TestBaselineInstagramBridge(unittest.TestCase):
 
     def test_a_baseline_without_the_gap_stays_as_released(self) -> None:
         here = read_text(str(PROJECT_ROOT / BRIDGE_VARS))
-        for before in (here, _release(BASELINE_FLOOR, BRIDGE_VARS)):
+        for before in (here, release_file(BASELINE_FLOOR, BRIDGE_VARS)):
             with self.subTest(), tempfile.TemporaryDirectory() as raw:
                 result, after = _fixup(raw, BRIDGE_VARS, before, COMPAT)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(after, before)
 
     def test_a_bridge_without_a_version_fails_the_fixup_loudly(self) -> None:
-        before = _release("v17.0.0", BRIDGE_VARS)
+        before = release_file("v17.0.0", BRIDGE_VARS)
         with tempfile.TemporaryDirectory() as raw:
             tree = Path(raw) / "tree"
             placed(tree, BRIDGE_PIN, "enabled: false\n")
@@ -289,7 +260,7 @@ class TestBaselineMatomoAlone(unittest.TestCase):
     def test_every_release_fills_its_volume_from_one_matomo(self) -> None:
         for ref in RELEASES:
             with self.subTest(ref=ref), tempfile.TemporaryDirectory() as raw:
-                before = _release(ref, self.SERVICES)
+                before = release_file(ref, self.SERVICES)
                 result, after = _fixup(raw, self.SERVICES, before, COMPAT)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 expected = load_yaml_str(before)
@@ -311,7 +282,7 @@ class TestBaselineMatomoAlone(unittest.TestCase):
         source = read_text(str(COMPAT))
         dropped = source.replace("\tbaseline-matomo-alone\n", "")
         self.assertNotEqual(dropped, source)
-        before = _release("v17.0.0", self.SERVICES)
+        before = release_file("v17.0.0", self.SERVICES)
         with tempfile.TemporaryDirectory() as raw:
             _empty, compat = patched_compat(raw, dropped)
             _result, after = _fixup(raw, self.SERVICES, before, compat)
@@ -322,7 +293,7 @@ class TestBaselineWeblateApart(unittest.TestCase):
     VARIANTS = Path("roles/web-svc-translate") / ROLE_FILE_META_VARIANTS
 
     def test_only_the_first_variant_of_the_release_leaves_weblate_out(self) -> None:
-        before = _release("v17.0.0", self.VARIANTS)
+        before = release_file("v17.0.0", self.VARIANTS)
         with tempfile.TemporaryDirectory() as raw:
             result, after = _fixup(raw, self.VARIANTS, before, COMPAT)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -342,7 +313,7 @@ class TestBaselineWeblateApart(unittest.TestCase):
         self.assertEqual(after, here)
 
     def test_a_baseline_without_the_variants_passes(self) -> None:
-        self.assertIsNone(_released(BASELINE_FLOOR, self.VARIANTS))
+        self.assertIsNone(released(BASELINE_FLOOR, self.VARIANTS))
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw) / "checkout"
             root.mkdir()
@@ -355,7 +326,7 @@ class TestBaselineWeblateApart(unittest.TestCase):
         source = read_text(str(COMPAT))
         dropped = source.replace("\tbaseline-weblate-apart\n", "")
         self.assertNotEqual(dropped, source)
-        before = _release("v17.0.0", self.VARIANTS)
+        before = release_file("v17.0.0", self.VARIANTS)
         with tempfile.TemporaryDirectory() as raw:
             _empty, compat = patched_compat(raw, dropped)
             _result, after = _fixup(raw, self.VARIANTS, before, compat)

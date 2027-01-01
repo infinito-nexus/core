@@ -8,6 +8,7 @@ import unittest.mock as mock
 from contextlib import redirect_stdout
 
 from cli.meta.ci import plan
+from tests.utils.ci.sized_roles import size_roles
 from tests.utils.ci.staged_roles import DEPLOYED, OUTSIDE, stage_roles
 from utils.github.variant import migration
 from utils.github.variant.parts import PARTS, part_glyph
@@ -309,6 +310,12 @@ class TestDroppedRoles(unittest.TestCase):
             "not deployed: web-app-mirofish (pre-alpha), dsk-mcp-remote (pre-alpha); "
             f"the lifecycles of this run are {DEPLOYED}",
         )
+
+    def test_the_plan_names_every_role_above_the_storage_limit(self) -> None:
+        size_roles(self, {"web-app-a": "80GB", "web-app-b": "2GB"})
+        *_table, gap, line = self._plan().splitlines()
+        self.assertEqual(gap, "")
+        self.assertRegex(line, r"^not deployed: web-app-a \(needs 80 GB\);.* 60 GB")
 
     def test_a_plan_that_drops_no_role_is_the_table_alone(self) -> None:
         table = plan.render_markdown(

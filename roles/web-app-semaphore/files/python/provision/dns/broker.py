@@ -18,6 +18,7 @@ REFUSED = 403
 FAILED = 502
 MISSING = 404
 FORWARDED = frozenset({dns_scope.CREATE, dns_scope.REPLACE, dns_scope.CHANGE})
+PROVIDER_QUERY = "include_shadow_metadata=false"
 FAILURES = (remote.RemoteError, OSError, ValueError, KeyError)
 RECORDS = re.compile(
     r"/zones/(?P<zone>[0-9a-f]{32})/dns_records(?:/(?P<record>[0-9a-f]{32}))?"
@@ -49,7 +50,9 @@ def _distinct_keys(pairs):
 def requested(method, target, base, body):
     """Args:
         method: the HTTP method of the call.
-        target: its request target, path and query.
+        target: its request target, path and query. The one query it may carry
+            is ``PROVIDER_QUERY``, which the provider adds to a record call;
+            the broker drops it, because it asks Cloudflare for no extra field.
         base: the API path the broker serves, ``base`` of ``credentials.json``.
         body: the body of the call.
 
@@ -61,15 +64,15 @@ def requested(method, target, base, body):
         read and a delete.
 
     Raises:
-        ScopeError: the call carries a query, names another path, or a
-            create or a change carries no JSON object with text fields, an
+        ScopeError: the call carries any other query, names another path, or
+            a create or a change carries no JSON object with text fields, an
             empty name or type, or a key twice in any letter case.
     """
     path, _, query = target.partition("?")
     match = (
         RECORDS.fullmatch(path.removeprefix(base)) if path.startswith(base) else None
     )
-    if query or match is None:
+    if query not in ("", PROVIDER_QUERY) or match is None:
         raise dns_scope.ScopeError(f"the broker forwards no {method} {path}")
     fields = {}
     if method in FORWARDED:

@@ -5,7 +5,7 @@ const { resolveTimeout } = require("./timeouts");
 const REVIEW_ROUTE = "ci-review";
 const REVIEW_SET = "Crossposter review";
 const REVIEW_TAG = "crossposterreview";
-const ACTIVATION_POLLS = 2;
+const ACTIVATION_POLLS = 5;
 
 async function routeReview(page, shared, headers, target) {
   const sets = await shared.apiRequest(page, headers, "GET", `/social-sets?workspace_id=${target.workspace}`);
@@ -16,11 +16,10 @@ async function routeReview(page, shared, headers, target) {
     is_default: Boolean(reviewSet.is_default),
     accounts: [{ social_account_id: target.account, default_settings: {} }],
   });
-  await page.waitForTimeout(shared.env.crossposterPollSeconds * ACTIVATION_POLLS * 1000);
   return target.workspace;
 }
 
-async function postOnMastodon(page, shared, text, label) {
+async function mastodonPublisher(page, shared, label) {
   await gotoOnion(page, `${shared.env.mastodonBaseUrl}/auth/sign_in`, { waitUntil: "domcontentloaded" });
   await page.getByRole("link", { name: /sso|single sign-on/i }).click();
   await page.waitForLoadState("domcontentloaded");
@@ -33,11 +32,49 @@ async function postOnMastodon(page, shared, text, label) {
   await gotoOnion(page, `${shared.env.mastodonBaseUrl}/home`, { waitUntil: "domcontentloaded" });
   const token = await page.evaluate(() => JSON.parse(document.getElementById("initial-state").textContent).meta.access_token);
   expect(token, `${label}: Mastodon's web client must hold a session token`).toBeTruthy();
-  const response = await page.request.post(`${shared.env.mastodonBaseUrl}/api/v1/statuses`, {
-    headers: { Authorization: `Bearer ${token}` },
-    form: { status: text, visibility: "public" },
-  });
-  expect(response.ok(), `${label}: Mastodon must accept the status, got HTTP ${response.status()}`).toBeTruthy();
+  return async (text) => {
+    const response = await page.request.post(`${shared.env.mastodonBaseUrl}/api/v1/statuses`, {
+      headers: { Authorization: `Bearer ${token}` },
+      form: { status: text, visibility: "public" },
+    });
+    expect(response.ok(), `${label}: Mastodon must accept the status, got HTTP ${response.status()}`).toBeTruthy();
+  };
+}
+
+/**
+ * Post a sign once per poll of the crossposter until one comes back as a draft: a route forwards no status that is
+ * older than its activation.
+ *
+ * Args:
+ *   publish: posts one text on Mastodon.
+ *   desk: `headers` and `workspace` of the desk the review route writes its drafts to.
+ */
+async function awaitActiveRoute(page, shared, publish, label, { headers, workspace }) {
+  const sign = `cp-active-${Date.now()}`;
+  let posts = 0;
+  let last = -Infinity;
+  await expect
+    .poll(
+      async () => {
+        if (Date.now() - last >= shared.env.crossposterPollSeconds * 1000) {
+          last = Date.now();
+          posts += 1;
+          await publish(`Route check ${posts} ${sign} #${REVIEW_TAG}`);
+        }
+        return Boolean(await crosspostedDraft(page, shared, headers, workspace, sign));
+      },
+      {
+        timeout: resolveTimeout(shared.env.crossposterPollSeconds * ACTIVATION_POLLS * 1000),
+        message: `${label}: the review route must become active`,
+      },
+    )
+    .toBe(true);
+}
+
+async function postOnMastodon(page, shared, text, label, desk) {
+  const publish = await mastodonPublisher(page, shared, label);
+  await awaitActiveRoute(page, shared, publish, label, desk);
+  await publish(text);
 }
 
 async function crosspostedDraft(page, shared, headers, workspace, marker) {
@@ -96,7 +133,7 @@ exports.register = function (shared) {
     await shared.signInViaLocal(page, shared.env.breakglassEmail, shared.env.breakglassPassword, label);
     const headers = shared.apiSession();
     const workspace = await routeReview(page, shared, headers, await shared.apiAccount(page, headers, "mastodon"));
-    await postOnMastodon(page, shared, `Desk review ${marker} #${REVIEW_TAG}`, label);
+    await postOnMastodon(page, shared, `Desk review ${marker} #${REVIEW_TAG}`, label, { headers, workspace });
     const draft = await awaitCrosspostedDraft(page, shared, headers, workspace, marker, label);
     const text = await openDraftInDesk(page, shared, marker, label);
     await text.fill(edited);

@@ -9,6 +9,9 @@ Pins the swarm ``deploy:`` head contract:
   ``replicas=`` wins, an empty one falls back to the topology default.
 * a role whose primary entity declares a placement gains the constraint
   block; one that declares none gains nothing.
+* in a cluster with sandbox nodes a sandbox role stays on them and every other
+  role stays off them, unless a node holds the data of the service or may
+  hold it without anybody knowing which.
 * children are indented two spaces under ``deploy:`` so the caller's
   ``| indent(N)`` lands the whole block at N.
 """
@@ -19,6 +22,8 @@ import importlib.util
 import unittest
 
 from ansible.errors import AnsibleError
+
+from utils.cache.yaml import load_yaml_str
 
 from . import PROJECT_ROOT
 
@@ -110,6 +115,66 @@ class TestContainerDeployLookup(unittest.TestCase):
                     "  placement:\n"
                     "    constraints:\n"
                     "      - node.id == id-w",
+                )
+
+    def _constraints(self, *, sandboxed, local=False, **kwargs):
+        """
+        Args:
+            sandboxed: whether the role is a consumer of the sandbox.
+            local: whether the volumes stay on their node instead of NFS.
+            kwargs: the arguments of the lookup.
+
+        Returns:
+            The constraints of the service in a cluster with a sandbox node.
+        """
+        cluster = {
+            **SWARM,
+            "groups": {**SWARM["groups"], "svc-virt-kata": ["wrk-02"]},
+            "SANDBOX_NODE_LABEL": "kata-capable",
+            "storage": {"backend": "local" if local else "nfs"},
+            "applications": {"web-app-x": {"services": {"kata": sandboxed}}},
+        }
+        deploy = load_yaml_str(self._run(cluster, replicas=1, **kwargs))["deploy"]
+        return deploy.get("placement", {}).get("constraints", [])
+
+    def test_a_cluster_with_sandbox_nodes_keeps_other_roles_off_them(self):
+        for kata in ({}, {"enabled": False}):
+            with self.subTest(kata=kata):
+                self.assertEqual(
+                    self._constraints(sandboxed=kata),
+                    ["node.labels.kata-capable != true"],
+                )
+
+    def test_a_sandbox_role_keeps_its_database_on_the_sandbox_nodes(self):
+        self.assertEqual(
+            self._constraints(sandboxed={"enabled": True}),
+            ["node.labels.kata-capable == true"],
+        )
+
+    def test_the_placement_of_the_role_stands_beside_the_sandbox_rule(self):
+        self.placement = "manager"
+        self.assertEqual(
+            self._constraints(sandboxed={}),
+            ["node.role == manager", "node.labels.kata-capable != true"],
+        )
+
+    def test_data_on_an_unnamed_node_is_not_moved_away_from(self):
+        for kata in ({}, {"enabled": True}):
+            with self.subTest(kata=kata):
+                self.assertEqual(self._constraints(sandboxed=kata, local=True), [])
+
+    def test_a_service_without_data_yet_follows_the_sandbox_rule(self):
+        self.assertEqual(
+            self._constraints(sandboxed={}, local=True, node=""),
+            ["node.labels.kata-capable != true"],
+        )
+
+    def test_a_node_with_the_data_leaves_the_sandbox_rule_out(self):
+        for kata in ({}, {"enabled": True}):
+            with self.subTest(kata=kata):
+                self.assertEqual(
+                    self._constraints(sandboxed=kata, node="id-w"),
+                    ["node.id == id-w"],
                 )
 
     def test_a_positional_term_is_rejected(self):

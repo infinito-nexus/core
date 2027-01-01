@@ -32,7 +32,9 @@ shares its service set with an earlier role, which stands in for it.
 (:mod:`utils.github.variant.parts`).
 
 A selected role outside the run's lifecycles has no row; a ``not deployed``
-line below the table names it with its stage (:mod:`cli.meta.ci.stages`).
+line below the table names it with its stage (:mod:`cli.meta.ci.stages`). A
+role that needs more storage than a runner offers keeps its row and is named
+in a line of its own (:mod:`cli.meta.ci.storage`).
 """
 
 from __future__ import annotations
@@ -41,7 +43,7 @@ import argparse
 import os
 import sys
 
-from cli.meta.ci import matrix, query, slots, stages
+from cli.meta.ci import matrix, query, slots, stages, storage
 from cli.meta.roles.applications.complexity.render import _dwidth
 from utils.github.variant import (
     axes,
@@ -283,6 +285,9 @@ def main(argv: list[str] | None = None) -> int:
     dropped = stages.dropped(f"{args.priority} {args.whitelist}", args.lifecycles)
     if dropped:
         print(f"\n{stages.report(dropped, args.lifecycles)}")
+    above = storage.above(entry["apps"] for entry in entries)
+    if above:
+        print(f"\n{storage.report(above)}")
     return 0
 
 

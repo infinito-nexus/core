@@ -1,6 +1,8 @@
 server {
     listen 80 default_server;
+{% if NETWORK_KERNEL_IPV6 | bool %}
     listen [::]:80 default_server;
+{% endif %}
 
     server_name _;
 
@@ -15,7 +17,9 @@ server {
 
 server {
     listen 443 ssl default_server;
+{% if NETWORK_KERNEL_IPV6 | bool %}
     listen [::]:443 ssl default_server;
+{% endif %}
 
     ssl_reject_handshake on;
 

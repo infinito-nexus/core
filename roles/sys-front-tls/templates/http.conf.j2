@@ -3,7 +3,9 @@ server
     server_name {{ domain }};
     access_log off;
     listen 80;
+{% if NETWORK_KERNEL_IPV6 | bool %}
     listen [::]:80;
+{% endif %}
     location /
     {
       return 301 https://$host$request_uri;

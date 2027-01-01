@@ -4,10 +4,12 @@ import os
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from utils.cache.yaml import load_yaml_any
 
+from ._shell_environ import without_login
 from .test_audit_device import ROLE_DIR, jinja_env
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -26,9 +28,7 @@ def probe_task() -> dict:
 
 
 class TestTheDnsBrokerProbe(unittest.TestCase):
-    def test_the_deploy_token_revokes_the_broker_token_the_broker_policy_cannot(
-        self,
-    ) -> None:
+    def _assert_the_deploy_token_revokes_the_broker_token(self) -> None:
         command = (
             jinja_env()
             .from_string(probe_task()["ansible.builtin.shell"])
@@ -44,7 +44,7 @@ class TestTheDnsBrokerProbe(unittest.TestCase):
                 capture_output=True,
                 check=False,
                 env={
-                    **os.environ,
+                    **without_login(),
                     "PATH": f"{scratch}{os.pathsep}{os.environ['PATH']}",
                     "BAO_FAKE_CALLS": str(calls),
                 },
@@ -55,6 +55,17 @@ class TestTheDnsBrokerProbe(unittest.TestCase):
         revokes = [line for line in log.splitlines() if "token revoke" in line]
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(revokes, ["|token revoke -accessor broker-acc-1"])
+
+    def test_the_deploy_token_revokes_the_broker_token_the_broker_policy_cannot(
+        self,
+    ) -> None:
+        self._assert_the_deploy_token_revokes_the_broker_token()
+
+    def test_a_login_of_the_developers_shell_stays_out(self) -> None:
+        with unittest.mock.patch.dict(
+            os.environ, {"BAO_TOKEN": "developer-login-4d2b"}
+        ):
+            self._assert_the_deploy_token_revokes_the_broker_token()
 
 
 if __name__ == "__main__":

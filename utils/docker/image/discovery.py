@@ -10,10 +10,9 @@ from utils.roles import lifecycle
 from utils.roles.custom import resolve_role_version
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.roles.meta_lookup import services_lifecycle
-from utils.update.base import is_maintained
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Collection, Iterable, Iterator, Mapping
     from pathlib import Path
 
 DOCKER_HUB_PREFIXES = (
@@ -31,7 +30,9 @@ class ImageRef:
 
     Attributes:
         role: e.g. ``svc-db-postgres``
-        service: e.g. ``postgres``
+        service: the path of the declaring block in ``meta/services.yml``,
+            e.g. ``postgres``, or ``cache.multi_proxy`` for a block below an
+            entity
         name: canonical image name without registry, e.g. ``postgis/postgis``
         version: e.g. ``17-3.5``
         source: full pull ref, e.g. ``docker.io/library/postgres:16``
@@ -59,6 +60,11 @@ class ImageRef:
     derived: bool = False
     architecture: str = ""
     mirrored: bool = True
+
+    @property
+    def entity(self) -> str:
+        """The entity of ``meta/services.yml`` whose container runs the image."""
+        return self.service.partition(".")[0]
 
     @property
     def addressable(self) -> str:
@@ -234,11 +240,63 @@ def version_tags(version: str, variants: object) -> list[str]:
     return [version, *(version + str(s) for s in suffixes if str(s).strip())]
 
 
+def image_blocks(services: Mapping) -> Iterator[tuple[str, Mapping]]:
+    """
+    Args:
+        services: the parsed ``meta/services.yml`` of a role.
+
+    Returns:
+        every entity, then every block below it that declares an ``image`` and
+        a ``version`` of its own, each with its dotted path. An item of a list
+        is no block: a list holds the images a test pulls.
+    """
+    for name, block in services.items():
+        if not isinstance(block, dict):
+            continue
+        yield str(name), block
+        for path, nested in image_blocks(block):
+            if nested.get("image") and nested.get("version"):
+                yield f"{name}.{path}", nested
+
+
+def _skips_mirror(block: Mapping) -> bool:
+    return str(block.get("mirror_policy")).strip().lower() == "skip"
+
+
 def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
     """
-    Yield all ImageRef entries discovered across all roles in ``repo_root``.
+    Args:
+        repo_root: repository root that holds ``roles/``.
 
-    Source: ``roles/**/meta/services.yml`` -> ``<entity>.{image,version}``.
+    Returns:
+        :func:`iter_declared_images` without the roles whose lifecycle status
+        lacks the ``image-mirror`` action in ``meta/lifecycle.yml``: the images
+        the mirror carries and the vulnerability scan reads.
+    """
+    return _role_images(
+        repo_root, lifecycle.load().without_action(lifecycle.IMAGE_MIRROR)
+    )
+
+
+def iter_declared_images(repo_root: Path) -> Iterable[ImageRef]:
+    """
+    Args:
+        repo_root: repository root that holds ``roles/``.
+
+    Returns:
+        the images every role declares, whatever its lifecycle status.
+    """
+    return _role_images(repo_root, frozenset())
+
+
+def _role_images(
+    repo_root: Path, left_out: Collection[str | None]
+) -> Iterable[ImageRef]:
+    """
+    Yield the ImageRef entries of the roles in ``repo_root``.
+
+    Source: ``roles/**/meta/services.yml`` -> ``<entity>.{image,version}`` and
+    the blocks below an entity that declare both, see :func:`image_blocks`.
 
     A role whose vars derive a further tag from ``version`` lists the suffixes
     under ``<entity>.version_variants``; each yields its own ref, because this
@@ -246,33 +304,25 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
     can never be mirrored. ``<entity>.architecture_tags`` yields one ref per
     rewritten architecture the same way, carrying that architecture.
 
-    Two kinds of role are left out. One the updaters do not maintain
-    (``is_maintained``), and one whose lifecycle status lacks the
-    ``image-mirror`` action in ``meta/lifecycle.yml``.
+    See docs/contributing/artefact/image/origin.md for the full format reference.
 
-    See docs/contributing/artefact/image.md for the full format reference.
+    Args:
+        repo_root: repository root that holds ``roles/``.
+        left_out: the lifecycle statuses whose roles yield nothing.
     """
     roles_dir = (repo_root / "roles").resolve()
 
     for services_file in roles_dir.glob(f"**/{ROLE_FILE_META_SERVICES}"):
         role_name = services_file.parent.parent.name
-        if not is_maintained(roles_dir, role_name):
-            continue
-
         services = load_yaml(services_file)
 
         if not isinstance(services, dict):
             continue
 
-        if services_lifecycle(services) in lifecycle.load().without_action(
-            lifecycle.IMAGE_MIRROR
-        ):
+        if services_lifecycle(services) in left_out:
             continue
 
-        for service_name, service in services.items():
-            if not isinstance(service, dict):
-                continue
-
+        for service_name, service in image_blocks(services):
             image = str(service.get("image") or "").strip()
             version = resolve_role_version(
                 str(service.get("version") or "").strip(), roles_dir
@@ -284,12 +334,15 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
             if not is_mirrorable_image(image):
                 continue
 
-            mirrored = str(service.get("mirror_policy")).strip().lower() != "skip"
+            entity = services[service_name.partition(".")[0]]
+            mirrored = not _skips_mirror(
+                service if "mirror_policy" in service else entity
+            )
 
             for tag in version_tags(version, service.get("version_variants")):
                 yield ImageRef(
                     role=role_name,
-                    service=str(service_name),
+                    service=service_name,
                     name=canonical_image_name(image),
                     version=tag,
                     source=image_source(image, tag),
@@ -303,7 +356,7 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
             for architecture, tag in sorted(tags.items()):
                 yield ImageRef(
                     role=role_name,
-                    service=str(service_name),
+                    service=service_name,
                     name=canonical_image_name(image),
                     version=tag,
                     source=image_source(image, tag),

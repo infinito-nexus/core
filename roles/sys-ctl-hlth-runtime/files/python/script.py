@@ -73,6 +73,11 @@ SUCCESS = frozenset({0})
 OSV_ACCEPTED_EXIT_CODES = frozenset({0, 1, 128})
 OSV_SOURCE_PURL_TYPES = ("deb", "apk")
 OS_PACKAGE_TYPES = frozenset({"deb", "rpm", "apk"})
+UNVERSIONED = "UNKNOWN"
+RELEASE = re.compile(r"v?([0-9]+)\.([0-9]+)(?:\.([0-9]+))?")
+FIXED_RELEASE = re.compile(rf"{RELEASE.pattern}(?:\+incompatible)?([-+].+)?")
+GO_PSEUDO_VERSION = re.compile(r"[0-9]{14}-[0-9a-f]{12}")
+GO_MAJOR_SUFFIX = re.compile(r"/v[0-9]+$")
 OWNERSHIP_RELATION = "ownership-by-file-overlap"
 SYFT_ID_QUALIFIER = "package-id"
 UPSTREAM_QUALIFIER = re.compile(r"([?&])upstream=([^&#]+)")
@@ -164,6 +169,8 @@ class ScanConfig:
             to Grype.
         osv_db_max_age: with ``db_update``, the age below which OSV's
             database is used as it is instead of downloaded inside the scan.
+        skipped_packages: names of the OS packages no finding is reported
+            for, because they hold no code that runs.
     """
 
     targets: tuple[str, ...]
@@ -176,6 +183,7 @@ class ScanConfig:
     db_update: bool
     trivy_unmatched_os: tuple[OsRelease, ...]
     osv_db_max_age: dt.timedelta
+    skipped_packages: tuple[str, ...]
 
     def scanners(self) -> tuple[str, ...]:
         return tuple(engine for engine in SCANNERS if engine in self.engines)
@@ -370,7 +378,8 @@ def parse_args(argv=None):
         required=True,
         help=(
             "JSON: targets, engines, severity, fixed_only, workers, cpus, "
-            "mem_limit, db_update, trivy_unmatched_os"
+            "mem_limit, db_update, trivy_unmatched_os, osv_db_max_age_hours, "
+            "skipped_packages"
         ),
     )
     parser.add_argument(
@@ -797,7 +806,8 @@ def scan_config(raw: Mapping) -> ScanConfig:
     Args:
         raw: ``targets``, ``engines``, ``severity``, ``fixed_only``,
             ``workers``, ``cpus``, ``mem_limit``, ``db_update``,
-            ``trivy_unmatched_os`` and ``osv_db_max_age_hours``.
+            ``trivy_unmatched_os``, ``osv_db_max_age_hours`` and
+            ``skipped_packages``.
 
     Raises:
         ConfigError: a value is missing, unknown or contradictory.
@@ -813,6 +823,7 @@ def scan_config(raw: Mapping) -> ScanConfig:
         "db_update",
         "trivy_unmatched_os",
         "osv_db_max_age_hours",
+        "skipped_packages",
     }
     missing = sorted(required - set(raw))
     if missing:
@@ -847,6 +858,11 @@ def scan_config(raw: Mapping) -> ScanConfig:
         not isinstance(mem_limit, str) or not MEM_LIMIT.fullmatch(mem_limit)
     ):
         raise ConfigError("mem_limit must be a positive size such as 4g or null")
+    skipped = raw["skipped_packages"]
+    if not isinstance(skipped, list) or not all(
+        isinstance(name, str) and name for name in skipped
+    ):
+        raise ConfigError("skipped_packages must be a list of package names")
     config = ScanConfig(
         targets=tuple(kind for kind in TARGET_KINDS if kind in raw["targets"]),
         engines=tuple(engine for engine in ENGINES if engine in raw["engines"]),
@@ -858,6 +874,7 @@ def scan_config(raw: Mapping) -> ScanConfig:
         db_update=raw["db_update"],
         trivy_unmatched_os=os_releases(raw["trivy_unmatched_os"]),
         osv_db_max_age=osv_db_max_age(raw["osv_db_max_age_hours"]),
+        skipped_packages=tuple(skipped),
     )
     if not config.scanners():
         raise ConfigError(
@@ -1050,6 +1067,27 @@ def osv_matchable(components: Sequence[dict]) -> list[dict]:
     return kept
 
 
+def without_packages(cyclonedx: Mapping, names: Sequence[str]) -> dict:
+    """
+    Args:
+        cyclonedx: a CycloneDX document.
+        names: the binary package names to leave out.
+
+    Returns:
+        A copy without the top-level components of these names. OSV reports
+        the source package, so its finding for ``linux-libc-dev`` reads
+        ``linux`` and could no longer be told from one for a kernel.
+    """
+    document = dict(cyclonedx)
+    if document.get("components"):
+        document["components"] = [
+            component
+            for component in document["components"]
+            if component.get("name") not in names
+        ]
+    return document
+
+
 def os_owned_ids(syft: Mapping) -> frozenset[str]:
     """
     Args:
@@ -1169,8 +1207,11 @@ def threshold(finding: Finding, config: ScanConfig) -> str | None:
     """Map a finding to the action its severity carries.
 
     Returns:
-        An entry of :data:`ACTIONS`, ``None`` below the threshold.
+        An entry of :data:`ACTIONS`, ``None`` below the threshold and for a
+        package of :attr:`ScanConfig.skipped_packages`.
     """
+    if finding.package in config.skipped_packages:
+        return None
     if config.fixed_only and not finding.fixed:
         return None
     return config.severity.get(finding.severity)
@@ -1185,6 +1226,57 @@ def image_tag(name: str) -> str:
     repository = name.split("@", 1)[0].rsplit("/", 1)[-1]
     _, separator, tag = repository.partition(":")
     return tag if separator else "latest"
+
+
+def release_numbers(parts: Iterable[str | None]) -> tuple[int, ...]:
+    """
+    Args:
+        parts: the matched numbers of a release, a missing one ``None``.
+    """
+    return tuple(int(part or 0) for part in parts)
+
+
+def holds_fix(release: tuple[int, ...], fixed: str) -> bool:
+    """
+    Args:
+        release: the numbers of the running release.
+        fixed: one fixed version.
+
+    Returns:
+        Whether the release surely holds the fix. A fixed version with a suffix,
+        such as ``12.0.0+security-01``, may be newer than the plain release of
+        its numbers, so only a later release holds it. The numbers of a Go
+        pseudo-version name no release.
+    """
+    match = FIXED_RELEASE.fullmatch(fixed)
+    if match is None or GO_PSEUDO_VERSION.search(fixed):
+        return False
+    *numbers, suffix = match.groups()
+    needed = release_numbers(numbers)
+    return needed < release or (needed == release and suffix is None)
+
+
+def tag_past_every_fix(finding: Finding, image: str, tag: str | None) -> bool:
+    """
+    Args:
+        finding: the finding.
+        image: the reference of the scanned image.
+        tag: the tag the image runs under, ``None`` for the host.
+
+    Returns:
+        Whether the finding names the image's own program without a version
+        while the image tag is a release no older than any fixed version. A
+        fixed version that names no release leaves the finding standing.
+    """
+    if finding.installed != UNVERSIONED or tag is None or not finding.fixed:
+        return False
+    program = GO_MAJOR_SUFFIX.sub("", finding.package).rsplit("/", 1)[-1]
+    repository = image.split("@", 1)[0].rsplit("/", 1)[-1].partition(":")[0]
+    match = RELEASE.fullmatch(tag)
+    if program != repository or match is None:
+        return False
+    release = release_numbers(match.groups())
+    return all(holds_fix(release, fixed) for fixed in finding.fixed.split(", "))
 
 
 def matching(
@@ -1267,7 +1359,7 @@ def verdicts(
 
     A role's suppressions cover only the containers of its own stack and
     service; a host suppression covers only the engine it is declared
-    under.
+    under. A finding :func:`tag_past_every_fix` refutes is no verdict.
     """
     judged = []
     for finding in sorted(
@@ -1279,6 +1371,8 @@ def verdicts(
             continue
         target = targets[finding.target]
         for owner in owners_of(target):
+            if tag_past_every_fix(finding, target.label, target.tag_of(owner)):
+                continue
             if target.kind == "host":
                 rules = suppressions.host.get(finding.engine, ())
             elif owner[0] is None:
@@ -2987,6 +3081,7 @@ def osv_sbom_plan(planner: Planner, sbom_ready: Sequence[Target]) -> Planned:
     args = osv_args(download, f"{WORK}/osv.json")
     for target in sbom_ready:
         syft, cdx = (_read_json(path) for path in sbom_paths(planner.layout, target))
+        cdx = without_packages(cdx, planner.config.skipped_packages)
         rewritten = planner.layout.work / f"{target.key}.osv.cdx.json"
         rewritten.write_text(json.dumps(osv_sbom(cdx, syft)), encoding="utf-8")
         subject = [target.ref, file_digest(rewritten)]

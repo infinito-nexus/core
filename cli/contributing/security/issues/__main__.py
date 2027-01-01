@@ -8,9 +8,10 @@ import subprocess
 from typing import TYPE_CHECKING, Any
 
 from cli.contributing.security.issues.body import body
-from cli.contributing.security.issues.tracker import Tracker
+from cli.contributing.security.issues.tracker import Lifecycle, Tracker
+from utils import PROJECT_ROOT
 from utils.cache.files import read_text
-from utils.docker.image.discovery import split_name_and_suffix
+from utils.docker.image.discovery import iter_declared_images, split_name_and_suffix
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -43,10 +44,11 @@ MIRROR = Tracker(
     source=mirror_origin,
     artifact="the `vulnerability-findings` artifact of the scan run",
     gone="No engine reports a CVE at the threshold for this image any more.",
-    covers=lambda report, _title: not report["errors"],
+    covers=lambda report, name: not report["errors"] and name in pinned(report),
     live=pinned,
     lifecycle=None,
 )
+UNDECLARED = "No role declares this image any more, so no scan reads it."
 MARK = "🛡️ "
 SUPERSEDED = "Superseded by {by}: this run no longer scans this tag."
 ISSUE_URL = re.compile(r"/issues/(?P<number>\d+)$")
@@ -59,6 +61,32 @@ GH_FAILURES = (subprocess.CalledProcessError, subprocess.TimeoutExpired)
 def title(row: Mapping[str, Any]) -> str:
     """Return the stable issue title of one image."""
     return f"{MARK}{row['image']}"
+
+
+def mirror(declared: Iterable[str]) -> Tracker:
+    """
+    Args:
+        declared: every image a role declares, whatever its lifecycle status.
+
+    Returns:
+        :data:`MIRROR`, which also closes the issue of an image no role
+        declares any more, with :data:`UNDECLARED`. The issue of an image
+        only a role outside the scan declares stays open: nobody read it.
+    """
+    titles = {title({"image": image}) for image in declared}
+
+    def stale(name: str, _issue: Mapping[str, Any]) -> str | None:
+        return UNDECLARED if name.startswith(MARK) and name not in titles else None
+
+    return MIRROR._replace(
+        lifecycle=Lifecycle(
+            key=lambda name: name,
+            stamp=lambda text: text,
+            seen=lambda _report, _name: False,
+            stale=stale,
+            merge=lambda kept, _duplicate: kept.get("body") or "",
+        )
+    )
 
 
 def image_repository(image: str) -> tuple[str, str]:
@@ -240,7 +268,10 @@ def sync(
             if normalized(old) != normalized(stamped):
                 edit = ["issue", "edit", number, "--repo", repo, "--body", stamped]
                 actions.append(attempt(gh, edit, f"seen #{number} {name}"))
-        elif (why := life.stale(name, issue)) is not None:
+        elif (
+            repository_of(name) not in unfiled
+            and (why := life.stale(name, issue)) is not None
+        ):
             args = ["issue", "close", number, "--repo", repo, "--comment", why]
             actions.append(attempt(gh, args, f"expired #{number} {name}"))
     return actions
@@ -408,7 +439,8 @@ def main(argv=None) -> int:
     parser.add_argument("--repo", required=True, help="owner/name")
     args = parser.parse_args(argv)
     report = json.loads(read_text(args.report))
-    lines = sync(report, args.repo, run_gh, MIRROR)
+    declared = (ref.source for ref in iter_declared_images(PROJECT_ROOT))
+    lines = sync(report, args.repo, run_gh, mirror(declared))
     for line in lines:
         print(line)
     return 1 if any(line.startswith("failed ") for line in lines) else 0

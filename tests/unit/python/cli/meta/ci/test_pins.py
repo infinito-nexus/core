@@ -52,6 +52,12 @@ class TestPins(unittest.TestCase):
         pinned = scanned("redis:\n  image: redis\n  version: '8'\n")
         self.assertEqual(pinned.sources, frozenset({"docker.io/library/redis:8"}))
 
+    def test_an_image_below_an_entity_is_pinned_too(self):
+        pinned = scanned(
+            "cache:\n  flavor: x\n  proxy:\n    image: redis\n    version: '8'\n"
+        )
+        self.assertEqual(pinned.sources, frozenset({"docker.io/library/redis:8"}))
+
     def test_a_custom_build_is_keyed_by_its_tag_and_maps_to_its_base(self):
         pinned = scanned(
             "openresty:\n  image: openresty/openresty\n  version: 1.0-alpine\n"

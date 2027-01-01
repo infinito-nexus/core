@@ -166,6 +166,20 @@ def fill_sets(token: str, workspace: str) -> None:
         )
 
 
+def idle_routes() -> set[str]:
+    active = {name for (name,) in sql("SELECT route FROM crossposter.cursors")}
+    return {str(route["name"]) for route in ROUTES} - active
+
+
+def await_activation() -> None:
+    if not CROSSPOSTER:
+        print("[SKIP] route activation: the crossposter runs on another swarm node")
+        time.sleep(POLL_SECONDS * ACTIVATION_POLLS)
+        return
+    idle = wait(idle_routes, lambda routes: not routes, POLL_SECONDS * 6)
+    check("every route is active before the first post", not idle, sorted(idle))
+
+
 def check_instance() -> None:
     result = crossposter("python", "-m", "crossposter", "health", "--config", CONFIG)
     check(
@@ -472,7 +486,7 @@ SCENARIO_RUNNERS = {
 def check_crossposter(token: str, workspace: str) -> None:
     tokens = json.loads(Path(SECRETS_FILE).read_text())["routes"]
     fill_sets(token, workspace)
-    time.sleep(POLL_SECONDS * ACTIVATION_POLLS)
+    await_activation()
     if CROSSPOSTER:
         check_instance()
     else:

@@ -1,4 +1,14 @@
 ---
+- name: "🛑 Refuse a simulator that plays no Mastodon"
+  ansible.builtin.assert:
+    that: OPENPOST_SIMULATOR_MASTODON_HOSTS | length > 0
+    fail_msg: >-
+      None of the names in services.simulator.network_aliases of
+      {{ application_id }} ({{ OPENPOST_SIMULATOR_HOSTS | join(', ') }}) starts
+      with mastodon., and the CLI test connects a Mastodon under such a name.
+      Add one, for example mastodon.invalid.
+    quiet: true
+
 - name: "📁 Ensure the provider simulator directory exists"
   ansible.builtin.file:
     path: "{{ OPENPOST_SIMULATOR_DIR }}"

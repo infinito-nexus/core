@@ -56,10 +56,11 @@ VISITOR = "203.0.113.7"
 FORGED = "192.0.2.66"
 
 
-def vhost(flavor: str) -> list:
+def vhost(flavor: str, *, ipv4_only: bool = False) -> list:
     """
     Args:
         flavor: ``compose`` or ``ansible``.
+        ipv4_only: whether the kernel of the host serves no IPv6.
 
     Returns:
         The directives of the rendered server block, see :func:`block`.
@@ -77,6 +78,8 @@ def vhost(flavor: str) -> list:
             "proxy_pass http://matrix;" if name == "proxy_pass" else ""
         ),
         MATRIX_CONFERENCING_ELEMENT_CALL=True,
+        MATRIX_SYNAPSE_LISTEN_FLAGS="8448 ssl",
+        NETWORK_KERNEL_IPV6=not ipv4_only,
     )
     (server,) = block(iter(TOKEN.findall(rendered)))
     return server[-1]
@@ -137,6 +140,16 @@ class TestSynapseVisitorAddress(unittest.TestCase):
             for words in locations:
                 with self.subTest(flavor=flavor, location=words[1:-1]):
                     self.assertEqual(logged_address(server, words[-1]), VISITOR)
+
+    def test_a_host_without_ipv6_gets_no_ipv6_listener(self) -> None:
+        for flavor in VHOSTS:
+            for kernel_ipv6, targets in (
+                (True, ["8448", "[::]:8448"]),
+                (False, ["8448"]),
+            ):
+                with self.subTest(flavor=flavor, kernel_ipv6=kernel_ipv6):
+                    listens = named(vhost(flavor, ipv4_only=not kernel_ipv6), "listen")
+                    self.assertEqual(targets, [words[1] for words in listens])
 
 
 if __name__ == "__main__":

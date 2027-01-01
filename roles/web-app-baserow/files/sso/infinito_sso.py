@@ -282,7 +282,10 @@ def _safe_next_url(request):
     parsed = urlsplit(next_url)
     if parsed.scheme or parsed.netloc:
         return "/"
-    if not next_url.startswith("/") or next_url.startswith("//"):
+    if any(
+        not path.startswith("/") or path.startswith("//")
+        for path in (next_url, parsed.path)
+    ):
         return "/"
     return parsed.path + (f"?{parsed.query}" if parsed.query else "")
 

@@ -12,6 +12,8 @@ import unittest.mock
 from pathlib import Path
 from typing import Any
 
+from ansible.config.manager import resolve_path
+
 from cli.administration.deploy.dedicated import runner
 from cli.administration.deploy.dedicated.log import default_log_path
 from cli.administration.inventory.provision.services.disabler import (
@@ -281,6 +283,50 @@ class TestRunAnsiblePlaybook(unittest.TestCase):
                 ansible_args=None,
             )
         self.assertEqual(logs[-1], (expected, 0o600))
+
+    @unittest.mock.patch("subprocess.run")
+    def test_ansible_writes_the_log_that_was_checked(self, mock_run):
+        written: list[Path] = []
+
+        def _record(cmd, *args, **kwargs):
+            if "cwd" in kwargs:
+                named = os.environ["ANSIBLE_LOG_PATH"]
+                written.append(Path(resolve_path(named, basedir=kwargs["cwd"])))
+            return subprocess.CompletedProcess(cmd, 4)
+
+        mock_run.side_effect = _record
+        with tempfile.TemporaryDirectory() as folder:
+            literal = Path(folder).resolve() / "$NAME"
+            literal.mkdir()
+            variables = {"NAME": "replaced", "FOLDER": str(literal)}
+            for number, named in enumerate(("{}.log", "$FOLDER/{}.log")):
+                log = named.format(number)
+                with (
+                    self.subTest(named=log),
+                    unittest.mock.patch.dict(
+                        "os.environ", {**variables, "ANSIBLE_LOG_PATH": log}
+                    ),
+                    unittest.mock.patch(
+                        "cli.administration.deploy.dedicated.runner.assert_services_disabled_inventory_consistency_from_env"
+                    ),
+                ):
+                    with self.assertRaises(SystemExit):
+                        runner.run_ansible_playbook(
+                            repo_root=str(literal),
+                            playbook_path="/repo/playbook.yml",
+                            inventory_validator_path="/repo/validate.py",
+                            inventory="/etc/inventories/github-ci/devices.yml",
+                            modes={"CLEANUP": False, "VALIDATE": False, "DEBUG": False},
+                            limit=None,
+                            allowed_applications=None,
+                            password_file=None,
+                            verbose=0,
+                            skip_build=True,
+                            diff=False,
+                            ansible_args=None,
+                        )
+                    self.assertEqual(written[-1], literal / f"{number}.log")
+                    self.assertEqual(written[-1].stat().st_mode & 0o777, 0o600)
 
     @unittest.mock.patch("subprocess.run")
     def test_run_ansible_playbook_failure_exits_with_code_and_skips_phases(

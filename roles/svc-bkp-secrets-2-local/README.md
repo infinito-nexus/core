@@ -41,6 +41,9 @@ flowchart TD
   machine-id in one differential generation.
 - **Differential snapshots:** rsync `--link-dest` per subtree against
   the previous generation deduplicates unchanged files.
+- **Finished mark:** the file `finished` beside `files/` is written
+  last, so the clean-up and a person can tell a complete generation
+  from one that was cut off.
 - **Mode-aware:** absent optional sources are skipped, not failed, so
   the same role works in both self-signed and Let's Encrypt setups.
 - **Chain-native:** the generation lands in the standard backup tree,

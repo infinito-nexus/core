@@ -90,6 +90,18 @@ FOREIGN_PATHS = (
     "/user/tokens/verify",
     f"/zones/{ZONE_ID}/settings",
 )
+SHADOW = "include_shadow_metadata"
+FOREIGN_QUERIES = (
+    f"{SHADOW}=true",
+    f"{SHADOW}=False",
+    SHADOW,
+    f"{SHADOW}=false&",
+    f"{SHADOW}=false&{SHADOW}=false",
+    f"{SHADOW}=false&name={OWN}",
+    f"name={OWN}&{SHADOW}=false",
+    f"{SHADOW}=false?name={OWN}",
+    f"{SHADOW}%3Dfalse",
+)
 
 
 def body(name, kind, **fields):
@@ -221,6 +233,16 @@ class TestTheRequest(unittest.TestCase):
             ):
                 dns_broker.requested("GET", path, BASE, b"")
 
+    def test_every_other_query_on_a_record_is_refused(self):
+        for query in FOREIGN_QUERIES:
+            for method in ("POST", *RECORD_CALLS):
+                path = f"{BASE}{CREATE_PATH}/{OWN_ID}?{query}"
+                with (
+                    self.subTest(method=method, query=query),
+                    self.assertRaisesRegex(dns_scope.ScopeError, "forwards no"),
+                ):
+                    dns_broker.requested(method, path, BASE, body(OWN, "A"))
+
     def test_negative_control_both_record_paths_pass(self):
         for path in (CREATE_PATH, f"{CREATE_PATH}/{OWN_ID}"):
             with self.subTest(path=path):
@@ -307,6 +329,34 @@ class TestTheBroker(unittest.TestCase):
                 forwarded = payload if method in dns_broker.FORWARDED else None
                 call = (method, ZONE_ID, OWN_ID, ZONE_TOKEN, forwarded)
                 self.assertEqual(platform.calls, [lookup(OWN_ID), call])
+
+    def test_the_query_of_the_provider_changes_nothing_about_a_call(self):
+        calls = [("POST", CREATE_PATH, body(OWN, "A", content="192.0.2.10"))]
+        calls += [
+            (method, f"{CREATE_PATH}/{OWN_ID}", record_body(method, OWN))
+            for method in RECORD_CALLS
+        ]
+        for method, path, payload in calls:
+            with self.subTest(method=method):
+                bare, carrying = FakePlatform(), FakePlatform()
+                answers = [
+                    asked(platform, method, f"{path}{query}", payload=payload)
+                    for platform, query in (
+                        (bare, ""),
+                        (carrying, f"?{SHADOW}=false"),
+                    )
+                ]
+                self.assertEqual(answers[0], answers[1])
+                self.assertEqual(bare.calls, carrying.calls)
+
+    def test_the_query_of_the_provider_opens_no_foreign_record(self):
+        for method in RECORD_CALLS:
+            with self.subTest(method=method):
+                platform = FakePlatform()
+                path = f"{CREATE_PATH}/{FOREIGN_ID}?{SHADOW}=false"
+                with self.assertRaisesRegex(dns_scope.ScopeError, FOREIGN):
+                    asked(platform, method, path, payload=record_body(method, OWN))
+                self.assertEqual(platform.calls, [lookup(FOREIGN_ID)])
 
     def test_a_record_of_another_workspace_in_the_shared_zone_is_refused(self):
         for method in RECORD_CALLS:

@@ -4,7 +4,7 @@ from __future__ import annotations
 from unittest import TestCase, main
 
 import cli.contributing.security.issues.__main__ as issues_main
-from cli.contributing.security.issues.body import BODY_LIMIT
+from cli.contributing.security.issues.body import BODY_LIMIT, UNVERSIONED_HEAD
 
 from ._issues_fakes import (
     LEGACY_TITLE,
@@ -76,10 +76,13 @@ class TestSync(TestCase):
 
     def test_a_fixed_finding_closes_its_issue(self):
         gh = FakeGh([{"number": 7, "title": TITLE}])
-        actions = issues_main.sync(
-            {"findings": [], "errors": [], "pinned": []}, "o/r", gh, MIRROR
-        )
+        actions = issues_main.sync(report([], [], [ROW["image"]]), "o/r", gh, MIRROR)
         self.assertEqual(actions, [f"closed #7 {TITLE}"])
+
+    def test_an_image_the_scan_did_not_read_keeps_its_issue_open(self):
+        gh = FakeGh([{"number": 7, "title": TITLE}])
+        issues_main.sync(report([], [], [OTHER_IMAGE]), "o/r", gh, MIRROR)
+        self.assertEqual(gh.verbs(), [])
 
     def test_a_suppressed_finding_keeps_its_issue_open(self):
         gh = FakeGh([{"number": 7, "title": TITLE, "body": "old table"}])
@@ -135,6 +138,41 @@ class TestSync(TestCase):
         )
         create = gh.calls[-1]
         self.assertEqual(create[create.index("--label") + 1], issues_main.LABEL)
+
+
+class TestUndeclared(TestCase):
+    def sync(self, declared, scan, title):
+        gh = FakeGh([{"number": 7, "title": title, "body": "old"}])
+        issues_main.sync(scan, "o/r", gh, issues_main.mirror(declared))
+        return gh
+
+    def test_an_image_no_role_declares_closes_saying_so(self):
+        gh = self.sync([OTHER_IMAGE], report([], [], [OTHER_IMAGE]), TITLE)
+        self.assertEqual(gh.closes(), {"7": issues_main.UNDECLARED})
+
+    def test_an_image_only_an_unscanned_role_declares_stays_open(self):
+        gh = self.sync(
+            [OTHER_IMAGE, ROW["image"]], report([], [], [OTHER_IMAGE]), TITLE
+        )
+        self.assertEqual(gh.verbs(), [])
+
+    def test_a_scanned_clean_image_closes_as_fixed(self):
+        gh = self.sync([ROW["image"]], report([], [], [ROW["image"]]), TITLE)
+        self.assertEqual(gh.closes(), {"7": MIRROR.gone})
+
+    def test_an_issue_that_names_no_image_stays_open(self):
+        gh = self.sync([], report([], [], []), "CVE audit")
+        self.assertEqual(gh.verbs(), [])
+
+    def test_an_unchanged_finding_leaves_its_issue_alone(self):
+        gh = FakeGh([{"number": 7, "title": TITLE, "body": body([ROW])}])
+        issues_main.sync(
+            report([ROW], [], [ROW["image"]]),
+            "o/r",
+            gh,
+            issues_main.mirror([ROW["image"]]),
+        )
+        self.assertEqual(gh.verbs(), [])
 
 
 class TestSuperseded(TestCase):
@@ -209,8 +247,23 @@ class TestSuperseded(TestCase):
     ):
         other = {**ROW, "image": OTHER_IMAGE}
         gh = FilingGh([self.issue(5, OLD_TITLE)], hang=[("issue", "create")])
-        issues_main.sync(report([other], [], [OTHER_IMAGE]), "o/r", gh, MIRROR)
-        self.assertEqual(gh.closes(), {"5": MIRROR.gone})
+        issues_main.sync(
+            report([other], [], [OTHER_IMAGE]),
+            "o/r",
+            gh,
+            issues_main.mirror([OTHER_IMAGE]),
+        )
+        self.assertEqual(gh.closes(), {"5": issues_main.UNDECLARED})
+
+    def test_a_failed_open_keeps_an_undeclared_older_tag_open(self):
+        gh = FilingGh([self.issue(5, OLD_TITLE)], hang=[("issue", "create")])
+        issues_main.sync(
+            report([ROW], [], [ROW["image"]]),
+            "o/r",
+            gh,
+            issues_main.mirror([ROW["image"]]),
+        )
+        self.assertEqual(gh.closes(), {})
 
     def test_negative_control_a_failed_update_closes_nothing(self):
         gh = FakeGh(
@@ -295,6 +348,27 @@ class TestBody(TestCase):
             "carries 2 CVE(s) at the scan threshold, 1 of them suppressed: CRITICAL 2.",
             text,
         )
+
+    def test_a_program_without_a_version_is_listed_apart(self):
+        unversioned = {**ROW, "package": "github.com/o/p", "installed": "UNKNOWN"}
+        above, _, below = body([unversioned, ROW]).partition(UNVERSIONED_HEAD)
+        self.assertEqual(
+            [[line.split(" | ")[5] for line in self._table(t)] for t in (above, below)],
+            [["php-cli"], ["github.com/o/p"]],
+        )
+
+    def test_only_programs_without_a_version_leave_no_empty_table(self):
+        text = body([{**ROW, "installed": "UNKNOWN"}])
+        self.assertEqual(text.count("| id | severity |"), 1)
+
+    def test_every_hidden_row_of_two_tables_is_counted(self):
+        rows = [
+            {**ROW, "id": f"CVE-2026-{index:06d}", "installed": installed}
+            for index in range(400)
+            for installed in ("8.4.26", "UNKNOWN")
+        ]
+        text = body(rows)
+        self.assertIn(f"{800 - len(self._table(text))} more row(s)", text)
 
     def test_the_head_line_counts_each_severity_most_severe_first(self):
         rows = [
@@ -452,7 +526,7 @@ class TestLifecycle(TestCase):
     def test_a_covered_issue_closes_with_the_tracker_comment_despite_a_sighting(self):
         gh = FakeGh([self.issue(7, TITLE, stamped("old", "1"))])
         actions = issues_main.sync(
-            report([], [], []), "o/r", gh, tracked(lifecycle(seen=True))
+            report([], [], [ROW["image"]]), "o/r", gh, tracked(lifecycle(seen=True))
         )
         self.assertEqual(actions, [f"closed #7 {TITLE}"])
         self.assertEqual(argument(gh.calls[-1], "--comment"), MIRROR.gone)

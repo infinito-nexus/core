@@ -204,6 +204,14 @@ test("the stand-in refuses a path it does not serve and names it", async (t) => 
   assert.ok(unknown[0].includes("POST /v1/embeddings"), unknown[0]);
 });
 
+test("a retired stand-in refuses what it answered before, which is no unknown question", async (t) => {
+  const { chat, retire, unknown } = await standInOf(t);
+  assert.equal((await chat(said(REQUEST), [SEARCH], true)).finish, "tool_calls");
+  retire();
+  assert.equal((await chat(said(REQUEST), [SEARCH], true)).status, 400);
+  assert.deepEqual(unknown, []);
+});
+
 test("a stopped stand-in answers nobody", async () => {
   const { url, close } = await startModel(PLAN);
   await close();

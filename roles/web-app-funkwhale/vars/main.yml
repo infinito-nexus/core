@@ -16,6 +16,7 @@ FUNKWHALE_API_CONTAINER: "{{ lookup('config', application_id, 'services.api.name
 FUNKWHALE_SETTINGS_MODULE: "config.settings.infinito"
 FUNKWHALE_SETTINGS_HOST: "{{ [lookup('container', application_id, 'directories.config'), 'settings.py'] | path_join }}"
 FUNKWHALE_LDAP_ENABLED: "{{ lookup('config', application_id, 'services.ldap.enabled') | bool }}"
+FUNKWHALE_LDAP_TIMEOUT_SECONDS: "{{ lookup('config', application_id, 'services.api.timeouts.ldap_seconds') }}"
 FUNKWHALE_LDAP_SEARCH_FILTER: "(&{{ LDAP.FILTERS.USERS.ALL }}(|({{ LDAP.USER.ATTRIBUTES.ID }}={0})({{ LDAP.USER.ATTRIBUTES.MAIL }}={0})))"
 FUNKWHALE_LDAP_GROUP_FILTER: "(&(objectClass=groupOfNames)(cn={{ application_id }}-*))"
 FUNKWHALE_LDAP_FLAGS_BY_GROUP:

@@ -13,6 +13,7 @@
             if LITELLM_LMSTUDIO_BACKEND | bool else [])
           + (LITELLM_REMOTE_MODELS | selectattr('provider', 'in', LITELLM_SERVED_PROVIDERS) | map(attribute='alias') | list)
         ) | reject('search', 'embed') | unique | list,
+        'remote_models': LITELLM_REMOTE_MODELS | selectattr('provider', 'in', LITELLM_SERVED_PROVIDERS) | map(attribute='alias') | list,
         'base_url': 'http://127.0.0.1:' ~ (LITELLM_PORT | string),
         'timeout': LITELLM_UPSTREAM_TIMEOUT | float,
         'workers': lookup('config', 'svc-ai-litellm', 'services.litellm.validation.workers') | int,
@@ -39,3 +40,12 @@
     fail_msg: >-
       {{ litellm_consumer_validation.stdout if litellm_consumer_validation.stdout | trim
          else 'Gateway validator failed before reporting results; check container availability and Python.' }}
+
+- name: "⚠️ Report the remote models whose provider limits requests"
+  ansible.builtin.debug:
+    msg: >-
+      {{ item }} refused requests of consumers with a rate limit or a used daily quota.
+      Their keys are valid, and prompts to this model fail until the limit of the provider renews.
+  loop: >-
+    {{ (litellm_consumer_validation.stdout | from_json).checks
+       | selectattr('warning', 'defined') | map(attribute='model') | unique | list }}

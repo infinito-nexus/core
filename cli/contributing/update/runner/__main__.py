@@ -5,39 +5,55 @@ import argparse
 from pathlib import Path
 
 from utils.update.fetch import document
-from utils.update.runner import IMAGES_README, bump_workflows, newest_ubuntu_label
+from utils.update.runner import (
+    IMAGES_README,
+    LABEL_SUFFIXES,
+    bump_file,
+    bump_workflows,
+    newest_ubuntu_label,
+)
 
 from . import PROJECT_ROOT
+
+RUNNER_TABLE = Path("utils", "github", "variant", "pools.py")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Raise every workflow's runs-on Ubuntu label to the newest GA "
-            "GitHub-hosted x64 image."
+            "Raise every Ubuntu runner label of the workflows and of the deploy "
+            "matrix to the newest GA GitHub-hosted image of its architecture."
         )
     )
     parser.add_argument(
         "--repo-root",
         type=Path,
         default=PROJECT_ROOT,
-        help="Repository root whose .github/workflows are updated",
+        help="Repository root whose .github/workflows and runner table are updated",
     )
     args = parser.parse_args()
 
-    label = newest_ubuntu_label(document(IMAGES_README))
-    if label is None:
-        print(f"No GA x64 Ubuntu label found in {IMAGES_README}.")
+    readme = document(IMAGES_README)
+    labels = {arch: newest_ubuntu_label(readme, arch) for arch in LABEL_SUFFIXES}
+    unlisted = [arch for arch, label in labels.items() if label is None]
+    if unlisted:
+        print(f"No GA {' and '.join(unlisted)} Ubuntu label found in {IMAGES_README}.")
         return 1
 
     repo_root = args.repo_root.resolve()
-    changed = bump_workflows(repo_root / ".github" / "workflows", label)
+    table = repo_root / RUNNER_TABLE
+    changed: set[Path] = set()
+    for label in labels.values():
+        changed.update(bump_workflows(repo_root / ".github" / "workflows", label))
+        if bump_file(table, label):
+            changed.add(table)
+    newest = " and ".join(labels.values())
     if not changed:
-        print(f"Every workflow already runs on {label} or newer.")
+        print(f"Every job already runs on {newest} or newer.")
         return 0
 
-    print(f"Raised runs-on to {label} in:")
-    for path in changed:
+    print(f"Raised the runner labels to {newest} in:")
+    for path in sorted(changed):
         print(f"- {path.relative_to(repo_root)}")
     return 0
 

@@ -63,7 +63,7 @@ class _Platform(BaseHTTPRequestHandler):
                 "password": state.password,
             }:
                 return self._reply(401, {})
-            return self._reply(200, {"data": {}}, SESSION)
+            return self._reply(200, {"data": {}}, state.cookie)
         if (
             self.path == "/rest/mcp/api-key/rotate"
             and self.headers["Cookie"] == SESSION
@@ -85,6 +85,7 @@ class TestConnectN8n(unittest.TestCase):
     def setUp(self) -> None:
         self.platform = ThreadingHTTPServer(("127.0.0.1", 0), _Platform)
         self.platform.apps = []
+        self.platform.cookie = SESSION
         self.platform.password = PASSWORD
         self.platform.rotations = 0
         self.platform.starting = False
@@ -140,6 +141,17 @@ class TestConnectN8n(unittest.TestCase):
         self.platform.password = "another"
         result = self.run_script()
         self.assertEqual(result.returncode, GIVE_UP)
+        self.assertEqual((self.platform.rotations, self.platform.saved), (0, []))
+
+    def test_a_sign_in_without_a_session_names_its_step(self) -> None:
+        for cookie in (None, "another=value"):
+            with self.subTest(cookie=cookie):
+                self.platform.cookie = cookie
+                result = self.run_script()
+                self.assertEqual(
+                    (result.returncode, result.stderr),
+                    (GIVE_UP, "FAILED signing in to n8n: no session cookie\n"),
+                )
         self.assertEqual((self.platform.rotations, self.platform.saved), (0, []))
 
     def test_a_nod_that_is_not_up_yet_gets_another_try(self) -> None:

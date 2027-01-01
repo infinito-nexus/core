@@ -292,6 +292,7 @@ class TestValidateProvider(unittest.TestCase):
                 dict(self.declaration, alias="first"),
                 dict(self.declaration, alias="second"),
             ],
+            "retry_policy": {"retries": 2, "delay": 60},
         }
         with patch.object(validation.subprocess, "run", side_effect=run):
             result = validation.validate_all(payload, 60)
@@ -305,6 +306,7 @@ class TestValidateProvider(unittest.TestCase):
             "workers": 1,
             "worker_source": "fixture",
             "models": [self.declaration],
+            "retry_policy": {"retries": 2, "delay": 60},
         }
         with patch.object(
             validation.subprocess,
@@ -319,6 +321,7 @@ class TestValidateProvider(unittest.TestCase):
         payload = {
             "workers": 2,
             "models": [self.declaration, dict(self.declaration, alias="second")],
+            "retry_policy": {"retries": 2, "delay": 60},
             "worker_source": read_text(
                 str(ROLE / "files/python/validate/provider.py")
             ).replace(
@@ -330,6 +333,86 @@ class TestValidateProvider(unittest.TestCase):
             result = validation.validate_all(payload, 60)
         self.assertTrue(result["ok"])
         self.assertEqual(len(result["checks"]), 2)
+
+    def batch(self, *answers):
+        """
+        Args:
+            answers: what the provider answers to each request in turn, an
+                exception or the text of the answer.
+
+        Returns:
+            The result of the batch and the pauses it made in seconds.
+        """
+        self.completion.side_effect = [
+            answer
+            if isinstance(answer, Exception)
+            else SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content=answer))]
+            )
+            for answer in answers
+        ]
+
+        def run(argv, **kwargs):
+            answer = validation.validate(json.loads(kwargs["input"]), 60)
+            return subprocess.CompletedProcess(
+                argv, 0 if answer["ok"] else 1, json.dumps(answer), ""
+            )
+
+        payload = {
+            "workers": 1,
+            "worker_source": "fixture",
+            "models": [self.declaration],
+            "retry_policy": {"retries": 2, "delay": 60},
+        }
+        with (
+            patch.object(validation.subprocess, "run", side_effect=run),
+            patch.object(validation.time, "sleep") as sleep,
+        ):
+            result = validation.validate_all(payload, 60)
+        self.assertNotIn(self.key, json.dumps(result))
+        return result, [call.args[0] for call in sleep.call_args_list]
+
+    def test_a_busy_provider_is_asked_again_after_a_pause(self):
+        for busy in (ProviderError(429, "slow down"), ProviderError(503, "busy"), ""):
+            with self.subTest(busy=busy):
+                result, pauses = self.batch(busy, busy, "OK")
+                self.assertTrue(result["ok"])
+                self.assertEqual(pauses, [60, 60])
+                self.assertEqual(result["checks"][0]["attempts"], 3)
+                self.assertNotIn("warning", result["checks"][0])
+
+    def test_a_lasting_rate_limit_is_a_warning(self):
+        result, pauses = self.batch(*[ProviderError(429, "slow down")] * 3)
+        self.assertTrue(result["ok"])
+        self.assertEqual(pauses, [60, 60])
+        (check,) = result["checks"]
+        self.assertFalse(check["ok"])
+        self.assertTrue(check["warning"])
+
+    def test_a_used_daily_quota_is_a_warning_without_a_second_request(self):
+        spent = ProviderError(429, "Rate limit exceeded: free-models-per-day")
+        result, pauses = self.batch(spent)
+        self.assertTrue(result["ok"])
+        self.assertEqual(pauses, [])
+        self.assertTrue(result["checks"][0]["warning"])
+
+    def test_a_provider_that_stays_down_or_silent_fails(self):
+        for silent in (ProviderError(503, "busy"), ""):
+            with self.subTest(silent=silent):
+                result, _ = self.batch(silent, silent, silent)
+                self.assertFalse(result["ok"])
+                self.assertNotIn("warning", result["checks"][0])
+
+    def test_a_bad_key_or_missing_credit_fails_at_once(self):
+        for refusal in (
+            ProviderError(401, "no"),
+            ProviderError(402, "no"),
+            ProviderError(429, "insufficient_quota: check your plan and billing"),
+        ):
+            with self.subTest(refusal=refusal):
+                result, pauses = self.batch(refusal)
+                self.assertFalse(result["ok"])
+                self.assertEqual(pauses, [])
 
 
 if __name__ == "__main__":

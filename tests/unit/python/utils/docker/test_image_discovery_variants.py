@@ -36,6 +36,16 @@ speech:
 """
 
 
+WITH_NESTED = """---
+cache:
+  image: registry
+  version: "3"
+  proxy:
+    image: acme/proxy
+    version: 0.8.0
+"""
+
+
 def _refs(services_yaml: str) -> list:
     with tempfile.TemporaryDirectory() as tmp:
         services = Path(tmp) / "roles" / "svc-demo" / ROLE_FILE_META_SERVICES
@@ -129,6 +139,41 @@ class TestImageDiscoveryVersionVariants(unittest.TestCase):
         ):
             with self.subTest(declaration=declaration):
                 self.assertEqual({"v1.9.6"}, self._versions(BASE + declaration))
+
+
+class TestNestedImages(unittest.TestCase):
+    def test_a_block_below_an_entity_is_an_image_of_that_entity(self) -> None:
+        refs = {ref.service: ref for ref in _refs(WITH_NESTED)}
+
+        self.assertEqual({"cache", "cache.proxy"}, set(refs))
+        self.assertEqual("docker.io/acme/proxy:0.8.0", refs["cache.proxy"].source)
+        self.assertEqual("cache", refs["cache.proxy"].entity)
+
+    def test_the_images_of_a_list_are_no_part_of_the_deploy(self) -> None:
+        listed = "test:\n  pulled:\n    - image: acme/probe\n      version: 1.0.0\n"
+
+        self.assertEqual([], _refs(listed))
+
+    def test_a_block_without_a_version_or_image_yields_nothing(self) -> None:
+        for left_out in ("image: acme/proxy", "version: 0.8.0"):
+            with self.subTest(left_out=left_out):
+                text = WITH_NESTED.replace(f"    {left_out}\n", "")
+                self.assertEqual(["cache"], [ref.service for ref in _refs(text)])
+
+    def test_a_block_follows_its_entity_off_the_mirror_unless_it_says_otherwise(
+        self,
+    ) -> None:
+        skipped = "  mirror_policy: skip\n"
+        for policy, mirrored in (
+            (skipped, set()),
+            (f"  {skipped}", {"cache"}),
+            (f"    mirror_policy: force\n{skipped}", {"cache.proxy"}),
+        ):
+            with self.subTest(policy=policy):
+                refs = _refs(f"{WITH_NESTED}{policy}")
+                self.assertEqual(
+                    mirrored, {ref.service for ref in refs if ref.mirrored}
+                )
 
 
 if __name__ == "__main__":  # pragma: no cover

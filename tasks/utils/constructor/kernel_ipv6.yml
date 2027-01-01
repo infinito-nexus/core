@@ -1,0 +1,9 @@
+---
+- name: "🔎 Look for IPv6 in the kernel of this host"
+  ansible.builtin.stat:
+    path: "{{ NETWORK_KERNEL_IPV6_FILE }}"
+  register: network_kernel_ipv6_file
+
+- name: "📐 Let the listeners follow the kernel of this host"
+  ansible.builtin.set_fact:
+    NETWORK_KERNEL_IPV6: "{{ network_kernel_ipv6_file.stat.exists }}"

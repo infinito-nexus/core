@@ -93,7 +93,7 @@ LITELLM_AUDIO_ALIASES: "{{ LITELLM_AUDIO_ROUTES | map(attribute='alias') | list 
 
 AI_MODELS_STORE_PATH: "{{ [DIR_CACHE, 'models'] | path_join }}"
 
-AI_TORCH_VERSION: "2.9.1"
+AI_TORCH_VERSION: "{{ lookup('config', 'svc-ai-s1', 'services.s1.torch_version') }}"
 
 AI_LOCAL_MODEL_DECLARATIONS:
   - alias: llama3.2:1b

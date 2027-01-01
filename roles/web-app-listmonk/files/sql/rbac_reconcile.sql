@@ -93,15 +93,26 @@ WHERE data->>'user_id' IN (SELECT id::text FROM users WHERE type = 'user' AND st
 RETURNING 'CHANGED session of account ' || (data->>'user_id') || ' closed';
 \set sessions_closed :ROW_COUNT
 
+CREATE TEMP TABLE rbac_blocked AS
+SELECT 'member ' || w.username || ': '
+       || CASE
+            WHEN u.id IS NOT NULL THEN 'account ' || u.username || ' did not take its role'
+            WHEN h.id IS NOT NULL THEN h.type || ' account ' || h.username
+                                       || ' holds this user name or address; rename or delete it, then deploy again'
+            ELSE 'no account was created'
+          END AS reason
+FROM rbac_wanted w
+LEFT JOIN users u ON lower(u.email) = w.email AND u.type = 'user'
+LEFT JOIN users h ON u.id IS NULL AND (lower(h.email) = w.email OR lower(h.username) = w.username)
+WHERE u.id IS NULL OR u.user_role_id IS DISTINCT FROM w.role_id OR u.status <> 'enabled';
+
 DO $$
+DECLARE
+  reasons text;
 BEGIN
-  IF EXISTS (
-    SELECT 1
-    FROM rbac_wanted w
-    LEFT JOIN users u ON lower(u.email) = w.email AND u.type = 'user'
-    WHERE u.id IS NULL OR u.user_role_id IS DISTINCT FROM w.role_id OR u.status <> 'enabled'
-  ) THEN
-    RAISE EXCEPTION 'a Listmonk RBAC member is not converged';
+  SELECT string_agg(reason, '; ') INTO reasons FROM rbac_blocked;
+  IF reasons IS NOT NULL THEN
+    RAISE EXCEPTION 'Listmonk accounts are not converged: %', reasons;
   END IF;
 END
 $$;

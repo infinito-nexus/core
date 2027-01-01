@@ -175,12 +175,13 @@ async function bodyOf(request) {
 
 /**
  * @param {object} plan see nextStep.
- * Returns: the running stand-in on a loopback port: {model, url, unknown, close()};
+ * Returns: the running stand-in on a loopback port: {model, url, unknown, retire(), close()};
  * unknown lists every question it refused, except those about words of the owner,
- * which Nod asks again later.
+ * which Nod asks again later; after retire it refuses every question and lists none.
  */
 async function startModel(plan) {
   const unknown = [];
+  let retired = false;
   const server = http.createServer(async (request, response) => {
     const route = `${request.method} ${request.url}`;
     if (route === "GET /v1/models") {
@@ -192,6 +193,7 @@ async function startModel(plan) {
     if (request.method === "GET" && SERVER_PROBES.includes(request.url)) return json(response, 404, {});
     try {
       const body = await bodyOf(request);
+      if (retired) return json(response, 400, { error: { message: "the test is over" } });
       if (route !== "POST /v1/chat/completions") throw new Error(`a path the stand-in does not serve: ${route}`);
       return send(response, answer(JSON.parse(body), plan));
     } catch (error) {
@@ -204,6 +206,9 @@ async function startModel(plan) {
     model: MODEL,
     url: `http://127.0.0.1:${server.address().port}/v1`,
     unknown,
+    retire: () => {
+      retired = true;
+    },
     close: () =>
       new Promise((resolve) => {
         server.close(resolve);

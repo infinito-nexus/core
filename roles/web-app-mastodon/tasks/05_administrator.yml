@@ -28,19 +28,24 @@
 
     - name: "🔗 Link every account whose username and verified email match its Keycloak user"
       ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
-        container exec -i -u root
+        IFS= read -r MASTODON_SSO_DIRECTORY_USERS && : "${MASTODON_SSO_DIRECTORY_USERS:?arrived empty on stdin}" && export MASTODON_SSO_DIRECTORY_USERS && container exec -i -u root
         -e MASTODON_SSO_DIRECTORY_USERS
         {{ MASTODON_LOCAL_CID | quote }}
         bundle exec rails runner -
       args:
-        stdin: "{{ lookup('file', 'ruby/ensure/sso_identities.rb') }}"
-      environment:
-        MASTODON_SSO_DIRECTORY_USERS: "{{ keycloak_directory_users | to_json }}"
+        stdin: |-
+          {{ keycloak_directory_users[mastodon_sso_first:mastodon_sso_first + MASTODON_SSO_LINK_BATCH_SIZE] | to_json }}
+          {{ lookup('file', 'ruby/ensure/sso_identities.rb') }}
+      loop: "{{ range(0, [keycloak_directory_users | length, 1] | max, MASTODON_SSO_LINK_BATCH_SIZE) | list }}"
+      loop_control:
+        loop_var: mastodon_sso_first
       register: mastodon_sso_identities
       changed_when: mastodon_sso_identities.stdout_lines | last == 'changed'
       no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
     - name: "📋 Report the accounts left unbound"
       ansible.builtin.debug:
-        msg: "{{ mastodon_sso_identities.stdout_lines | select('match', '^skipped ') | list }}"
-      when: mastodon_sso_identities.stdout_lines | select('match', '^skipped ') | list | length > 0
+        msg: "{{ mastodon_sso_unbound }}"
+      vars:
+        mastodon_sso_unbound: "{{ mastodon_sso_identities.results | map(attribute='stdout_lines') | flatten | select('match', '^skipped ') | list }}"
+      when: mastodon_sso_unbound | length > 0

@@ -18,25 +18,90 @@ from __future__ import annotations
 import os
 import re
 import sys
+from html.parser import HTMLParser
 
 from utils import PROJECT_ROOT
 from utils.tests.swarm.derive_includes import applications_for_round, derive_includes
 
-ATTRIBUTES = r"""(?=[\s/>])((?:[^>"']|"[^"]*"|'[^']*')*)"""
-HEAD_START = re.compile(
-    rf"\s*<!DOCTYPE html>\s*<html{ATTRIBUTES}>\s*<head{ATTRIBUTES}>", re.IGNORECASE
-)
-HEAD_ELEMENT = re.compile(
-    rf"\s*(?:<!--.*?-->|<(?:base|link|meta){ATTRIBUTES}>"
-    rf"|<(title|style|script|noscript|template){ATTRIBUTES}>(.*?)</\2\s*>)",
-    re.IGNORECASE | re.DOTALL,
-)
-SITE_ID = re.compile(r"\s+data-matomo-site-id=\"([1-9][0-9]*)\"")
-META_POLICY = re.compile(
-    r"<meta\s(?:[^>\"']|\"[^\"]*\"|'[^']*')*"
-    r"http-equiv\s*=\s*[\"']?Content-Security-Policy",
-    re.IGNORECASE,
-)
+OPENING = ("doctype html", "html", "head")
+TEXT_ELEMENTS = frozenset({"title", "style", "script", "noscript"})
+HEAD_ELEMENTS = TEXT_ELEMENTS | {"base", "link", "meta", "template"}
+WHITESPACE = " \t\n\f\r"
+SITE_ID = re.compile(r"[1-9][0-9]*")
+
+
+class _Head(HTMLParser):
+    """The head element of a page, as a browser that runs scripts reads it.
+
+    Attributes:
+        site: the site id of the first Matomo script the browser runs there.
+        policy: whether a meta element outside of every template sets a content
+            security policy.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.site: str | None = None
+        self.policy = False
+        self._opening = list(OPENING)
+        self._open = True
+        self._templates = 0
+        self._text_of = ""
+        self._script: tuple[str, list[str]] | None = None
+
+    def _is_opening(self, part: str) -> bool:
+        if self._opening[:1] != [part]:
+            return False
+        del self._opening[0]
+        return True
+
+    def handle_decl(self, decl: str) -> None:
+        self._is_opening(decl.lower())
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.handle_starttag(tag, attrs)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if self._text_of or self._is_opening(tag):
+            return
+        if tag in TEXT_ELEMENTS:
+            self._text_of = tag
+        if not self._templates:
+            self._open &= not self._opening and tag in HEAD_ELEMENTS
+            self._read(tag, attrs)
+        if tag == "template":
+            self._templates += 1
+
+    def _read(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        header = dict(reversed(attrs)).get("http-equiv") or ""
+        if tag == "meta" and header.lower() == "content-security-policy":
+            self.policy = True
+        names, values = [name for name, _ in attrs], [value for _, value in attrs]
+        if tag == "script" and self._open and names == ["data-matomo-site-id"]:
+            self._script = (values[0] or "", [])
+
+    def handle_data(self, data: str) -> None:
+        if self._script:
+            self._script[1].append(data)
+        elif not self._text_of and not self._templates and data.strip(WHITESPACE):
+            self._open = False
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._text_of:
+            if tag == self._text_of:
+                self._text_of = ""
+                self._close_script()
+        elif self._templates:
+            if tag == "template":
+                self._templates -= 1
+        else:
+            self._open = False
+
+    def _close_script(self) -> None:
+        site, code = self._script or ("", [])
+        self._script = None
+        if SITE_ID.fullmatch(site) and "matomo.js" in "".join(code):
+            self.site = self.site or site
 
 
 def matomo_site(page: str) -> str | None:
@@ -49,15 +114,10 @@ def matomo_site(page: str) -> str | None:
         element, None when the head ends before one or the page holds a
         content security policy in a meta element.
     """
-    if META_POLICY.search(page):
-        return None
-    found = HEAD_START.match(page)
-    while found:
-        found = HEAD_ELEMENT.match(page, found.end())
-        site = found and SITE_ID.fullmatch(found[3] or "")
-        if site and found[2].lower() == "script" and "matomo.js" in found[4]:
-            return site[1]
-    return None
+    head = _Head()
+    head.feed(page)
+    head.close()
+    return None if head.policy else head.site
 
 
 def tracked_round(app_id: str) -> tuple[int, bool]:

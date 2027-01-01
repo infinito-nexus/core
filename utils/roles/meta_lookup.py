@@ -428,6 +428,18 @@ def get_role_placement(role: PathLike, *, role_name: str | None = None) -> str |
     return str(raw).strip()
 
 
+def get_role_min_storage(role: PathLike, *, role_name: str | None = None) -> object:
+    """Return the role's raw ``min_storage``, or ``None`` when absent.
+
+    Args:
+        role: role name below ``roles/`` or a role directory.
+        role_name: canonical role name when ``role`` is an arbitrary path.
+    """
+    role_dir, name = _resolve_role(role, role_name)
+    primary = _primary_entry(name, _read_meta_services(role_dir))
+    return None if primary is None else primary.get("min_storage")
+
+
 @functools.cache
 def _roles_with_placement(base_key: str, placement: str) -> tuple[str, ...]:
     matches: list[str] = []

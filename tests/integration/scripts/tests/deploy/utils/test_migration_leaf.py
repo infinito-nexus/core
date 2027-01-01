@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import subprocess
 import tempfile
 import unittest
@@ -16,6 +17,8 @@ from ._migration_helpers import (
     COMPAT,
     DEFAULTS,
     checkout_fixups,
+    placed,
+    release_file,
     reread,
     stages_here,
 )
@@ -44,26 +47,31 @@ def _openssl(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _baseline_role(root: Path) -> bool:
+def _baseline_role(root: Path) -> None:
     """Args:
-        root: the checkout the floor release's leaf tasks land in.
-
-    Returns:
-        whether the floor release is fetched.
+    root: the checkout the floor release's leaf tasks land in.
     """
     for task in TASKS:
-        shown = subprocess.run(
-            ["git", "show", f"{BASELINE_FLOOR}:{task.as_posix()}"],
-            cwd=PROJECT_ROOT,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if shown.returncode != 0:
-            return False
-        (root / task).parent.mkdir(parents=True, exist_ok=True)
-        (root / task).write_text(shown.stdout, encoding="utf-8")
-    return True
+        placed(root, task, release_file(BASELINE_FLOOR, task))
+
+
+def _without_openssl_defaults(conf: str, section: str) -> str:
+    """Args:
+        conf: an openssl config.
+        section: the extension section that signs the leaf.
+
+    Returns:
+        the config whose section starts by turning both key identifiers off.
+        A later line of the section wins, so the leaf carries them only when
+        the tasks name them; OpenSSL 3 would add them on its own.
+    """
+    return re.sub(
+        rf"^(\s*\[\s*{re.escape(section)}\s*\]\s*)$",
+        r"\1\nsubjectKeyIdentifier = none\nauthorityKeyIdentifier = none",
+        conf,
+        count=1,
+        flags=re.MULTILINE,
+    )
 
 
 def _leaf_inputs(root: Path) -> tuple[str, str]:
@@ -107,7 +115,9 @@ def strict_verdict(root: Path, work: Path) -> str:
         the output of ``openssl verify -x509_strict`` for a leaf the tasks sign.
     """
     conf, extensions = _leaf_inputs(root)
-    (work / "leaf.cnf").write_text(conf, encoding="utf-8")
+    (work / "leaf.cnf").write_text(
+        _without_openssl_defaults(conf, extensions), encoding="utf-8"
+    )
     steps = [CA.split(), *(step.split() for step in LEAF)]
     steps[-1].append(extensions)
     for step in steps:
@@ -126,8 +136,7 @@ class TestBaselineLeafAkid(unittest.TestCase):
             root, work = Path(raw) / "baseline", Path(raw) / "work"
             root.mkdir()
             work.mkdir()
-            if not _baseline_role(root):
-                self.skipTest(f"{BASELINE_FLOOR} is not fetched")
+            _baseline_role(root)
             if fixed:
                 stages_here(root)
                 result = checkout_fixups(root, COMPAT)
@@ -142,9 +151,6 @@ class TestBaselineLeafAkid(unittest.TestCase):
     def test_negative_control_the_floor_release_alone_fails_strict_verification(
         self,
     ) -> None:
-        version = _openssl(["version"], PROJECT_ROOT).stdout.split()[1]
-        if int(version.split(".")[0]) < 4:
-            self.skipTest("OpenSSL before 4 adds the key identifiers on its own")
         self.assertIn("Missing Authority Key Identifier", self._signed(fixed=False))
 
     def test_a_baseline_with_the_leaf_extension_is_left_alone(self) -> None:

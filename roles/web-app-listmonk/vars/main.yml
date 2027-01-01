@@ -9,6 +9,14 @@ LISTMONK_ADMIN_EMAIL: "{{ lookup('users', 'platform_administrator').email }}"
 
 LISTMONK_NAME: "{{ lookup('config', application_id, 'services.listmonk.name') }}"
 LISTMONK_CONFIG_HOST: "{{ [ lookup('container', application_id, 'directories.config'),'config.toml' ] | path_join }}"
+LISTMONK_SERVICE: "{{ lookup('container_service', application_id, 'listmonk') }}"
+LISTMONK_UPLOADS_LOCAL: "{{ not (lookup('objstore', application_id, 'enabled') | bool) }}"
+LISTMONK_UPLOADS_DIR: "{{ lookup('volume', application_id, 'uploads').target }}"
+LISTMONK_UPLOADS_DECLARATION: "{{ (lookup('compose_volumes') | from_yaml).volumes.uploads }}"
+LISTMONK_UPLOADS_STORAGE: >-
+  {{ 'type=bind,src=' ~ LISTMONK_UPLOADS_DECLARATION.driver_opts.device
+     if LISTMONK_UPLOADS_DECLARATION.driver_opts is defined
+     else 'type=volume,src=' ~ LISTMONK_UPLOADS_DECLARATION.name }}
 LISTMONK_OIDC_ENABLED: "{{ lookup('config', application_id, 'services.sso.enabled') }}"
 LISTMONK_LOGIN_SSO: "{{ lookup('config', application_id, 'services.listmonk.login.method.sso.enabled') | bool }}"
 LISTMONK_LOGIN_NATIVE: "{{ lookup('config', application_id, 'services.listmonk.login.method.native.enabled') | bool }}"

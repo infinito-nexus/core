@@ -224,12 +224,14 @@ The log of the crossposter names a paused route and a lost account of `targets.a
 
 A paused route keeps its place.
 **Once a target is back, it forwards everything that was posted in the meantime, and in `auto` mode it publishes it.**
-To leave those posts out, give the route a new `name` and deploy before you connect the target again: a new name is a new activation.
+To leave those posts out, give the route a new `name`: a new name is a new activation.
+With a `social_set`, deploy the new name before you connect the target again.
+With `accounts`, the deploy refuses a target that is not connected, so take the route out and deploy, connect the target again, and then add the route under its new name and deploy.
 Posts that were already queued are retried up to `retry.max_attempts` and then reported as failed when their account of `targets.accounts` is not connected, or when the whole Social Set is empty; the other targets get theirs.
 A queued post for an account that left the Social Set is reported as failed at once.
 
 A Social Set may hold networks the crossposter has no text rules for, such as Discord; it skips them and names them in the log.
-On the CI rounds with the provider simulator the routes carry no token: the deploy mints read tokens on the local instances, connects the local Mastodon account and creates the empty Social Sets that the tests fill; the tests then wait two polls until the routes are active.
+On the CI rounds with the provider simulator the routes carry no token: the deploy mints read tokens on the local instances, connects the local Mastodon account and creates the empty Social Sets that the tests fill; the tests then wait until the crossposter shows that the routes are active.
 
 ### Review and auto
 

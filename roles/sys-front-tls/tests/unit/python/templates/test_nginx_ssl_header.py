@@ -6,11 +6,13 @@ import unittest
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from plugins.filter.security_headers import FilterModule
+from tests.utils.role.listeners import listen_targets, render_template
 from utils.tls.common import resolve_enabled
 
 from . import PROJECT_ROOT
 
 TEMPLATE = "roles/sys-front-tls/templates/nginx_ssl_header.j2"
+REDIRECT = "roles/sys-front-tls/templates/http.conf.j2"
 
 PLATFORM = {
     "nosniff": False,
@@ -26,13 +28,19 @@ PRIMARY_DOMAINS = {
 }
 
 
-def render(application_id: str, override: dict, http2: bool = False) -> str:
+def render(
+    application_id: str,
+    override: dict,
+    http2: bool = False,
+    ipv4_only: bool = False,
+) -> str:
     """Return the TLS server header of one vhost.
 
     Args:
         application_id: the app the vhost belongs to, or a redirect domain.
         override: the app's ``server.security_headers`` block.
         http2: the value of ``WEBSERVER_HTTP2_ENABLED``.
+        ipv4_only: whether the kernel of the host serves no IPv6.
     """
     applications = {
         app: {"server": {"security_headers": override}}
@@ -67,6 +75,7 @@ def render(application_id: str, override: dict, http2: bool = False) -> str:
         lookup=lookup,
         WEBSERVER_SECURITY_HEADERS=PLATFORM,
         WEBSERVER_HTTP2_ENABLED=http2,
+        NETWORK_KERNEL_IPV6=not ipv4_only,
     )
 
 
@@ -183,6 +192,25 @@ class TestHttp2(unittest.TestCase):
 
     def test_a_tls_vhost_serves_http2_once_the_switch_is_on(self):
         self.assertIn("\nhttp2 on;\n", render("web-app-x", {}, http2=True))
+
+
+class TestListeners(unittest.TestCase):
+    def test_a_host_without_ipv6_gets_no_ipv6_listener(self):
+        for application_id, port in (("web-app-x", "443"), ("web-app-onion", "80")):
+            with self.subTest(application_id=application_id):
+                self.assertEqual(
+                    [port, f"[::]:{port}"], listen_targets(render(application_id, {}))
+                )
+                self.assertEqual(
+                    [port],
+                    listen_targets(render(application_id, {}, ipv4_only=True)),
+                )
+
+    def test_the_redirect_to_https_follows_the_kernel_too(self):
+        for kernel_ipv6, targets in ((True, ["80", "[::]:80"]), (False, ["80"])):
+            with self.subTest(kernel_ipv6=kernel_ipv6):
+                rendered = render_template(REDIRECT, kernel_ipv6=kernel_ipv6)
+                self.assertEqual(targets, listen_targets(rendered))
 
 
 if __name__ == "__main__":

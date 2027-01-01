@@ -1,6 +1,8 @@
 {% set webserver_extra_configuration %}
   listen {{ MATRIX_SYNAPSE_LISTEN_FLAGS }};
+{% if NETWORK_KERNEL_IPV6 | bool %}
   listen [::]:{{ MATRIX_SYNAPSE_LISTEN_FLAGS }};
+{% endif %}
   more_clear_input_headers "X-Forwarded-For";
 {% if MATRIX_CONFERENCING_ELEMENT_CALL %}
 

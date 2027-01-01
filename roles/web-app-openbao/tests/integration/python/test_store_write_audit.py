@@ -5,11 +5,13 @@ import os
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 from typing import Any
 
 from utils.cache.yaml import load_yaml_any
 
+from ._shell_environ import without_login
 from .test_audit_device import FAKE_CONTAINER, ROLE_DIR, hashed, jinja_env, role_vars
 
 PROBE_PATH = "ws-audit-probe/1730000000-4242"
@@ -162,7 +164,7 @@ class TestTheProbeScript(unittest.TestCase):
                 capture_output=True,
                 check=False,
                 env={
-                    **os.environ,
+                    **without_login(),
                     "PATH": f"{scratch}{os.pathsep}{os.environ['PATH']}",
                     "BAO_FAKE_CALLS": str(calls),
                     "BAO_FAKE_STDIN": str(stdin),
@@ -192,6 +194,16 @@ class TestTheProbeScript(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         revokes = [line for line in calls if "token revoke" in line]
         self.assertEqual(revokes, [REVOKE])
+
+    def test_a_login_of_the_developers_shell_stays_out(self) -> None:
+        with unittest.mock.patch.dict(
+            os.environ, {"BAO_TOKEN": "developer-login-4d2b"}
+        ):
+            completed, calls, _ = self.run_probe()
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(
+            {line.partition("|")[0] for line in calls}, {"", "store-token"}
+        )
 
     def test_role_id_and_secret_id_reach_the_login_on_stdin_only(self) -> None:
         completed, calls, stdin = self.run_probe()

@@ -29,6 +29,28 @@ class TestMatomoSite(unittest.TestCase):
             with self.subTest(head):
                 self.assertEqual(matomo_site(page(head, "")), "3")
 
+    def test_a_policy_a_browser_does_not_apply_hides_no_script(self) -> None:
+        cases = {
+            "in a comment": f"<!--{POLICY}-->",
+            "in a commented block": f"<!-- old: <title>{POLICY}</title> -->",
+            "in a template": f"<template>{POLICY}</template>",
+            "in the text of a script": f"<script>var old='{POLICY}';</script>",
+        }
+        for name, inert in cases.items():
+            for head in (inert + SCRIPT, SCRIPT + inert):
+                with self.subTest(name, head=head):
+                    self.assertEqual(matomo_site(page(head, "")), "3")
+
+    def test_only_the_last_closing_tag_ends_nested_templates(self) -> None:
+        inner = "<template><p>Text</p></template>"
+        for name, head, site in (
+            ("inside", f"<template>{inner}{SCRIPT}</template>", None),
+            ("inside, never closed", f"<template>{inner}{SCRIPT}", None),
+            ("behind", f"<template>{inner}</template>{SCRIPT}", "3"),
+        ):
+            with self.subTest(name):
+                self.assertEqual(matomo_site(page(head, "")), site)
+
     def test_a_page_whose_head_lacks_the_script_names_none(self) -> None:
         cases = {
             "no script": page("", ""),
@@ -45,6 +67,9 @@ class TestMatomoSite(unittest.TestCase):
             ),
             "ahead of a policy behind a sign that ends no element": page(
                 f"{SCRIPT}{POLICY.replace('default-src', 'a > b')}", ""
+            ),
+            "ahead of a policy next to a commented one": page(
+                f"{SCRIPT}<!--{POLICY}-->{POLICY}", ""
             ),
             "in a noscript": page(f"<noscript>{SCRIPT}</noscript>", ""),
             "after an element that ends the head": page(f"<br>{SCRIPT}", ""),

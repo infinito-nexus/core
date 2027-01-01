@@ -30,6 +30,7 @@ flowchart TD
 ## Features
 
 - **Differential snapshots:** rsync `--link-dest` against the previous generation deduplicates unchanged files.
+- **Finished mark:** the file `finished` beside `files/` is written last, so the clean-up and a person can tell a complete generation from one that was cut off.
 - **Backup-disabled volumes skipped:** the directory of every NFS-backed volume declared `backup: false` in its role's `meta/volumes.yml` is excluded, the same declaration [svc-bkp-volume-2-local](../svc-bkp-volume-2-local/) honours; a directory a backed-up volume also binds to stays in the snapshot.
 - **Baudolo-compatible layout:** snapshots land in the same `<machine-hash>/<repo>/<generation>` tree as the container backups, so pull and cleanup tooling applies unchanged.
 - **Schedule-coordinated:** the systemd unit is part of the global manipulation group, so it never races backup/cleanup/repair jobs on the same host.

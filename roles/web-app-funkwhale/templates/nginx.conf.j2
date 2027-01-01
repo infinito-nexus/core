@@ -6,7 +6,9 @@ map $http_upgrade $connection_upgrade {
 
 server {
     listen      80;
+{% if NETWORK_KERNEL_IPV6 | bool %}
     listen [::]:80;
+{% endif %}
 
     server_name _;
 

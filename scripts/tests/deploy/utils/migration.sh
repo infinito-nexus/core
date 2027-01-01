@@ -125,7 +125,7 @@ migration_pass1() {
 		planned="$(_migration_in_baseline "${dir}" _migration_planner "${dir}" "${app}")" || rc=$?
 		if ((rc == 3)); then
 			echo "::warning title=Migration skipped (${tag})::the baseline ${tag} cannot serve ${app} on a '${network}' node; deploying the tree under test without migration"
-			_migration_summary "pass 1: baseline deploy" "skipped (${app} not servable on '${network}' in ${tag})"
+			_migration_summary "update test" "🚫 not run, this row proves a fresh install only (${tag} cannot serve ${app} on a '${network}' node)"
 			unset INFINITO_MIGRATION_BASELINE
 			return 0
 		fi

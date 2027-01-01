@@ -34,6 +34,9 @@
     name: sys-service
   when: run_once_sys_service is not defined
 
+- name: "🔎 Ask the kernel for IPv6 before any listener is rendered"
+  ansible.builtin.include_tasks: ./tasks/utils/constructor/kernel_ipv6.yml
+
 - name: 🎬 init root user
   ansible.builtin.include_role:
     name: user-root

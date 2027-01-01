@@ -73,7 +73,7 @@ Images from other registries are ignored by the discovery and mirroring tooling.
 
 ## Discovery 🔍
 
-`utils/docker/image/discovery.py` scans every `roles/<role>/meta/services.yml` and yields `ImageRef` objects for each top-level service entry that carries both `image` and `version`.
+`utils/docker/image/discovery.py` scans every `roles/<role>/meta/services.yml` and yields `ImageRef` objects for each service entry that carries both `image` and `version`, and for each block below an entry that does.
 
 An `ImageRef` carries: `role`, `service`, `name` (without registry), `version`, `source` (full pull ref), `registry`, and `source_file`.
 

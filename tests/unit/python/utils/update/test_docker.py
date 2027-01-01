@@ -41,6 +41,9 @@ tracked:
 plain:
   image: example/plain
   version: v4.0.0
+  nested:
+    image: example/nested
+    version: v5.0.0
 """
 
 

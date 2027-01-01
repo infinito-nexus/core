@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT, read_text
@@ -19,6 +21,7 @@ from ._migration_helpers import (
     baseline_tree,
     copied_helper,
     pass1,
+    released,
 )
 
 ORIGIN = "https://example.invalid/infinito-nexus/core.git"
@@ -244,6 +247,15 @@ class TestMigrationCompat(unittest.TestCase):
         for fixup in fixups:
             self.assertIn(fixup, line)
 
+    def test_the_summary_of_a_row_without_an_update_says_so(self) -> None:
+        result, line, _generated = pass1(
+            HELPER, inherited={"network": "ipv6"}, unserved=True
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("baseline left for pass 2: <>", result.stdout)
+        self.assertIn("update test: 🚫 not run", line)
+        self.assertIn(f"({TAG} cannot serve web-app-under-test on a 'ipv6' node)", line)
+
     def test_pass1_fails_when_the_compat_list_fails(self) -> None:
         with tempfile.TemporaryDirectory() as root:
             helper = copied_helper(root, read_text(str(HELPER)))
@@ -251,6 +263,30 @@ class TestMigrationCompat(unittest.TestCase):
             result, line, _generated = pass1(helper)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(line, "")
+
+
+class TestMissingRelease(unittest.TestCase):
+    def _read(self, **env: str) -> None:
+        with unittest.mock.patch.dict(os.environ, {"ACT": "", **env}):
+            released("v0.0.0", Path("README.md"))
+
+    def _event(self, fork: bool) -> str:
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as event:
+            json.dump({"repository": {"fork": fork}}, event)
+        self.addCleanup(Path(event.name).unlink)
+        return event.name
+
+    def test_a_missing_tag_fails_in_ci(self) -> None:
+        with self.assertRaisesRegex(AssertionError, r"v0\.0\.0 is not fetched"):
+            self._read(GITHUB_ACTIONS="true", GITHUB_EVENT_PATH=self._event(False))
+
+    def test_a_fork_and_a_work_tree_skip(self) -> None:
+        for env in (
+            {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_PATH": self._event(True)},
+            {"GITHUB_ACTIONS": ""},
+        ):
+            with self.subTest(env=env), self.assertRaises(unittest.SkipTest):
+                self._read(**env)
 
 
 class TestMigrationBaselineEnv(unittest.TestCase):

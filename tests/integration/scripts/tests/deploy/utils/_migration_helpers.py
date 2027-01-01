@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
 import tempfile
+import unittest
 from pathlib import Path
+from typing import NoReturn
 
 from utils.cache.files import PROJECT_ROOT, read_text
+from utils.env.runtime import detect_gha_act
 
 HELPER = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "utils" / "migration.sh"
 STAGES = PROJECT_ROOT / "tasks" / "stages"
@@ -93,12 +97,14 @@ def pass1(
     inherited: dict[str, str] | None = None,
     *,
     gateless: bool = False,
+    unserved: bool = False,
 ) -> tuple[subprocess.CompletedProcess[str], str, bool]:
     """Args:
         helper: the migration.sh under test.
         loader: the text of the baseline's scripts/meta/env/load.sh.
         inherited: environment the tree under test already loaded.
         gateless: hand pass 1 a baseline without the test-gating stage files.
+        unserved: let the planner serve the row on no node of the baseline.
 
     Returns:
         The pass 1 run, its step summary, and whether the baseline has a .env.
@@ -116,7 +122,11 @@ def pass1(
             "variant": "",
         }
         result = subprocess.run(
-            ["bash", str(FIXTURES / "pass1.sh"), str(helper)],
+            [
+                "bash",
+                str(FIXTURES / f"{'unserved' if unserved else 'pass1'}.sh"),
+                str(helper),
+            ],
             env=env,
             capture_output=True,
             text=True,
@@ -132,37 +142,69 @@ def pass1(
         )
 
 
-def stages_at(ref: str, root: Path) -> bool:
+def _git(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", *args], cwd=PROJECT_ROOT, capture_output=True, text=True, check=False
+    )
+
+
+def missing_release(ref: str) -> NoReturn:
     """Args:
-        ref: the git revision whose ``tasks/stages`` files to write.
-        root: the checkout they land in.
+        ref: a release tag the checkout does not hold.
+
+    Raises:
+        AssertionError: in a CI run of the project, whose tests check out
+            every release tag.
+        SkipTest: everywhere else; a fork holds no release tag of the project.
+    """
+    on_github, _on_act = detect_gha_act()
+    if on_github:
+        event = json.loads(read_text(os.environ["GITHUB_EVENT_PATH"]))
+        if not event.get("repository", {}).get("fork"):
+            raise AssertionError(f"{ref} is not fetched, so nothing reads that release")
+    raise unittest.SkipTest(f"{ref} is not fetched")
+
+
+def released(ref: str, path: Path) -> str | None:
+    """Args:
+        ref: the release tag to read from, see :func:`missing_release`.
+        path: the file to read, relative to the repository root.
 
     Returns:
-        whether *ref* is available.
+        the file at that release, None when the release has no such file.
     """
+    if _git("rev-parse", "-q", "--verify", f"refs/tags/{ref}^{{commit}}").returncode:
+        missing_release(ref)
+    shown = _git("show", f"{ref}:{path.as_posix()}")
+    return shown.stdout if shown.returncode == 0 else None
 
-    def git(*args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            ["git", *args],
-            cwd=PROJECT_ROOT,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
 
-    listed = git("ls-tree", "--name-only", ref, "tasks/stages/")
-    if listed.returncode != 0:
-        return False
-    (root / "tasks" / "stages").mkdir(parents=True)
-    for path in listed.stdout.split():
-        if path.endswith(".yml"):
-            (root / path).write_text(
-                git("show", f"{ref}:{path}").stdout, encoding="utf-8"
-            )
-    teardown(root, git("show", f"{ref}:{TEARDOWN.as_posix()}").stdout)
-    node_teardown(root, git("show", f"{ref}:{NODE_TEARDOWN.as_posix()}").stdout)
-    placed(root, SWARM_BENCH, git("show", f"{ref}:{SWARM_BENCH.as_posix()}").stdout)
-    return True
+def release_file(ref: str, path: Path) -> str:
+    """Args:
+        ref: the release tag to read from, see :func:`missing_release`.
+        path: a file of that release, relative to the repository root.
+
+    Returns:
+        the file at that release.
+    """
+    text = released(ref, path)
+    if text is None:
+        raise AssertionError(f"{ref} has no {path}")
+    return text
+
+
+def stages_at(ref: str, root: Path) -> None:
+    """Args:
+    ref: the release tag whose ``tasks/stages`` files to write, see
+        :func:`missing_release`.
+    root: the checkout they land in, beside the teardown, the deploy
+        script and the swarm bench of that release.
+    """
+    for path in (TEARDOWN, NODE_TEARDOWN, SWARM_BENCH):
+        placed(root, path, release_file(ref, path))
+    listed = _git("ls-tree", "--name-only", ref, "tasks/stages/").stdout.split()
+    for path in (Path(name) for name in listed if name.endswith(".yml")):
+        placed(root, path, release_file(ref, path))
 
 
 def node_teardown(root: Path, text: str) -> Path:

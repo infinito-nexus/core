@@ -23,6 +23,13 @@ parser.add_argument(
     required=True,
     help="The folder in which the backups are stored",
 )
+parser.add_argument(
+    "--finished-marks",
+    nargs="+",
+    dest="finished_marks",
+    required=True,
+    help="Names of the files of which a finished version holds one",
+)
 args = parser.parse_args()
 
 
@@ -33,8 +40,18 @@ def print_used_disc_space(backup_dir):
 
 
 def is_directory_used_by_another_process(directory_path):
-    process = subprocess.run(["lsof", directory_path], capture_output=True, check=False)
-    return process.returncode == 0
+    """
+    Args:
+        directory_path: the folder of a version.
+
+    Returns:
+        Whether a process holds a file open in it, at any depth. The exit code
+        of lsof cannot tell: it is 1 as soon as one file of the tree is closed.
+    """
+    process = subprocess.run(
+        ["lsof", "-t", "+D", directory_path], capture_output=True, check=False
+    )
+    return bool(process.stdout.strip())
 
 
 def is_larger_than_maximum_backup_size(maximum_backup_size_percent, backup_dir):
@@ -42,14 +59,34 @@ def is_larger_than_maximum_backup_size(maximum_backup_size_percent, backup_dir):
     return current_disc_usage_percent > maximum_backup_size_percent
 
 
-def is_directory_deletable(version, versions, version_path):
-    print(f"Checking directory {version_path} ...")
-    if version == versions[-1]:
-        print(
-            f"Directory {version_path} contains the last version of the backup. Skipped."
-        )
-        return False
+def mark_paths(version_path):
+    return [Path(version_path) / mark for mark in args.finished_marks]
 
+
+def deletion_candidates(versions, versions_directory):
+    """
+    Args:
+        versions: the versions of an application, oldest first.
+        versions_directory: the folder that holds them.
+
+    Returns:
+        The versions without the last one, which may still be written, and
+        without the newest one that carries a mark of a finished backup.
+    """
+    if not versions:
+        return []
+    kept = {versions[-1]: "the last version of the backup"}
+    for version in reversed(versions):
+        if any(mark.is_file() for mark in mark_paths(versions_directory + version)):
+            kept.setdefault(version, "the newest finished version of the backup")
+            break
+    for version, reason in kept.items():
+        print(f"Directory {versions_directory}{version} contains {reason}. Skipped.")
+    return [version for version in versions if version not in kept]
+
+
+def is_directory_deletable(version_path):
+    print(f"Checking directory {version_path} ...")
     if is_directory_used_by_another_process(version_path):
         print(f"Directory {version_path} is used by another process. Skipped.")
         return False
@@ -61,6 +98,8 @@ def is_directory_deletable(version, versions, version_path):
 def delete_version(version_path, backup_dir):
     print(f"Deleting {version_path} to free space.")
     current_disc_usage_percent = psutil.disk_usage(backup_dir).percent
+    for mark in mark_paths(version_path):
+        mark.unlink(missing_ok=True)
     shutil.rmtree(version_path)
     new_disc_usage_percent = psutil.disk_usage(backup_dir).percent
     difference_percent = current_disc_usage_percent - new_disc_usage_percent
@@ -133,19 +172,19 @@ def delete_iteration(backup_dir, average_version_directories_per_application):
                 str(Path(host_backup_directory_path) / application_directory) + "/"
             )
 
-            versions = os.listdir(versions_directory)
-            versions.sort(reverse=False)
-            version_iteration = 0
-            while version_iteration < get_amount_of_iteration(
+            versions = sorted(os.listdir(versions_directory))
+            amount = get_amount_of_iteration(
                 versions, average_version_directories_per_application
-            ):
+            )
+            for version in deletion_candidates(versions, versions_directory):
+                if amount <= 0:
+                    break
                 print_used_disc_space(backup_dir)
-                version = versions[version_iteration]
-                version_path = str(Path(versions_directory) / version)
-                if is_directory_deletable(version, versions, version_path):
+                version_path = versions_directory + version
+                if is_directory_deletable(version_path):
                     delete_version(version_path, backup_dir)
                     deleted += 1
-                version_iteration += 1
+                    amount -= 1
     return deleted
 
 
@@ -207,7 +246,7 @@ while is_larger_than_maximum_backup_size(maximum_backup_size_percent, backup_dir
     if delete_iteration(backup_dir, average_version_directories) == 0:
         print(
             "No deletable backup version left; every remaining version is the last "
-            "of its application. Exiting."
+            "or the newest finished one of its application, or in use. Exiting."
         )
         break
     itteration_counter += 1

@@ -37,6 +37,27 @@ def best_file(detail: dict) -> Media | None:
     )
 
 
+def published_at(video: dict) -> str:
+    return str(video.get("publishedAt") or "")
+
+
+def oldest(videos: list[dict]) -> list[dict]:
+    """Args:
+        videos: the waiting videos.
+
+    Returns:
+        The oldest MAX_ITEMS of them and every further one published at the
+        same time as the last, because the cursor can only stand after a time.
+    """
+    ordered = sorted(videos, key=published_at)
+    head = ordered[:MAX_ITEMS]
+    return head + [
+        video
+        for video in ordered[MAX_ITEMS:]
+        if published_at(video) == published_at(head[-1])
+    ]
+
+
 def published_public(video: dict) -> bool:
     privacy = int((video.get("privacy") or {}).get("id") or 0)
     state = int((video.get("state") or {}).get("id") or PUBLISHED)
@@ -58,7 +79,7 @@ def parse_video(video: dict, detail: dict) -> SourceItem:
         spoiler="",
         application="",
         title=str(video.get("name") or ""),
-        cursor=str(video.get("publishedAt") or ""),
+        cursor=published_at(video),
     )
 
 
@@ -90,22 +111,15 @@ class PeerTubeSource:
 
     def newest_cursor(self) -> str:
         page = self._page(0)
-        return str(page[0].get("publishedAt") or "") if page else ""
+        return published_at(page[0]) if page else ""
 
     def fetch(self, cursor: str) -> list[SourceItem]:
         fresh: list[dict] = []
         for start in itertools.count(0, PAGE_SIZE):
             page = self._page(start)
-            newer = [
-                video for video in page if str(video.get("publishedAt") or "") > cursor
-            ]
+            newer = [video for video in page if published_at(video) > cursor]
             fresh.extend(newer)
             if len(newer) < len(page) or len(page) < PAGE_SIZE:
                 break
-        waiting = sorted(
-            filter(published_public, fresh),
-            key=lambda video: str(video.get("publishedAt") or ""),
-        )
-        return [
-            parse_video(video, self._detail(video)) for video in waiting[:MAX_ITEMS]
-        ]
+        waiting = [video for video in fresh if published_public(video)]
+        return [parse_video(video, self._detail(video)) for video in oldest(waiting)]

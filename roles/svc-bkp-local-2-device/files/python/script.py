@@ -18,6 +18,8 @@ def main():
     backup_to_usb_destination_path = sys.argv[2]
     print(f"backup to usb destination path: {backup_to_usb_destination_path}")
 
+    finished_mark = sys.argv[3]
+
     if not Path(backup_to_usb_destination_path).is_dir():
         print(f"Directory {backup_to_usb_destination_path} does not exist")
         sys.exit(1)
@@ -37,7 +39,7 @@ def main():
         Path(versions_path).mkdir(parents=True, exist_ok=True)
 
     previous_version_path = max(
-        glob.glob(f"{versions_path}*"), key=os.path.getmtime, default=None
+        glob.glob(f"{versions_path}/*"), key=os.path.getmtime, default=None
     )
     print(f"previous versions path: {previous_version_path}")
 
@@ -66,6 +68,7 @@ def main():
         )
 
         print(rsync_output)
+        Path(current_version_path, finished_mark).touch()
         print("Synchronization finished")
         sys.exit(0)
     except subprocess.CalledProcessError as e:
@@ -74,6 +77,7 @@ def main():
             "rsync warning: some files vanished before they could be transferred"
             in e.output
         ):
+            Path(current_version_path, finished_mark).touch()
             print("Synchronization finished with rsync warning")
             sys.exit(0)
         else:

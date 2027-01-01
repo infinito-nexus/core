@@ -1,12 +1,12 @@
 #!/bin/bash
-{# nocheck: shell-template  grandfathered, values only: the provider list and two paths #}
+{# nocheck: shell-template  grandfathered, values only: the provider list, two paths and the names of the marks #}
 # Pulls the remote backups from multiple hosts
 
 hosts="{{ DOCKER_BACKUP_REMOTE_2_LOCAL_BACKUP_PROVIDERS | join(' ') }}"
 errors=0
 
 for host in $hosts; do
-  if ! python3 {{ DOCKER_BACKUP_REMOTE_2_LOCAL_SCRIPT }} "$host" --folder "{{ DIR_BACKUPS }}"; then
+  if ! python3 {{ DOCKER_BACKUP_REMOTE_2_LOCAL_SCRIPT }} "$host" --folder "{{ DIR_BACKUPS }}" --finished-marks {{ DOCKER_BACKUP_REMOTE_2_LOCAL_FINISHED_MARKS | join(' ') }}; then
     echo "FAILURE: pull from ${host} failed" >&2
     ((errors+=1))
   fi

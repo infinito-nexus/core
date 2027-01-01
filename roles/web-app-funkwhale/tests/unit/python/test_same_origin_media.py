@@ -162,7 +162,8 @@ def _render_nginx() -> str:
         _environment()
         .get_template(f"roles/{APP}/templates/nginx.conf.j2")
         .render(
-            NETWORK_DOCKER_DNS_NGINX_DIRECTIVE="resolver 127.0.0.11 valid=30s ipv6=off;"
+            NETWORK_DOCKER_DNS_NGINX_DIRECTIVE="resolver 127.0.0.11 valid=30s ipv6=off;",
+            NETWORK_KERNEL_IPV6=True,
         )
     )
 

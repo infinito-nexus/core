@@ -148,8 +148,10 @@ def nginx_root(webroot: str) -> str:
         undefined=StrictUndefined,
         autoescape=select_autoescape(default_for_string=False),
     )
+    env.filters["bool"] = bool
     rendered = env.from_string(read_text(str(NGINX_CONF))).render(
         MOODLE_NGINX_PORT=80,
+        NETWORK_KERNEL_IPV6=True,
         NETWORK_DOCKER_DNS_NGINX_DIRECTIVE="",
         MOODLE_CONTAINER="moodle",
         MOODLE_FPM_PORT=9000,

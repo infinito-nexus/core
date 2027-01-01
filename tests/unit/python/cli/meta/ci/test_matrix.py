@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import unittest
 import unittest.mock as mock
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from typing import ClassVar
 
 from cli.meta.ci import matrix
+from tests.utils.ci.sized_roles import size_roles
 from tests.utils.ci.staged_roles import DEPLOYED, OUTSIDE, stage_roles
 
 from ._matrix_entry import entry as _entry
@@ -402,6 +404,60 @@ class TestDroppedRoles(unittest.TestCase):
             ),
             self._MATRIX,
         )
+
+
+class TestRolesAboveTheStorageLimit(unittest.TestCase):
+    def setUp(self) -> None:
+        size_roles(self, {"web-app-a": "60GB", "web-app-big": "80GB"})
+
+    def _run(self, event: str, roles: list[str], *argv: str) -> tuple[str, str]:
+        """
+        Args:
+            event: the event that started the run.
+            roles: the roles of the chunk.
+            argv: further arguments of the command.
+
+        Returns:
+            what the command wrote to stdout and to stderr.
+        """
+        chunk = [{"apps": role} for role in roles]
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": event}),
+            mock.patch.object(matrix, "build_sweep", return_value=[chunk]),
+            redirect_stdout(out),
+            redirect_stderr(err),
+        ):
+            matrix.main(["--index", "0", "--sweep", "0", *argv])
+        self.assertEqual(json.loads(out.getvalue()), chunk)
+        return out.getvalue(), err.getvalue()
+
+    def test_a_manual_run_aborts_on_a_role_a_person_named(self) -> None:
+        for named in ("--named", "--priority"):
+            with (
+                self.subTest(named=named),
+                self.assertRaisesRegex(SystemExit, r"web-app-big \(needs 80 GB\).*60 "),
+            ):
+                self._run("workflow_dispatch", ["web-app-big"], named, "web-app-big")
+
+    def test_another_run_warns_beside_the_matrix_and_goes_on(self) -> None:
+        for event, named in (
+            ("pull_request", ("--priority", "web-app-big")),
+            ("workflow_dispatch", ("--whitelist", "web-app-big")),
+        ):
+            with self.subTest(event=event):
+                _out, err = self._run(event, ["web-app-a", "web-app-big"], *named)
+                self.assertEqual(err.count("::warning::"), 1)
+                self.assertIn("web-app-big (needs 80 GB)", err)
+                self.assertNotIn("web-app-a ", err)
+
+    def test_a_run_below_the_limit_prints_the_matrix_alone(self) -> None:
+        for event in ("pull_request", "workflow_dispatch"):
+            with self.subTest(event=event):
+                self.assertEqual(
+                    self._run(event, ["web-app-a"], "--named", "web-app-a"),
+                    ('[{"apps": "web-app-a"}]\n', ""),
+                )
 
 
 if __name__ == "__main__":

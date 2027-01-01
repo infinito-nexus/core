@@ -1,0 +1,38 @@
+---
+- name: "🛟 Keep the uploaded files when the container is replaced"
+  when: LISTMONK_UPLOADS_LOCAL | bool
+  block:
+    - name: "📁 Create the shared folder of the uploads"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/nfs_prep.yml') }}"
+
+    - name: "🛟 Empty the old containers before new ones take their place"
+      when: IS_STACK_HOST | bool
+      block:
+        - name: "🛟 Carry the files inside every old container over into the volume"
+          ansible.builtin.script:
+            cmd: >-
+              {{ [role_path, 'files/shell/rescue_uploads.sh'] | path_join | quote }}
+              {{ DEPLOYMENT_MODE | quote }}
+              {{ LISTMONK_SERVICE | quote }}
+              {{ LISTMONK_UPLOADS_DIR | quote }}
+              {{ LISTMONK_UPLOADS_STORAGE | quote }}
+            executable: /bin/bash
+          environment:
+            CA_CONTAINER_ENABLED: "0"
+          register: listmonk_uploads_rescue
+          changed_when: "'RESCUED' in listmonk_uploads_rescue.stdout"
+          loop: "{{ query('node_hosts') }}"
+          delegate_to: "{{ item }}"
+          throttle: 1
+
+        - name: "🛑 Stop the old swarm service before its containers write again"
+          ansible.builtin.command:
+            argv:
+              - container
+              - service
+              - scale
+              - "{{ LISTMONK_SERVICE }}=0"
+          changed_when: true
+          when:
+            - IS_SWARM_MODE | bool
+            - listmonk_uploads_rescue.results | map(attribute='stdout') | select('search', 'RESCUED') | length > 0

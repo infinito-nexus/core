@@ -57,6 +57,23 @@ async function userId(request, token, username) {
   return match.id;
 }
 
+/**
+ * Args:
+ *   targetId: the id of the impersonated user.
+ *
+ * Returns:
+ *   When the realm recorded the latest impersonation of that user, by its own clock and 0 without one, and who impersonated.
+ */
+async function latestImpersonation(request, token, targetId) {
+  const response = await apiGetOnion(request, `${adminApi}/events?type=IMPERSONATE&user=${targetId}&max=1`, {
+    headers: { Authorization: `Bearer ${token}` },
+    timeout: resolveTimeout(30_000),
+  });
+  expect(response.ok(), `reading the recorded impersonations must succeed: ${response.status()}`).toBe(true);
+  const [record] = await response.json();
+  return { time: record?.time ?? 0, impersonator: record?.details?.impersonator };
+}
+
 const joinedGroups = new Set();
 const deploymentGroups = new Map();
 
@@ -190,6 +207,8 @@ exports.register = function () {
       await withBiberInGroup(browser, groups.impersonator, async (request) => {
         const token = await realmToken(request, biberUsername, biberPassword);
         const targetId = await userId(request, token, adminUsername);
+        const masterToken = await keycloakAdminToken(request, issuerBaseUrl, superAdminUsername, superAdminPassword);
+        const earlier = await latestImpersonation(request, masterToken, targetId);
         const response = await apiFetchOnion(request, `${adminApi}/users/${targetId}/impersonation`, {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
@@ -200,14 +219,9 @@ exports.register = function () {
         expect(body.redirect, "impersonation must hand back the account console of the impersonated user").toContain(
           `/realms/${realmName}/account`,
         );
-        const masterToken = await keycloakAdminToken(request, issuerBaseUrl, superAdminUsername, superAdminPassword);
-        const records = await apiGetOnion(request, `${adminApi}/events?type=IMPERSONATE&user=${targetId}&max=1`, {
-          headers: { Authorization: `Bearer ${masterToken}` },
-          timeout: resolveTimeout(30_000),
-        });
-        expect((await records.json())[0]?.details?.impersonator, "the realm must record who impersonated the administrator").toBe(
-          biberUsername,
-        );
+        const recorded = await latestImpersonation(request, masterToken, targetId);
+        expect(recorded.time, "the realm must record this impersonation, not only an earlier one").toBeGreaterThan(earlier.time);
+        expect(recorded.impersonator, "the realm must record who impersonated the administrator").toBe(biberUsername);
       });
     });
 

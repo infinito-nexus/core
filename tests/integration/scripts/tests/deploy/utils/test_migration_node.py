@@ -92,8 +92,7 @@ class TestBaselineNodeKept(unittest.TestCase):
     def test_the_floor_release_takes_the_fixup_and_stays_valid_bash(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
-            if not stages_at(BASELINE_FLOOR, root):
-                self.skipTest(f"{BASELINE_FLOOR} is not fetched")
+            stages_at(BASELINE_FLOOR, root)
             result = checkout_fixups(root, COMPAT)
             parsed = subprocess.run(
                 ["bash", "-n", str(root / NODE_TEARDOWN)],

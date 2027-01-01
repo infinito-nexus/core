@@ -19,6 +19,16 @@ NIC_FILTERS = (
     "security.ipv4_filtering",
     "security.ipv6_filtering",
 )
+PROJECT_FIELDS = (
+    "address",
+    "cpus",
+    "disk",
+    "domains",
+    "flavor",
+    "image",
+    "memory",
+    "ssh_authorized_keys",
+)
 UPSTREAM_PORT = 443
 SSHD_DROP_IN = "/etc/ssh/sshd_config.d/60-showroom.conf"
 
@@ -34,6 +44,12 @@ def _entries(projects: Any) -> list[tuple[str, Mapping[str, Any]]]:
             raise AnsibleFilterError(
                 f"services.showroom.projects.{name} must be a mapping, "
                 f"got {type(entry).__name__}"
+            )
+        unknown = sorted(str(field) for field in entry if field not in PROJECT_FIELDS)
+        if unknown:
+            raise AnsibleFilterError(
+                f"services.showroom.projects.{name} holds unknown fields: "
+                f"{', '.join(unknown)}. A project knows {', '.join(PROJECT_FIELDS)}."
             )
         entries.append((str(name), entry))
     return entries

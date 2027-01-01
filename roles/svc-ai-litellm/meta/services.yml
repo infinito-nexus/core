@@ -35,6 +35,8 @@ litellm:
     enabled: true
     workers: 3
     max_output_tokens: 512
+    retries: 2
+    delay: 60
   consumer_validation:
     retries: 2
     delay: 60

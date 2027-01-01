@@ -2,12 +2,14 @@
 
 Inputs:
     stdin: JSON with provider, model, alias and optional api_base from remote_models;
-        --batch accepts models, workers and the deployment-owned worker_source.
+        --batch accepts models, workers, retry_policy (retries and delay in
+        seconds) and the deployment-owned worker_source.
     LITELLM_TIMEOUT: request timeout in seconds.
     LITELLM_VALIDATION_OUTPUT_TOKENS: output-token budget including reasoning.
     <PROVIDER>_API_KEY: deployed provider credential.
 Outputs:
-    Sanitized JSON result; exit 1 on any failed provider request.
+    Sanitized JSON result; exit 1 on any failed provider request. In a batch a
+    rate limit or a used daily quota is a warning and does not fail it.
 """
 
 from __future__ import annotations
@@ -18,8 +20,16 @@ import logging
 import os
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr, redirect_stdout
+
+TRANSIENT = ("rate_limited", "provider_unavailable", "empty_response")
+THROTTLED = ("rate_limited", "daily_quota_exhausted")
+
+
+def category(check):
+    return check.get("reason", "").partition(":")[0]
 
 
 def failure_reason(error):
@@ -37,6 +47,19 @@ def failure_reason(error):
         return (
             status,
             "insufficient_credit: check billing and the API key's account or organization",
+        )
+    if status == 429 and any(
+        term in message
+        for term in (
+            "free-models-per-day",
+            "requests per day",
+            "daily limit",
+            "daily quota",
+        )
+    ):
+        return (
+            status,
+            "daily_quota_exhausted: the provider answers again once the quota renews",
         )
     reasons = {
         401: "invalid_key: check the deployed provider API key",
@@ -109,6 +132,9 @@ def validate_all(payload, timeout):
     workers = payload["workers"]
     if type(workers) is not int or workers <= 0:
         raise ValueError("workers must be a positive integer")
+    policy = payload["retry_policy"]
+    if type(policy["retries"]) is not int or policy["retries"] < 0:
+        raise ValueError("retry_policy.retries must be a nonnegative integer")
 
     def probe(declaration):
         result = {"provider": declaration["provider"], "alias": declaration["alias"]}
@@ -139,9 +165,24 @@ def validate_all(payload, timeout):
         except (ValueError, AttributeError, OSError, subprocess.SubprocessError):
             return dict(result, ok=False, reason="provider_validator_failed")
 
+    def settle(declaration):
+        attempts = 1
+        check = probe(declaration)
+        while category(check) in TRANSIENT and attempts <= policy["retries"]:
+            time.sleep(policy["delay"])
+            attempts += 1
+            check = probe(declaration)
+        check["attempts"] = attempts
+        if category(check) in THROTTLED:
+            check["warning"] = True
+        return check
+
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        checks = list(pool.map(probe, payload["models"]))
-    return {"ok": all(check["ok"] for check in checks), "checks": checks}
+        checks = list(pool.map(settle, payload["models"]))
+    return {
+        "ok": all(check["ok"] or "warning" in check for check in checks),
+        "checks": checks,
+    }
 
 
 def main():

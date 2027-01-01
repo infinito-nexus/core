@@ -59,6 +59,33 @@ class TestResolverOutputFormat(unittest.TestCase):
         self.assertEqual(svc["version"], "31.0.0")
         self.assertIn("ghcr.io/acme/myrepo/mirror/docker.io/nextcloud", svc["image"])
 
+    def test_an_image_below_a_service_stands_below_it(self) -> None:
+        images = [
+            ImageRef(
+                role="svc-registry-cache",
+                service=service,
+                name=name,
+                version=version,
+                source=f"docker.io/{name}:{version}",
+            )
+            for service, name, version in (
+                ("cache.multi_proxy", "acme/proxy", "0.8.0"),
+                ("cache", "registry", "3"),
+            )
+        ]
+        for listed in (images, images[::-1]):
+            with self.subTest(first=listed[0].service):
+                out = self._run_resolver(listed)
+                cache = out["applications"]["svc-registry-cache"]["services"]["cache"]
+                self.assertEqual(cache["version"], "3")
+                self.assertEqual(
+                    cache["multi_proxy"],
+                    {
+                        "image": "ghcr.io/acme/myrepo/mirror/docker.io/acme/proxy",
+                        "version": "0.8.0",
+                    },
+                )
+
     def test_test_role_image_also_goes_to_applications_key(self) -> None:
         image = ImageRef(
             role="test-e2e-playwright",

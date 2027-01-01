@@ -8,6 +8,7 @@ import unittest.mock as mock
 from contextlib import redirect_stderr, redirect_stdout
 
 from cli.meta.ci import validate
+from tests.utils.ci.sized_roles import size_roles
 from tests.utils.ci.staged_roles import DEPLOYED, OUTSIDE, stage_roles
 from utils.github.variant import axes, network
 
@@ -386,6 +387,28 @@ class TestMain(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("'web-app-a#7' matches no discovered row", err)
         self.assertIn("not deployed: web-app-mirofish (pre-alpha);", err)
+
+    def _sized(self, event: str, *argv: str) -> tuple[int, str, str]:
+        size_roles(self, {"web-app-a": "80GB", "web-app-b": "2GB"})
+        with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": event}):
+            return self._main([*argv])
+
+    def test_a_manual_run_refuses_a_role_above_the_storage_limit(self) -> None:
+        for line in ("--priority", "--whitelist"):
+            with self.subTest(line=line):
+                code, _out, err = self._sized("workflow_dispatch", line, "web-app-a")
+                self.assertEqual(code, 1)
+                self.assertRegex(
+                    err, r"::error::not deployed: web-app-a \(needs 80 GB\);.* 60 GB"
+                )
+
+    def test_a_pull_request_warns_of_a_role_above_the_storage_limit(self) -> None:
+        code, out, err = self._sized(
+            "pull_request", "--priority", "web-app-a web-app-b"
+        )
+        self.assertEqual((code, err), (0, ""))
+        [warning] = [line for line in out.splitlines() if "::warning::" in line]
+        self.assertRegex(warning, r"not deployed: web-app-a \(needs 80 GB\);.* 60 GB")
 
     def test_a_run_that_drops_no_role_reports_nothing(self) -> None:
         for event in ("pull_request", "workflow_dispatch"):

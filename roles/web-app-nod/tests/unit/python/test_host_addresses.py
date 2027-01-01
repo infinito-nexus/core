@@ -83,14 +83,20 @@ class TestGuard(unittest.TestCase):
     def test_a_host_behind_the_gate_deploys(self) -> None:
         self.assertTrue(
             deploys(
-                NOD_SSO_ENABLED=True, NOD_HOST_IPV4=[PUBLIC], DOCKER_IN_CONTAINER=False
+                NOD_SSO_ENABLED=True,
+                NOD_TLS_ENABLED=True,
+                NOD_HOST_IPV4=[PUBLIC],
+                DOCKER_IN_CONTAINER=False,
             )
         )
 
     def test_without_the_gate_nothing_deploys(self) -> None:
         self.assertFalse(
             deploys(
-                NOD_SSO_ENABLED=False, NOD_HOST_IPV4=[PUBLIC], DOCKER_IN_CONTAINER=False
+                NOD_SSO_ENABLED=False,
+                NOD_TLS_ENABLED=True,
+                NOD_HOST_IPV4=[PUBLIC],
+                DOCKER_IN_CONTAINER=False,
             )
         )
 
@@ -100,6 +106,7 @@ class TestGuard(unittest.TestCase):
                 self.assertIs(
                     deploys(
                         NOD_SSO_ENABLED=True,
+                        NOD_TLS_ENABLED=True,
                         NOD_HOST_IPV4=[],
                         DOCKER_IN_CONTAINER=nested,
                     ),

@@ -190,6 +190,7 @@ OPENBAO_DNS_BROKER_SECRET_ID: "{{ lookup('config', application_id, 'secrets.cred
 OPENBAO_RAFT_SNAPSHOT_ROOT: "{{ DIR_BACKUPS }}"
 OPENBAO_MACHINE_ID_FILE: "/etc/machine-id"
 OPENBAO_RAFT_SNAPSHOT_KEEP: "{{ lookup('config', application_id, 'services.openbao.workspaces.raft_snapshots') }}"
+OPENBAO_RAFT_SNAPSHOT_MARK: "{{ lookup('config', 'sys-ctl-cln-bkps', 'services.bkps.finished_marks.own') }}"
 OPENBAO_TRANSIT_RECORD_PREFIX: "provision/transit"
 OPENBAO_ZONE_TOKEN_PATH: "provision/cloudflare-zones"
 OPENBAO_KV_HANDOFF_HOST: "{{ groups['web-app-openbao'] | first }}"

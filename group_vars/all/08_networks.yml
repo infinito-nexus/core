@@ -1,7 +1,9 @@
 ---
 # clearnet | tor | multi; empty derives multi when svc-net-tor is deployed, else clearnet.
 NETWORK_MODE: ""
-NETWORK_IPV6_ENABLED: false
+NETWORK_IPV6_ENABLED: false # IPv6 inside the Docker networks; the listeners on [::] follow NETWORK_KERNEL_IPV6
+NETWORK_KERNEL_IPV6: true # Overwritten per host by tasks/utils/constructor/kernel_ipv6.yml
+NETWORK_KERNEL_IPV6_FILE: "/proc/net/if_inet6" # Exists only while the kernel of the host serves IPv6
 NETWORK_PUBLIC_DNS_RESOLVERS:
   - 1.1.1.1 # nocheck: hardcoded-dns-resolver
   - 8.8.8.8 # nocheck: hardcoded-dns-resolver

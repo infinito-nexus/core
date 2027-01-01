@@ -41,6 +41,7 @@ class TestEnginesFor(TestCase):
                         "db_update": False,
                         "trivy_unmatched_os": [],
                         "osv_db_max_age_hours": 6,
+                        "skipped_packages": [],
                     }
                 )
                 self.assertEqual(list(config.databases()), engine.databases_for(name))

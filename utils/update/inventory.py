@@ -9,7 +9,7 @@ from utils.docker.image.discovery import iter_compose_images, iter_role_images
 from utils.docker.image.pin import REF, pin_class
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.update import source
-from utils.update.base import declares_source, is_semver
+from utils.update.base import declares_source, is_maintained, is_semver
 from utils.update.docker import (
     _entry_image,
     compose_files,
@@ -122,6 +122,8 @@ def image_pins(repo_root: Path) -> list[Pin]:
     pins: list[Pin] = []
     for ref in iter_role_images(repo_root):
         if ref.derived or ref.source_file != ROLE_FILE_META_SERVICES:
+            continue
+        if not is_maintained(repo_root / "roles", ref.role):
             continue
         config_path = repo_root / "roles" / ref.role / ROLE_FILE_META_SERVICES
         line = version_lines(read_text(str(config_path)).splitlines()).get(ref.service)

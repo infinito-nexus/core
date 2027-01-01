@@ -21,6 +21,11 @@ COLUMNS = (
     "suppressed_until",
 )
 BODY_LIMIT = 60000
+UNVERSIONED_HEAD = (
+    "\nThese programs carry no version, so the scanner lists every CVE they ever "
+    "had, and neither the image tag nor the fixed version settles whether one "
+    "still applies:"
+)
 
 
 def severity_counts(rows: Iterable[Mapping[str, Any]]) -> str:
@@ -36,10 +41,40 @@ def severity_counts(rows: Iterable[Mapping[str, Any]]) -> str:
     return ", ".join(f"{severity} {len(cves[severity])}" for severity in ranked)
 
 
-def body(rows: Sequence[Mapping[str, Any]], tracker: Tracker) -> str:
-    """Render the issue body of one image, unsuppressed and CRITICAL rows first.
+def _table(rows: Sequence[Mapping[str, Any]]) -> list[tuple[str, int]]:
+    """
+    Args:
+        rows: the rows of one table, none for no table.
 
-    A suppressed CVE stays listed with its ``suppressed_until`` day, so the
+    Returns:
+        ``(line, rows it shows)`` of the table, unsuppressed and CRITICAL rows
+        first.
+    """
+    if not rows:
+        return []
+    ranked = sorted(
+        rows,
+        key=lambda r: (
+            r["suppressed_until"] is not None,
+            r["severity"] != "CRITICAL",
+            *(str(r[c]) for c in COLUMNS),
+        ),
+    )
+    return [
+        ("| " + " | ".join(COLUMNS) + " |", 0),
+        ("|" + "---|" * len(COLUMNS), 0),
+        *(
+            ("| " + " | ".join(str(row[c] or "-") for c in COLUMNS) + " |", 1)
+            for row in ranked
+        ),
+    ]
+
+
+def body(rows: Sequence[Mapping[str, Any]], tracker: Tracker) -> str:
+    """Render the issue body of one image.
+
+    The findings of a program that carries no version follow in a table of
+    their own, below :data:`UNVERSIONED_HEAD`. A suppressed CVE stays listed with its ``suppressed_until`` day, so the
     issue remains open while the suppression runs. The head line ends in
     :func:`severity_counts`. The table stops before the body would exceed
     ``BODY_LIMIT`` and names how many rows it left out.
@@ -55,8 +90,6 @@ def body(rows: Sequence[Mapping[str, Any]], tracker: Tracker) -> str:
         "",
         tracker.source(first),
         "",
-        "| " + " | ".join(COLUMNS) + " |",
-        "|" + "---|" * len(COLUMNS),
     ]
     tail = [
         "",
@@ -66,25 +99,22 @@ def body(rows: Sequence[Mapping[str, Any]], tracker: Tracker) -> str:
             "`docs/contributing/actions/testing/suppression.md`."
         ),
     ]
-    table = [
-        "| " + " | ".join(str(row[column] or "-") for column in COLUMNS) + " |"
-        for row in sorted(
-            rows,
-            key=lambda r: (
-                r["suppressed_until"] is not None,
-                r["severity"] != "CRITICAL",
-                *(str(r[c]) for c in COLUMNS),
-            ),
-        )
-    ]
+    versioned, unversioned = [], []
+    for row in rows:
+        apart = row["installed"] == pipeline().UNVERSIONED
+        (unversioned if apart else versioned).append(row)
+    lines = _table(versioned)
+    if unversioned:
+        lines += [(UNVERSIONED_HEAD, 0), ("", 0), *_table(unversioned)]
     budget = BODY_LIMIT - len("\n".join(head + tail)) - 200
     shown = []
-    for line in table:
+    hidden = len(rows)
+    for line, counted in lines:
         budget -= len(line) + 1
         if budget < 0:
             break
         shown.append(line)
-    hidden = len(table) - len(shown)
+        hidden -= counted
     if hidden:
         shown += [
             "",

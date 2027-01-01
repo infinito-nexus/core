@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.utils.rsync import STANDIN, standin_rsync
 from tests.utils.unprivileged import unprivileged
 
 from . import PROJECT_ROOT
@@ -22,6 +23,8 @@ RECOVER = (
     PROJECT_ROOT / "roles" / "svc-bkp-nfs-2-local" / "files" / "python" / "recover.py"
 )
 REPO_NAME = "backup-nfs-to-local"
+MARK = "mark-of-the-test"
+WATCHED_RSYNC = Path(__file__).parent / "fixtures" / "watched_rsync.sh"
 
 
 class NfsBackupScriptTests(unittest.TestCase):
@@ -36,8 +39,8 @@ class NfsBackupScriptTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def _run(self, source=None, generation=None, excludes=()):
-        env = os.environ.copy()
+    def _run(self, source=None, generation=None, excludes=(), rsync=None):
+        env = {**os.environ, **(rsync or {})}
         if generation is not None:
             env["BKP_NFS_2_LOCAL_GENERATION"] = generation
         cmd = [
@@ -46,6 +49,7 @@ class NfsBackupScriptTests(unittest.TestCase):
             str(source or self.source),
             str(self.backups),
             REPO_NAME,
+            MARK,
             *excludes,
         ]
         return subprocess.run(
@@ -231,6 +235,47 @@ class NfsBackupScriptTests(unittest.TestCase):
         self.assertTrue((generations[0] / "files" / "gone.txt").is_file())
         self.assertFalse((generations[1] / "files" / "gone.txt").exists())
         self.assertTrue((generations[1] / "files" / "keep.txt").is_file())
+
+    def _standin(self, *ends):
+        folder = Path(self.tmp.name) / f"standin-{'-'.join(map(str, ends))}"
+        folder.mkdir()
+        return standin_rsync(folder, ends)
+
+    def test_a_finished_generation_carries_the_mark_beside_the_files(self):
+        (self.source / "a.txt").write_text("hello")
+        for end in (0, 24):
+            with self.subTest(rsync=end):
+                name = f"202401010000{end:02}"
+                result = self._run(generation=name, rsync=self._standin(end))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                newest = self._generations()[-1]
+                self.assertEqual(newest.name, name)
+                self.assertEqual(
+                    sorted(entry.name for entry in newest.iterdir()), ["files", MARK]
+                )
+
+    def test_a_generation_written_again_loses_its_mark_before_the_copy(self):
+        (self.source / "a.txt").write_text("hello")
+        name = "20240101000000"
+        self.assertEqual(
+            self._run(generation=name, rsync=self._standin(0)).returncode, 0
+        )
+        env = self._standin()
+        watch = Path(self.tmp.name) / "watch-bin"
+        watch.mkdir()
+        (watch / "rsync").symlink_to(WATCHED_RSYNC)
+        seen = Path(self.tmp.name) / "seen"
+        env = {
+            **env,
+            "PATH": f"{watch}{os.pathsep}{env['PATH']}",
+            "WATCHED_ANSWER": str(seen),
+            "WATCHED_MARK": str(self._generations()[0] / MARK),
+            "WATCHED_RSYNC": str(STANDIN),
+        }
+        result = self._run(generation=name, rsync=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(seen.read_text(), "absent\n")  # nocheck: cache-read
+        self.assertTrue((self._generations()[0] / MARK).is_file())
 
 
 if __name__ == "__main__":

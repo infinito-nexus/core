@@ -132,8 +132,8 @@ class TestBaselineTestStagesOff(unittest.TestCase):
             root = Path(raw)
             if ref is None:
                 stages_here(root)
-            elif not stages_at(ref, root):
-                self.skipTest(f"{ref} is not fetched")
+            else:
+                stages_at(ref, root)
             stages = root / "tasks" / "stages"
             before, gated = _tested(stages)
             result = checkout_fixups(root, COMPAT)

@@ -69,12 +69,12 @@ fi
 
 cmd=(act "${ACT_EVENT}" -W "${_act_workflow}")
 cmd+=(-P "ubuntu-latest=${ACT_PLATFORM_IMAGE}")
-cmd+=(-P "ubuntu-24.04-arm=${ACT_PLATFORM_IMAGE}")
 _act_repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
 _act_workflows_dir="${_act_repo_root}/.github/workflows"
+_act_runner_table="${_act_repo_root}/utils/github/variant/pools.py"
 while read -r _act_label; do
 	cmd+=(-P "${_act_label}=${ACT_PLATFORM_IMAGE}")
-done < <(grep -rhE 'runs-on:' "${_act_workflows_dir}" | grep -oE 'ubuntu-[0-9]+\.[0-9]+' | sort -u)
+done < <(grep -rhE 'runs-on:|^RUNNERS\b' "${_act_workflows_dir}" "${_act_runner_table}" | grep -oE 'ubuntu-[0-9]+\.[0-9]+(-arm)?' | sort -u)
 
 if [[ -n "${ACT_JOB}" ]]; then
 	cmd+=(-j "${ACT_JOB}")

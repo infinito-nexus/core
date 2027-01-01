@@ -65,6 +65,7 @@ OPENPOST_SIMULATOR_ENABLED: "{{ lookup('config', application_id, 'services.simul
 OPENPOST_SIMULATOR_NAME: "{{ lookup('config', application_id, 'services.simulator.name') }}"
 OPENPOST_SIMULATOR_DIR: "{{ [lookup('container', application_id, 'directories.config'), 'simulator'] | path_join }}"
 OPENPOST_SIMULATOR_HOSTS: "{{ lookup('config', application_id, 'services.simulator.network_aliases') }}"
+OPENPOST_SIMULATOR_MASTODON_HOSTS: "{{ OPENPOST_SIMULATOR_HOSTS | select('match', 'mastodon\\.') | list }}"
 OPENPOST_PROVIDER: "{{ lookup('config', application_id, 'services.provider') }}"
 OPENPOST_PROVIDER_ENABLED: "{{ lookup('config', application_id, 'services.provider.enabled') | bool }}"
 OPENPOST_PROVIDER_NAME: "{{ OPENPOST_PROVIDER.name }}"

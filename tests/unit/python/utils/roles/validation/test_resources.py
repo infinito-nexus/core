@@ -220,6 +220,40 @@ demo:
         self.assertEqual(kept, [])
         self.assertIn("Invalid min_storage value", err.getvalue())
 
+    def test_a_bare_number_counts_bytes(self) -> None:
+        self._write_role_config(
+            "web-app-demo", yaml_text="demo:\n  min_storage: 8547706509\n"
+        )
+
+        with patch.object(rrv, "_roles_root", return_value=self.roles_root):
+            for offered, kept in (("9GB", ["web-app-demo"]), ("8GB", [])):
+                with self.subTest(offered=offered):
+                    self.assertEqual(
+                        rrv.filter_roles_by_min_storage(
+                            role_names=["web-app-demo"], required_storage=offered
+                        ),
+                        kept,
+                    )
+
+    def test_a_dropped_role_is_named_with_what_it_declares(self) -> None:
+        for role, size in (("a", "80GB"), ("b", "1GB"), ("c", "nope"), ("d", "2TB")):
+            self._write_role_config(
+                f"web-app-{role}", yaml_text=f"{role}:\n  min_storage: {size}\n"
+            )
+        names = [f"web-app-{role}" for role in "dcbaad"]
+
+        with patch.object(rrv, "_roles_root", return_value=self.roles_root):
+            dropped = rrv.dropped_by_storage([*names, "web-app-gone"], "60GB")
+
+        self.assertEqual(
+            list(dropped.items()),
+            [
+                ("web-app-d", "2 TB"),
+                ("web-app-c", "'nope'"),
+                ("web-app-a", "80 GB"),
+            ],
+        )
+
     def test_invalid_required_storage_raises_value_error(self) -> None:
         with (
             patch.object(rrv, "_roles_root", return_value=self.roles_root),
