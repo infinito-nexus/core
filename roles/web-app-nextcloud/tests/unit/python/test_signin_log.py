@@ -8,6 +8,7 @@ import unittest
 
 from jinja2 import ChainableUndefined, Environment, select_autoescape
 
+from tests.utils.templating import bind_any
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
@@ -35,6 +36,9 @@ def _render(source: str, **values: object) -> str:
         autoescape=select_autoescape(default_for_string=False),
     )
     env.globals["lookup"] = _lookup
+    env.globals["query"] = lambda _name, *terms, **options: bind_any(False)(
+        *terms, **options
+    )
     env.filters["bool"] = bool
     return env.from_string(source).render(application_id="web-app-nextcloud", **values)
 
