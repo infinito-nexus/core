@@ -8,7 +8,9 @@ Split by concern (DRY/SPOT/KISS):
 - ``hosts``: ``all.children`` host-group validation
 - ``api``: API credential validation
 - ``variables``: top-level inventory variables core never reads
+- ``rendering``: the variables of a host as Ansible resolves them
 - ``legal``: what the deploy of the legal pages asserts
+- ``settings``: generated credentials and the values of managed forms
 - ``__main__``: argparse + orchestration
 """
 
