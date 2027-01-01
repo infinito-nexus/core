@@ -108,7 +108,7 @@ Workflow step invocations, in this order and gated alike:
 
 The image build job of [call-images-build-ci.yml](../../../../../.github/workflows/call-images-build-ci.yml) runs the same two steps before its first Docker write, so buildkit's state volume and the buildkit image land on `/mnt` too. It drops the runner's preinstalled Docker images first (`docker image prune --all --force`, gated alike), because the relocation refuses while images exist. It keeps the runner's own swap and skips `enlarge_swap.sh`. A step of its own runs [dump_state.sh](../../../../../scripts/github/runner/dump_state.sh) after the build, and only when a step before it failed, because a dump takes 42 to 60 seconds.
 
-[cleanup_docker.sh](../../../../../scripts/github/runner/cleanup_docker.sh) ends that job. It reads `RUNNER_ENVIRONMENT`, which the runner sets itself. A `github-hosted` machine is thrown away after the job, so nothing is freed there. Every other machine takes further jobs and gets the full cleanup.
+[cleanup_docker.sh](../../../../../scripts/github/runner/cleanup_docker.sh) ends that job. It reads `RUNNER_ENVIRONMENT`, which the runner sets itself. A `github-hosted` machine is thrown away after the job, so nothing is freed there. Every other machine takes further jobs and gets the full cleanup. The Buildx step of that job follows the same rule: its input `cleanup` is false on a `github-hosted` machine.
 
 `dump_state.sh` lists the 15 largest directories two levels deep on `/` and `/mnt`. A single `du` over a cold runner disk waits on one metadata read at a time, so parallel `du -xs` runs over every second-level directory first fill the inode cache. The serial `du` that prints the listing then reads warm, and its output stays the same.
 

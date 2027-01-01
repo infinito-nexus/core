@@ -9,7 +9,11 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 # shellcheck source=/dev/null
-source <(grep -E '^INFINITO_(DOCKER_CLI_INSTALL_SCRIPT|PACKAGE_WORK_DIR)=' "${REPO_ROOT}/default.env")
+source <(grep -E '^INFINITO_DOCKER_CLI_INSTALL_SCRIPT=' "${REPO_ROOT}/default.env")
+if [[ ! -v INFINITO_PACKAGE_WORK_DIR ]]; then
+	# shellcheck source=/dev/null
+	source <(grep -E '^INFINITO_PACKAGE_WORK_DIR=' "${REPO_ROOT}/default.env")
+fi
 DOCKER_CLI_INSTALLER="${REPO_ROOT}/${INFINITO_DOCKER_CLI_INSTALL_SCRIPT:?}"
 WORK_DIR="${INFINITO_PACKAGE_WORK_DIR:?}"
 ARCH_BUILDER=pkgbuild

@@ -81,12 +81,13 @@ class TestPackageRefresh(unittest.TestCase):
         self.root = Path(tmp.name)
 
     def _run(
-        self, family: Family, *arguments: str
+        self, family: Family, *arguments: str, exported: bool = False
     ) -> tuple[subprocess.CompletedProcess, list[str]]:
         """
         Args:
             family: distribution family whose tools are on PATH.
             arguments: arguments of package.sh.
+            exported: the caller names the work folder, default.env another one.
 
         Returns:
             The finished process and every call of a stand-in in order.
@@ -101,9 +102,11 @@ class TestPackageRefresh(unittest.TestCase):
         self.work = case / "work"
         self.work.mkdir()
         (self.work / "infinito-nexus_0.0.0-1_all.deb").touch()
+        configured = case / "configured" if exported else self.work
+        caller = {"INFINITO_PACKAGE_WORK_DIR": str(self.work)} if exported else {}
         (repo / "default.env").write_text(
             f"INFINITO_DOCKER_CLI_INSTALL_SCRIPT={DOCKER_CLI}\n"
-            f"INFINITO_PACKAGE_WORK_DIR={self.work}\n"
+            f"INFINITO_PACKAGE_WORK_DIR={configured}\n"
         )
         shutil.copy2(TOOL_STUB, repo / DOCKER_CLI)
         bin_dir = case / "bin"
@@ -123,6 +126,7 @@ class TestPackageRefresh(unittest.TestCase):
                 "PACKAGE_LOG": str(log),
                 "PACKAGE_BUILDER": family.builder,
                 "PACKAGE_RESULT": str(self.work / family.result),
+                **caller,
             },
             capture_output=True,
             text=True,
@@ -148,6 +152,11 @@ class TestPackageRefresh(unittest.TestCase):
         self.assertEqual(
             [path.name for path in self.work.glob("*.deb")], [Path(APT.result).name]
         )
+
+    def test_the_work_folder_of_the_caller_wins_over_default_env(self) -> None:
+        done, calls = self._run(DNF, "refresh", exported=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(calls[-1], f"{DNF.install} {self.work / DNF.result}")
 
     def test_a_run_without_the_argument_loads_the_dependencies(self) -> None:
         done, calls = self._run(DNF)

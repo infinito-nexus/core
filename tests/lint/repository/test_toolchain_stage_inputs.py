@@ -106,7 +106,11 @@ RELEASE_FILES = (
     "packaging/fedora/infinito-nexus.spec",
 )
 PACKAGE_REFRESH = '${INFINITO_PACKAGE_INSTALL_SCRIPT:?}" refresh'
-_INSTALLER_RE = re.compile(r"_INSTALL_SCRIPT|utils\.install\.lint|/ansible\.sh")
+RELEASE_READS = {
+    PYTHON_INSTALL: RELEASE_FILES[:1],
+    PACKAGE_REFRESH: RELEASE_FILES[1:],
+}
+_INSTALLER_RE = re.compile(r"_INSTALL_SCRIPT(?!=)|utils\.install\.lint|/ansible\.sh")
 
 
 def strict_editable_installs(text: str) -> list[int]:
@@ -145,18 +149,41 @@ def release_bound_runs(text: str) -> list[str]:
     return runs
 
 
+def installs_before_release_files(text: str) -> list[str]:
+    """Args:
+        text: the Dockerfile's content.
+
+    Returns:
+        The installers of :data:`RELEASE_READS` that no toolchain ``RUN`` calls
+        after the copies of every release file they read.
+    """
+    missing = dict(RELEASE_READS)
+    copied: list[str] = []
+    for instruction in stages(text)[TOOLCHAIN_STAGE]:
+        if instruction.keyword == "COPY" and "--from=" not in instruction.args:
+            copied += instruction.args.split()[:-1]
+        if instruction.keyword == "RUN":
+            missing = {
+                installer: files
+                for installer, files in missing.items()
+                if installer not in instruction.args
+                or not all(_covered(path, copied) for path in files)
+            }
+    return list(missing)
+
+
 def slow_release_bound_runs(text: str) -> list[str]:
     """Args:
         text: the Dockerfile's content.
 
     Returns:
         The runs of :func:`release_bound_runs` that install Python, Ansible or
-        the tools again.
+        the tools again, beside the refresh of the package.
     """
     return [
         args
         for args in release_bound_runs(text)
-        if _INSTALLER_RE.search(args) and PACKAGE_REFRESH not in args
+        if _INSTALLER_RE.search(args.replace(PACKAGE_REFRESH, ""))
     ]
 
 
@@ -206,10 +233,30 @@ class TestToolchainStageInputs(unittest.TestCase):
         self.assertEqual(slow_release_bound_runs(self.text), [])
 
     def test_the_image_reports_the_version_of_the_release(self) -> None:
-        bound = release_bound_runs(self.text)
-        for installer in (PACKAGE_REFRESH, PYTHON_INSTALL):
+        self.assertEqual(installs_before_release_files(self.text), [])
+
+    def test_negative_control_an_install_before_its_release_file_is_flagged(
+        self,
+    ) -> None:
+        for installer, copy in (
+            (PYTHON_INSTALL, "COPY pyproject.toml README.md"),
+            (PACKAGE_REFRESH, "COPY packaging ${INFINITO_SRC_DIR}"),
+        ):
             with self.subTest(installer=installer):
-                self.assertTrue(any(installer in args for args in bound))
+                line = next(
+                    line for line in self.text.splitlines() if line.startswith(copy)
+                )
+                planted = self.text.replace(f"{line}\n", "").replace(
+                    "\nWORKDIR /\n", f"\n{line}\nWORKDIR /\n"
+                )
+                self.assertEqual(installs_before_release_files(planted), [installer])
+
+    def test_negative_control_an_installer_beside_the_refresh_is_flagged(self) -> None:
+        planted = self.text.replace(
+            PACKAGE_REFRESH,
+            f'{PACKAGE_REFRESH}; bash "${{INFINITO_SRC_DIR}}/scripts/install/ansible.sh"',
+        )
+        self.assertEqual(len(slow_release_bound_runs(planted)), 1)
 
     def test_negative_control_an_early_copy_of_a_release_file_is_flagged(self) -> None:
         planted = self.text.replace("--from=neutral /neutral/", "")
