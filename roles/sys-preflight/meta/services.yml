@@ -26,3 +26,5 @@ preflight:
       enabled: true
     domains:
       enabled: true
+    forms:
+      enabled: true

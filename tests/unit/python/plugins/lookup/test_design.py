@@ -12,6 +12,7 @@ from ansible.errors import AnsibleError
 from plugins.lookup import design
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
+from utils.design.branding import resolve_branding
 from utils.design.cosmos import FLAVOR_COLORS, FLAVOR_FULL, FLAVOR_KEY, SERVICE_KEY
 from utils.roles.applications.services.registry import (
     load_applications_from_roles_dir,
@@ -184,6 +185,36 @@ class TestTheDesignLookupExposesTheFlavorBesideTheProvider(unittest.TestCase):
         ):
             lookup(self.root, INVALID)
         self.assertEqual(sky(self.root, SILENT), (PROVIDER, FLAVOR_FULL, True))
+
+
+class _OwnLogoTemplar:
+    def __init__(self, path: str) -> None:
+        self.available_variables: dict = {}
+        self._path = path
+
+    def template(self, value, **_kwargs):
+        return value.replace("{{ own_logo }}", self._path)
+
+
+class TestTheDesignLookupResolvesAnUnrenderedSetting(unittest.TestCase):
+    def test_a_logo_path_written_as_a_template_is_resolved(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            checkout(root, pulled=False)
+            (root / "roles" / SILENT / "README.md").write_text(
+                "# Silent\n", encoding="utf-8"
+            )
+            logo = root / "own.png"
+            logo.touch()
+            plugin = design.LookupModule()
+            plugin._templar = _OwnLogoTemplar(str(logo))
+            applications = load_applications_from_roles_dir(root / "roles")
+            settings = applications[DESIGN]["services"]["design"]
+            settings["logo"] = "{{ own_logo }}"
+
+            designs = plugin._designs(applications, SILENT, {})
+
+            self.assertEqual(str(logo), resolve_branding(designs, SILENT, root)["logo"])
 
 
 if __name__ == "__main__":
