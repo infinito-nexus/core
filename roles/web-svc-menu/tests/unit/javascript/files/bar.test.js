@@ -44,16 +44,24 @@ test("a style sheet that fails still leaves the legal links reachable", () => {
   assert.equal(display(), undefined);
 });
 
-test("the page learns the height of the bar from its style sheet once that is there", () => {
-  const told = new Map();
-  const page = { style: { setProperty: (name, value) => told.set(name, value) } };
+test("the page learns the height of the bar once its style sheet is there, beside the sheets of the page and without a mark on the root element", () => {
+  const own = { text: "sheet of the page" };
+  const doc = { adoptedStyleSheets: [own] };
   const host = {};
   const style = new EventTarget();
-  const scope = { getComputedStyle: (element) => ({ getPropertyValue: (name) => (element === host ? `height of ${name}` : "") }) };
-  bar.tellHeight(page, host, style, scope);
-  assert.equal(told.size, 0);
+  const scope = {
+    CSSStyleSheet: class {
+      replaceSync(text) {
+        this.text = text;
+      }
+    },
+    getComputedStyle: (element) => ({ getPropertyValue: (name) => (element === host && name === "--menu-height" ? "40px" : "") }),
+  };
+  bar.tellHeight(doc, host, style, scope);
+  assert.deepEqual(doc.adoptedStyleSheets, [own]);
   style.dispatchEvent(new Event("load"));
-  assert.deepEqual([...told], [["--menu-strip", "height of --menu-height"]]);
+  style.dispatchEvent(new Event("load"));
+  assert.deepEqual(doc.adoptedStyleSheets.map((sheet) => sheet.text), [own.text, "html { --menu-strip: 40px; }"]);
 });
 
 test("the bar returns when the app replaces the content or the whole body of its page", () => {

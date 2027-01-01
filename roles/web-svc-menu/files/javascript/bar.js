@@ -181,10 +181,13 @@
     style.addEventListener("error", show);
   }
 
-  function tellHeight(page, host, style, scope) {
-    style.addEventListener("load", () => {
-      page.style.setProperty("--menu-strip", scope.getComputedStyle(host).getPropertyValue("--menu-height"));
-    });
+  function tellHeight(doc, host, style, scope) {
+    const tell = () => {
+      const sheet = new scope.CSSStyleSheet();
+      sheet.replaceSync(`html { --menu-strip: ${scope.getComputedStyle(host).getPropertyValue("--menu-height")}; }`);
+      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+    };
+    style.addEventListener("load", tell, { once: true });
   }
 
   function raiseTab(host, offset) {
@@ -217,7 +220,7 @@
     const style = doc.createElement("link");
     style.rel = "stylesheet";
     hideUntilStyled(host, style);
-    tellHeight(doc.documentElement, host, style, environment.scope);
+    tellHeight(doc, host, style, environment.scope);
     style.href = options.stylesheet;
     root.appendChild(style);
 

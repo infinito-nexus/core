@@ -229,14 +229,17 @@
 
   function cookieIcon() {
     var icon = document.createElementNS(ICON_NAMESPACE, "svg");
-    var attributes = { "aria-hidden": "true", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round" };
+    var attributes = { width: "100%", height: "100%", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round" };
     Object.keys(attributes).forEach(function (name) { icon.setAttribute(name, attributes[name]); });
     COOKIE_SHAPES.forEach(function (shape) {
       var node = document.createElementNS(ICON_NAMESPACE, shape[0]);
       Object.keys(shape[1]).forEach(function (name) { node.setAttribute(name, shape[1][name]); });
       icon.appendChild(node);
     });
-    return icon;
+    var frame = document.createElement("span");
+    frame.setAttribute("aria-hidden", "true");
+    frame.attachShadow({ mode: "open" }).appendChild(icon);
+    return frame;
   }
 
   function summary(categories) {

@@ -93,6 +93,11 @@ class Element {
     this.children.push(child);
   }
 
+  attachShadow() {
+    this.shadow = new Element("#shadow-root", this.page);
+    return this.shadow;
+  }
+
   remove() {
     this.parent.children = this.parent.children.filter((child) => child !== this);
   }
