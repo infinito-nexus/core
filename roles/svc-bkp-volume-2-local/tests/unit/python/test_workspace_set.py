@@ -36,7 +36,7 @@ def _load(name):
     return module
 
 
-DATABASES = _load("backup_database_containers")
+DATABASES = _load("backup_containers")
 VOLUME = _load("backup_volume")
 IMAGE = _load("backup_image")
 STOPS = _load("backup_stop_applications")
@@ -85,7 +85,7 @@ def missing_from_generation(applications, variables):
         Every part of the workspace set one generation would not hold, judged
         by the subjects the role's lookups hand to baudolo.
     """
-    dumped = run_lookup(DATABASES, applications)
+    dumped = run_lookup(DATABASES, applications, terms=["database_routine", True])
     skipped_volumes = run_lookup(VOLUME, applications, variables=variables)
     skipped_images = run_lookup(IMAGE, applications, terms=["disabled", True])
     missing = []

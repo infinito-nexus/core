@@ -1,6 +1,6 @@
 #!/bin/sh
 case "$1" in
-backup@*) ;;
+fakehost) ;;
 *)
 	shift
 	exec "$0" "$@"

@@ -257,6 +257,32 @@ class TestArgv(TestCase):
         flags.assert_not_called()
         execvp.assert_called_once_with("baudolo", ["baudolo", "--only-sql"])
 
+    def test_the_list_gains_the_image_a_live_container_runs(self):
+        argv = [
+            "baudolo-snapshot",
+            "--mode",
+            "never",
+            "--state-file",
+            ".app-control-state",
+            *MAINTENANCE,
+            "--live-container",
+            "proxy",
+            "--",
+            "baudolo",
+            "--images-no-stop-required",
+            "proxy:2",
+        ]
+        with (
+            mock.patch.object(SCRIPT.sys, "argv", argv),
+            mock.patch.object(SCRIPT, "run", return_value="proxy:1\n"),
+            mock.patch.object(SCRIPT.os, "execvp") as execvp,
+        ):
+            SCRIPT.main()
+        execvp.assert_called_once_with(
+            "baudolo",
+            ["baudolo", "--images-no-stop-required", "proxy:1", "proxy:2"],
+        )
+
     def test_a_signal_that_cannot_be_written_aborts_before_any_stop(self):
         argv = [
             "baudolo-snapshot",

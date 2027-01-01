@@ -78,10 +78,12 @@ class TestSecretsSnapshot(unittest.TestCase):
             with self.subTest(rsync=ends), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 sources = [root / "ca", root / "tokens"]
-                backups = root / "backups"
-                for folder in (*sources, backups):
+                backups, bin_dir = root / "backups", root / "bin"
+                for folder in (*sources, backups, bin_dir):
                     folder.mkdir()
+                (bin_dir / "cp").symlink_to(STUB)
                 env = standin_rsync(root, ends)
+                env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
                 done = subprocess.run(
                     ["bash", str(SCRIPT), str(backups), "secrets", MARK]
                     + [f"{source.name}={source}" for source in sources],

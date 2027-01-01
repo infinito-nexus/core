@@ -24,7 +24,7 @@ def _load(name):
     return mod
 
 
-db_mod = _load("backup_database_containers")
+db_mod = _load("backup_containers")
 proj_mod = _load("backup_hard_restart_projects")
 img_mod = _load("backup_image")
 
@@ -93,19 +93,19 @@ def _bare(lm_module, terms):
     return lm
 
 
-class TestBackupDatabaseContainers(unittest.TestCase):
+class TestBackupContainers(unittest.TestCase):
     def test_returns_names_with_database_routine(self):
         lm = _bare(db_mod, [])
         with mock.patch.object(db_mod, "lookup_loader") as ll:
             ll.get.return_value = mock.MagicMock(run=lambda *_a, **_k: [APPS])
-            out = lm.run([], variables={})
+            out = lm.run(["database_routine", True], variables={})
         self.assertEqual(out, [["mailu-database"]])
 
     def test_empty_when_none_marked(self):
         lm = _bare(db_mod, [])
         with mock.patch.object(db_mod, "lookup_loader") as ll:
             ll.get.return_value = mock.MagicMock(run=lambda *_a, **_k: [{}])
-            out = lm.run([], variables={})
+            out = lm.run(["database_routine", True], variables={})
         self.assertEqual(out, [[]])
 
     def test_dedicated_sidecar_not_listed(self):
@@ -119,8 +119,20 @@ class TestBackupDatabaseContainers(unittest.TestCase):
         lm = _bare(db_mod, [])
         with mock.patch.object(db_mod, "lookup_loader") as ll:
             ll.get.return_value = mock.MagicMock(run=lambda *_a, **_k: [apps])
-            out = lm.run([], variables={})
+            out = lm.run(["database_routine", True], variables={})
         self.assertEqual(out, [[]])
+
+    def test_only_a_declared_false_keeps_a_container_running(self):
+        lm = _bare(db_mod, [])
+        with mock.patch.object(db_mod, "lookup_loader") as ll:
+            ll.get.return_value = mock.MagicMock(run=lambda *_a, **_k: [APPS])
+            out = lm.run(["stop_required", False], variables={})
+        self.assertEqual(out, [["mastodon"]])
+
+    def test_requires_marker_and_boolean(self):
+        for terms in ([], ["stop_required"], ["stop_required", "false"]):
+            with self.subTest(terms=terms), self.assertRaises(AnsibleError):
+                _bare(db_mod, []).run(terms, variables={})
 
 
 class TestBackupHardRestartProjects(unittest.TestCase):
