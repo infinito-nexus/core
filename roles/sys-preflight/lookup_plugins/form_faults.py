@@ -19,7 +19,7 @@ from ansible.plugins.lookup import LookupBase
 
 from utils.preflight.context import deploy_closure_context
 from utils.roles.applications.converge import values
-from utils.roles.applications.forms import SourceError
+from utils.roles.applications.forms import SourceError, locks
 
 
 class LookupModule(LookupBase):
@@ -45,6 +45,7 @@ class LookupModule(LookupBase):
             for form in forms:
                 try:
                     values(form, forms, application, users)
+                    locks(role, {form: forms[form]}, application, users, {})
                 except SourceError as exc:
                     faults.append(f"{role} {form}: {exc}")
         return [faults]

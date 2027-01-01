@@ -57,6 +57,18 @@ class TestFormFaultsLookup(unittest.TestCase):
             1, len(self._run([["web-app-a"]], {"web-app-a": application})[0])
         )
 
+    def test_a_record_source_without_a_list_of_ids_is_a_fault(self):
+        for ids, faults in ((["web.base.url"], 0), ("web.base.url", 1)):
+            with self.subTest(ids=ids):
+                application = _application("Shop")
+                application["services"]["app"]["ids"] = ids
+                application["forms"]["site"]["record"] = {
+                    "source": "services.app.ids",
+                    "selector": "[data-id]",
+                }
+                found = self._run([["web-app-a"]], {"web-app-a": application})[0]
+                self.assertEqual(faults, len(found), found)
+
     def test_a_closure_error_becomes_an_ansible_error(self):
         with self.assertRaises(AnsibleError):
             self._run([[]], {}, side_effect=TypeError("x"))
