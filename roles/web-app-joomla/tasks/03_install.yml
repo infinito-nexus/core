@@ -12,7 +12,8 @@
 - name: "⏳ Wait for the image entrypoint to finish its own install"
   shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
     container exec {{ JOOMLA_LOCAL_CID | quote }}
-    sh -c 'test -e {{ JOOMLA_INIT_READY_FILE }} || test -e {{ JOOMLA_CONFIG_FILE }}'
+    sh -c 'test -e {{ JOOMLA_INIT_READY_FILE }} ||
+    { test -s {{ JOOMLA_CONFIG_FILE }} && ! test -e {{ JOOMLA_INIT_MARKER }}; }'
   register: joomla_entrypoint_done
   changed_when: false
   failed_when: false

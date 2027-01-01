@@ -31,8 +31,7 @@ $database = $config->database;
 $charset = str_replace('utf8mb3', 'utf8', strtolower($database['charset']));
 
 if (str_replace('utf8mb3', 'utf8', $login['charset']) !== $charset) {
-    file_put_contents('php://stderr', "[FAIL] Matomo is set to $charset, its user table holds {$login['charset']}\n");
-    exit(1);
+    throw new RuntimeException("Matomo is set to $charset, its user table holds {$login['charset']}");
 }
 if (($database['collation'] ?? '') !== $login['collation']) {
     $database['collation'] = $login['collation'];

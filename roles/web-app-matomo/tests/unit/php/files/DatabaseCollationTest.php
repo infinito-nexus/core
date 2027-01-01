@@ -2,8 +2,12 @@
 
 declare(strict_types=1);
 
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
 
+#[RunTestsInSeparateProcesses]
+#[PreserveGlobalState(false)]
 final class DatabaseCollationTest extends TestCase
 {
     private string $root;
@@ -17,67 +21,63 @@ final class DatabaseCollationTest extends TestCase
 
     protected function tearDown(): void
     {
-        unlink($this->root . '/index.php');
+        array_map(unlink(...), (array) glob($this->root . '/*.php'));
         rmdir($this->root);
     }
 
     /**
      * @param array<string, string> $database section database of config.ini.php
      * @param array<string, string> $login charset and collation of the column login
-     * @return array{0: int, 1: string} exit code and output of the script, read from stdin as the role runs it
+     * @return string output of the script, STOPPED at its end when it gave up
      */
-    private function deploy(array $database, array $login): array
+    private function deploy(array $database, array $login): string
     {
         $script = (string) file_get_contents(dirname(__DIR__, 4) . '/files/php/database_collation.php');
-        $process = proc_open(
-            [PHP_BINARY],
-            [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']],
-            $pipes,
-            null,
-            ['STUB_DATABASE' => json_encode($database), 'STUB_LOGIN' => json_encode($login)]
-        );
-        $this->assertIsResource($process);
-        fwrite($pipes[0], str_replace('/var/www/html', $this->root, $script));
-        fclose($pipes[0]);
-        $output = (string) stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
+        file_put_contents($this->root . '/deploy.php', str_replace('/var/www/html', $this->root, $script));
+        putenv('STUB_DATABASE=' . json_encode($database));
+        putenv('STUB_LOGIN=' . json_encode($login));
+        ob_start();
+        try {
+            require $this->root . '/deploy.php';
+        } catch (RuntimeException) {
+            echo "STOPPED\n";
+        }
 
-        return [proc_close($process), $output];
+        return (string) ob_get_clean();
     }
 
     public function testNewTablesFollowTheUserTable(): void
     {
-        [$code, $output] = $this->deploy(
+        $output = $this->deploy(
             ['dbname' => 'matomo', 'charset' => 'utf8mb4', 'collation' => 'utf8mb4_uca1400_ai_ci'],
             ['charset' => 'utf8mb4', 'collation' => 'utf8mb4_general_ci']
         );
 
         $saved = json_encode(['dbname' => 'matomo', 'charset' => 'utf8mb4', 'collation' => 'utf8mb4_general_ci']);
-        $this->assertSame([0, "SAVED {$saved}\nCHANGED\n"], [$code, $output]);
+        $this->assertSame("SAVED {$saved}\nCHANGED\n", $output);
     }
 
     public function testAMissingCollationIsStored(): void
     {
-        [$code, $output] = $this->deploy(
+        $output = $this->deploy(
             ['charset' => 'utf8'],
             ['charset' => 'utf8mb3', 'collation' => 'utf8mb3_general_ci']
         );
 
         $saved = json_encode(['charset' => 'utf8', 'collation' => 'utf8mb3_general_ci']);
-        $this->assertSame([0, "SAVED {$saved}\nCHANGED\n"], [$code, $output]);
+        $this->assertSame("SAVED {$saved}\nCHANGED\n", $output);
     }
 
     public function testAMatchingCollationIsNotSaved(): void
     {
         $same = ['charset' => 'utf8mb4', 'collation' => 'utf8mb4_general_ci'];
 
-        $this->assertSame([0, ''], $this->deploy($same, $same));
+        $this->assertSame('', $this->deploy($same, $same));
     }
 
     public function testAnotherCharacterSetStopsWithoutSaving(): void
     {
-        $this->assertSame([1, ''], $this->deploy(
+        $this->assertSame("STOPPED\n", $this->deploy(
             ['charset' => 'utf8mb4', 'collation' => 'utf8mb4_general_ci'],
             ['charset' => 'utf8mb3', 'collation' => 'utf8mb3_general_ci']
         ));
