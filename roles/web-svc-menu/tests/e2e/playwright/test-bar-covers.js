@@ -39,6 +39,11 @@ async function coveredControls(page) {
   );
 }
 
+async function answerConsent(page) {
+  const decline = page.locator("#infinito-consent[role='dialog'] div > button").first();
+  if (await decline.isVisible()) await decline.click({ timeout: resolveTimeout(5_000) });
+}
+
 function register() {
   test("guest: the bar, in the state each role starts it in, covers no control of the start page", async ({ browser }) => {
     test.skip(env.targets.length === 0, "no deployed role has services.menu on");
@@ -56,6 +61,7 @@ function register() {
         // Exception: a start page may send the browser on to the sign-in while the controls are read.
         await expect(async () => {
           await page.waitForLoadState("load");
+          await answerConsent(page);
           covered = await coveredControls(page);
         }).toPass({ timeout: resolveTimeout(30_000) });
         for (const control of covered) {

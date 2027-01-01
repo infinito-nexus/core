@@ -27,7 +27,7 @@
 
 .bar {
   right: 0;
-  bottom: 0;
+  bottom: var(--consent-height, 0);
   left: 0;
   display: flex;
   gap: 4px;
@@ -40,7 +40,7 @@
 
 .tab {
   right: 12px;
-  bottom: var(--menu-tab-offset, 0);
+  bottom: calc(var(--menu-tab-offset, 0px) + var(--consent-height, 0px));
   display: flex;
   gap: 6px;
   align-items: center;
@@ -150,7 +150,7 @@ button:focus-visible {
   bottom: calc(100% + 4px);
   left: 0;
   min-width: 220px;
-  max-height: 70vh;
+  max-height: min(70vh, calc(100dvh - var(--consent-height, 0px) - var(--menu-height) - 1em));
   padding: 4px;
   overflow-y: auto;
   background: var(--menu-surface);

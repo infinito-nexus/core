@@ -83,6 +83,32 @@ async function remembered(page, names) {
   return Object.values(names).flat().filter((name) => held.includes(name));
 }
 
+async function colours(button) {
+  return button.evaluate((element) => {
+    const { color, backgroundColor, borderColor } = window.getComputedStyle(element);
+    return { color, backgroundColor, borderColor };
+  });
+}
+
+async function outsideLowerEdge(dialog) {
+  return dialog.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return {
+      left: Math.abs(Math.round(box.left)),
+      right: Math.abs(Math.round(document.documentElement.clientWidth - box.right)),
+      bottom: Math.abs(Math.round(window.innerHeight - box.bottom)),
+    };
+  });
+}
+
+async function menuBelowTopOf(dialog) {
+  return dialog.evaluate((element) => {
+    const menu = document.getElementById("infinito-menu");
+    const strip = menu && menu.shadowRoot.querySelector("nav:not([hidden])");
+    return strip ? Math.round(strip.getBoundingClientRect().bottom - element.getBoundingClientRect().top) : 0;
+  });
+}
+
 exports.register = function () {
   test.describe("consent popup", () => {
     test.beforeEach(async ({ page }) => {
@@ -97,7 +123,7 @@ exports.register = function () {
       await settle(page);
       const dialog = page.locator(DIALOG);
       await expect(dialog, "the popup must show on the first visit").toBeVisible();
-      await expect(dialog.locator("button").first(), "the popup must focus its first button").toBeFocused();
+      await expect(dialog, "the popup must take the focus itself, so no answer looks chosen").toBeFocused();
       const { ask } = await question(page);
       if (s.before !== s.after) {
         expect(ask, "a level that consent changes is asked about").toContain("statistics");
@@ -111,7 +137,11 @@ exports.register = function () {
         const [decline, allow] = await Promise.all(buttons.map((button) => button.boundingBox()));
         expect(Math.round(decline.width), "allow and decline must look the same").toBe(Math.round(allow.width));
         expect(Math.round(decline.height), "allow and decline must look the same").toBe(Math.round(allow.height));
+        const [declineColours, allowColours] = await Promise.all(buttons.map(colours));
+        expect(declineColours, "allow and decline must have the same colours").toEqual(allowColours);
       }
+      expect(await outsideLowerEdge(dialog), "the bar fills the lower edge of the window").toEqual({ left: 0, right: 0, bottom: 0 });
+      await expect.poll(() => menuBelowTopOf(dialog), { message: "the menu bar stands above the consent bar" }).toBeLessThanOrEqual(0);
       if (s.before === "none") {
         expect(requests, "no request may reach Matomo before consent at level none").toEqual([]);
       }

@@ -44,6 +44,18 @@ test("a style sheet that fails still leaves the legal links reachable", () => {
   assert.equal(display(), undefined);
 });
 
+test("the page learns the height of the bar from its style sheet once that is there", () => {
+  const told = new Map();
+  const page = { style: { setProperty: (name, value) => told.set(name, value) } };
+  const host = {};
+  const style = new EventTarget();
+  const scope = { getComputedStyle: (element) => ({ getPropertyValue: (name) => (element === host ? `height of ${name}` : "") }) };
+  bar.tellHeight(page, host, style, scope);
+  assert.equal(told.size, 0);
+  style.dispatchEvent(new Event("load"));
+  assert.deepEqual([...told], [["--menu-strip", "height of --menu-height"]]);
+});
+
 test("the bar returns when the app replaces the content or the whole body of its page", () => {
   const hidden = [];
   const host = { isConnected: false, style: { setProperty: (name, value) => hidden.push(`${name}:${value}`) } };
@@ -173,6 +185,12 @@ test("a browser that refuses the storage itself still starts and folds the bar",
   assert.equal(bar.startFolded(storage, true), true);
   assert.equal(bar.startFolded(storage, false), false);
   assert.equal(bar.rememberFolded(storage, true), false);
+});
+
+test("the stylesheet carries the version of the script, so a browser never pairs a new script with an old style", () => {
+  const address = (query) => bar.stylesheetAddress(`https://app.example.test/cdn/js/bar.js${query}`);
+  assert.equal(address("?version=7"), "https://app.example.test/cdn/css/bar.css?version=7");
+  assert.equal(address(""), "https://app.example.test/cdn/css/bar.css");
 });
 
 test("a known icon class maps to its own path, an unknown one to the dot", () => {

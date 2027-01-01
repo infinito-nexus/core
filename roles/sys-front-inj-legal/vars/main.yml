@@ -2,13 +2,19 @@
 INJ_LEGAL_JS_FILE_NAME: "consent.js"
 INJ_LEGAL_JS_FILE_DESTINATION: "{{ [lookup('cdn', 'web-svc-cdn').shared.js, INJ_LEGAL_JS_FILE_NAME] | path_join }}"
 INJ_LEGAL_LOG_FORMAT_DESTINATION: "{{ [lookup('nginx', 'directories.configuration.global'), 'legal-consent.conf'] | path_join }}"
+INJ_LEGAL_SCRIPT_FILE: "{{ lookup('path_absolute', 'roles/sys-front-inj-legal/templates', INJ_LEGAL_JS_FILE_NAME ~ '.j2') }}"
+INJ_LEGAL_STYLE_FILE: "{{ lookup('path_absolute', 'roles/sys-front-inj-legal/files/css/bar.css') }}"
+INJ_LEGAL_STYLE: "{{ lookup('file', INJ_LEGAL_STYLE_FILE) }}"
+INJ_LEGAL_VERSION: "{{ query('local_mtime_qs', INJ_LEGAL_SCRIPT_FILE, INJ_LEGAL_STYLE_FILE, mode='epoch') | map('int') | max }}"
 INJ_LEGAL_LABELS: "{{ lookup('i18n_catalogue', 'legal', 'roles/web-svc-legal/locale/legal.yml', catalogs=lookup('path_absolute', 'roles/web-svc-legal')) }}"
 INJ_LEGAL_LABEL_KEYS:
   - consent_title
   - consent_inform_text
   - consent_text
+  - consent_statistics_purpose
   - consent_statistics_about
   - consent_measured
+  - consent_preferences_purpose
   - consent_preferences_about
   - consent_scope
   - consent_allow

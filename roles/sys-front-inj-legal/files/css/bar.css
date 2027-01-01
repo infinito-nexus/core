@@ -1,0 +1,159 @@
+#infinito-consent {
+  --consent-ground: var(--design-surface-1, var(--bs-body-bg, #ffffff));
+  --consent-text: var(--design-text, var(--bs-body-color, #1b1e21));
+  --consent-action: var(--design-primary, #0b57d0);
+  --consent-action-text: var(--design-on-primary, #ffffff);
+  --consent-shadow: rgba(var(--design-shadow-color, 0, 0, 0, 0.18));
+  --consent-line: 1px;
+  --consent-size: max(0.9375rem, 15px);
+  --consent-target: 44px;
+
+  position: fixed;
+  z-index: 2147483646;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.35em 1em;
+  align-items: center;
+  max-height: calc(100dvh - 3em);
+  margin: 0;
+  padding: 0.55em max(1em, (100vw - 92em) / 2) calc(0.55em + env(safe-area-inset-bottom, 0px));
+  overflow: auto;
+  font: var(--consent-size)/1.45 var(--design-font, system-ui, sans-serif);
+  color: var(--consent-text);
+  background: var(--consent-ground);
+  border: 0;
+  border-top: var(--consent-line) solid var(--design-border, currentcolor);
+  box-shadow: 0 -0.25em 1.25em var(--consent-shadow);
+}
+
+#infinito-consent:focus {
+  outline: none;
+}
+
+#infinito-consent > h2 {
+  position: absolute;
+  inline-size: var(--consent-line);
+  block-size: var(--consent-line);
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+#infinito-consent p {
+  margin: 0;
+  font-size: 0.96em;
+  color: inherit;
+}
+
+#infinito-consent a {
+  display: inline-block;
+  margin-inline-end: 0.6em;
+  color: inherit;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
+#infinito-consent > svg {
+  grid-row: 1 / span 2;
+  inline-size: 1.75em;
+  block-size: 1.75em;
+}
+
+#infinito-consent > p {
+  grid-row: 1 / span 2;
+}
+
+#infinito-consent > div {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 0.5em;
+}
+
+#infinito-consent > details {
+  grid-column: 3;
+  justify-self: center;
+}
+
+#infinito-consent > details[open] {
+  grid-row: 3;
+  grid-column: 2 / -1;
+  justify-self: stretch;
+}
+
+#infinito-consent summary {
+  width: fit-content;
+  padding-block: 0.2em;
+  font-size: 0.96em;
+  color: inherit;
+  cursor: pointer;
+}
+
+#infinito-consent label {
+  display: block;
+  margin: 0.5em 0 0;
+  font-weight: 600;
+  color: inherit;
+}
+
+#infinito-consent details p {
+  max-width: 60em;
+  margin-inline-start: 1.6em;
+}
+
+#infinito-consent button {
+  min-height: var(--consent-target);
+  margin: 0;
+  padding: 0 1.3em;
+  font: inherit;
+  font-weight: 600;
+  color: var(--consent-action-text);
+  cursor: pointer;
+  background: var(--consent-action);
+  border: var(--consent-line) solid transparent;
+  border-radius: 1.4em;
+}
+
+#infinito-consent details button {
+  margin-block: 0.75em 0.25em;
+}
+
+#infinito-consent button:focus-visible {
+  outline: 0.1875em solid var(--consent-action-text);
+  outline-offset: -0.3125em;
+}
+
+#infinito-consent summary:focus-visible {
+  outline: 0.125em solid var(--consent-text);
+}
+
+@media print {
+  #infinito-consent {
+    display: none;
+  }
+}
+
+@media screen and (max-width: 48rem) {
+  #infinito-consent {
+    display: block;
+    padding: 0.75em 1em calc(0.75em + env(safe-area-inset-bottom, 0px));
+  }
+
+  #infinito-consent > svg {
+    float: inline-start;
+    margin-inline-end: 0.6em;
+  }
+
+  #infinito-consent > div {
+    clear: both;
+    grid-template-columns: repeat(auto-fit, minmax(8.5em, 1fr));
+    grid-auto-flow: row;
+    padding-block: 0.65em 0.25em;
+  }
+
+  #infinito-consent > div button {
+    padding: 0 0.5em;
+  }
+}

@@ -16,6 +16,13 @@
   var LOG_WAIT_MS = 2000;
   var AI_NOTICE_ID = "infinito-ai-notice";
   var MARKS = ["seen", "ai"];
+  var HEIGHT = "--consent-height";
+  var ICON_NAMESPACE = "http://www.w3.org/2000/svg";
+  var COOKIE_SHAPES = [
+    ["path", { d: "M20.5 13.2A8.7 8.7 0 1 1 10.8 3.5a4.2 4.2 0 0 0 5 4.7 4.2 4.2 0 0 0 4.7 5Z" }],
+    ["path", { d: "M7.4 10.4h.01M9.6 15.8h.01M13.4 13h.01M19.4 4.6h.01", "stroke-width": "2.5" }]
+  ];
+  var STYLE = {{ INJ_LEGAL_STYLE | to_json }};
   var CATEGORIES = ["statistics", "preferences"];
   var ALLOW = { statistics: text.consent_allow, preferences: text.consent_allow_preferences };
   var DECLINE = { statistics: text.consent_decline, preferences: text.consent_decline_preferences };
@@ -154,12 +161,17 @@
     var element = document.createElement("button");
     element.type = "button";
     element.textContent = label;
+    element.addEventListener("click", onClick);
+    return element;
+  }
+
+  function plainButton(label, onClick) {
+    var element = button(label, onClick);
     element.style.minWidth = "10em";
     element.style.padding = "0.5em 1em";
     element.style.margin = "0.25em";
     element.style.font = "inherit";
     element.style.cursor = "pointer";
-    element.addEventListener("click", onClick);
     return element;
   }
 
@@ -184,11 +196,13 @@
     var fit = function () {
       var position = window.scrollY;
       var covered = dialog.offsetHeight ? window.innerHeight - dialog.getBoundingClientRect().top : 0;
+      var height = covered ? "calc(" + covered + "px + var(--menu-strip, 0px))" : "";
       room.style.top = "0";
       room.style.height = "0";
       room.style.top = page.scrollHeight + "px";
-      room.style.height = covered + "px";
-      page.style.scrollPaddingBottom = covered ? covered + "px" : "";
+      room.style.height = height;
+      page.style.scrollPaddingBottom = height;
+      page.style.setProperty(HEIGHT, covered + "px");
       // Exception: measuring without the room shortens the page, and the browser scrolls a visitor at its end up.
       if (window.scrollY !== position) { window.scrollTo({ top: position, behavior: "instant" }); }
     };
@@ -197,6 +211,7 @@
       observer.disconnect();
       room.remove();
       page.style.scrollPaddingBottom = "";
+      page.style.removeProperty(HEIGHT);
       giveRoomBack = function () {};
     };
     fit();
@@ -204,39 +219,53 @@
     observer.observe(document.body);
   }
 
-  function paragraph(content) {
-    var element = document.createElement("p");
-    element.textContent = content;
-    element.style.margin = "0 0 0.5em";
-    return element;
+  function dress() {
+    if (dress.done) { return; }
+    var sheet = new window.CSSStyleSheet();
+    sheet.replaceSync(STYLE);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    dress.done = true;
   }
 
-  function about(category) {
-    var sentences = [text["category_" + category] + ": " + text["consent_" + category + "_about"]];
+  function cookieIcon() {
+    var icon = document.createElementNS(ICON_NAMESPACE, "svg");
+    var attributes = { "aria-hidden": "true", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round" };
+    Object.keys(attributes).forEach(function (name) { icon.setAttribute(name, attributes[name]); });
+    COOKIE_SHAPES.forEach(function (shape) {
+      var node = document.createElementNS(ICON_NAMESPACE, shape[0]);
+      Object.keys(shape[1]).forEach(function (name) { node.setAttribute(name, shape[1][name]); });
+      icon.appendChild(node);
+    });
+    return icon;
+  }
+
+  function summary(categories) {
+    if (!categories.length) { return text.consent_inform_text; }
+    var purposes = categories.map(function (category) { return text["consent_" + category + "_purpose"]; });
     var measures = config.statistics.before !== "none" || config.statistics.after !== "none";
-    if (category === "statistics" && measures) { sentences.push(text.consent_measured); }
-    return paragraph(sentences.join(" "));
+    if (measures && categories.indexOf("statistics") >= 0) { purposes.push(text.consent_measured); }
+    return [text.consent_text].concat(purposes, text.consent_scope).join(" ");
   }
 
-  function wide(element) {
-    element.style.minWidth = "0";
-    element.style.width = "100%";
-    element.style.margin = "0";
+  function reason(category) {
+    var element = document.createElement("p");
+    element.textContent = text["consent_" + category + "_about"];
     return element;
+  }
+
+  function fold(title) {
+    var details = document.createElement("details");
+    var opener = document.createElement("summary");
+    opener.textContent = title;
+    details.appendChild(opener);
+    return details;
   }
 
   function pick(categories) {
-    var details = document.createElement("details");
-    details.style.marginTop = "0.5em";
-    var summary = document.createElement("summary");
-    summary.textContent = text.consent_pick;
-    summary.style.cursor = "pointer";
-    details.appendChild(summary);
+    var details = fold(text.consent_pick);
     var update = answer(categories, false);
     categories.forEach(function (category) {
       var label = document.createElement("label");
-      label.style.display = "block";
-      label.style.margin = "0.5em 0";
       var input = document.createElement("input");
       input.type = "checkbox";
       input.name = category;
@@ -244,74 +273,61 @@
       label.appendChild(input);
       label.appendChild(document.createTextNode(" " + text["category_" + category]));
       details.appendChild(label);
+      details.appendChild(reason(category));
     });
-    details.appendChild(wide(button(text.consent_save, function () { close(); decide(update); })));
+    details.appendChild(button(text.consent_save, function () { close(); decide(update); }));
+    return details;
+  }
+
+  function explain(category) {
+    var details = fold(text["category_" + category]);
+    details.appendChild(reason(category));
     return details;
   }
 
   function open(categories) {
     close();
+    dress();
     var dialog = document.createElement("div");
     dialog.id = DIALOG_ID;
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "false");
     dialog.setAttribute("aria-labelledby", DIALOG_ID + "-title");
     dialog.setAttribute("aria-describedby", DIALOG_ID + "-text");
-    var style = dialog.style;
-    style.position = "fixed";
-    style.left = "1em";
-    style.right = "1em";
-    style.bottom = "56px";
-    style.boxSizing = "border-box";
-    style.maxWidth = "24em";
-    style.maxHeight = "min(75dvh, calc(100dvh - 72px))";
-    style.overflowY = "auto";
-    style.margin = "0";
-    style.padding = "1em";
-    style.zIndex = "2147483646";
-    style.background = "var(--bs-body-bg, #ffffff)";
-    style.color = "var(--bs-body-color, #111111)";
-    style.border = "1px solid currentColor";
-    style.borderRadius = "0.5em";
-    style.boxShadow = "0 0.25em 1em rgba(0, 0, 0, 0.3)";
+    dialog.tabIndex = -1;
 
     var title = document.createElement("h2");
     title.id = DIALOG_ID + "-title";
     title.textContent = text.consent_title;
-    title.style.fontSize = "1.2em";
-    title.style.margin = "0 0 0.5em";
     var several = categories.length > 1;
-    var body = document.createElement("div");
+    var body = document.createElement("p");
     body.id = DIALOG_ID + "-text";
-    if (categories.length) { body.appendChild(paragraph(text.consent_text)); }
-    categories.map(about).forEach(function (element) { body.appendChild(element); });
-    var closing = paragraph((categories.length ? text.consent_scope : text.consent_inform_text) + " ");
-    if (config.cookies_url) {
-      var list = document.createElement("a");
-      list.href = config.cookies_url;
-      list.textContent = text.consent_list;
-      closing.appendChild(list);
-    }
-    body.appendChild(closing);
+    body.textContent = summary(categories) + " ";
+    [[text.consent_list, config.cookies_url], [text.legal_imprint, config.imprint_url], [text.legal_privacy, config.privacy_url]].forEach(function (entry) {
+      if (!entry[1]) { return; }
+      var link = document.createElement("a");
+      link.href = entry[1];
+      link.textContent = entry[0];
+      body.appendChild(link);
+      body.appendChild(document.createTextNode(" "));
+    });
     var actions = document.createElement("div");
     if (categories.length) {
-      actions.style.display = "grid";
-      actions.style.gridTemplateColumns = "1fr 1fr";
-      actions.style.gap = "0.5em";
       [[several ? text.consent_decline_all : DECLINE[categories[0]], false],
         [several ? text.consent_allow_all : ALLOW[categories[0]], true]].forEach(function (option) {
-        actions.appendChild(wide(button(option[0], function () { close(); decide(answer(categories, option[1])); })));
+        actions.appendChild(button(option[0], function () { close(); decide(answer(categories, option[1])); }));
       });
     } else {
       actions.appendChild(button(text.consent_ok, function () { close(); decide({}); }));
     }
     dialog.appendChild(title);
+    dialog.appendChild(cookieIcon());
     dialog.appendChild(body);
     dialog.appendChild(actions);
-    if (several) { dialog.appendChild(pick(categories)); }
+    if (categories.length) { dialog.appendChild(several ? pick(categories) : explain(categories[0])); }
     document.body.appendChild(dialog);
     makeRoom(dialog);
-    actions.querySelector("button").focus();
+    return dialog;
   }
 
   function settings(target) {
@@ -340,7 +356,7 @@
       });
       form.appendChild(group);
     });
-    form.appendChild(button(text.consent_save, function () {
+    form.appendChild(plainButton(text.consent_save, function () {
       var update = {};
       inputs.forEach(function (input) {
         if (input.checked) { update[input.name] = input.value === "1"; }
@@ -411,9 +427,11 @@
     var link = document.createElement("a");
     link.href = config.ai_url;
     link.textContent = text.legal_ai;
+    link.style.color = "inherit";
+    link.style.textDecoration = "underline";
     body.appendChild(link);
     note.appendChild(body);
-    note.appendChild(button(text.consent_ok, function () {
+    note.appendChild(plainButton(text.consent_ok, function () {
       note.remove();
       rememberAiNotice();
     }));
@@ -432,10 +450,10 @@
     var link = event.composedPath().find(function (node) { return node.href === cookieSettings().href; });
     if (!link) { return; }
     event.preventDefault();
-    open(CATEGORIES);
+    open(CATEGORIES).focus();
   }
 
-  window.infinitoConsent = { open: function () { open(asked()); } };
+  window.infinitoConsent = { open: function () { open(asked()).focus(); } };
 
   function start() {
     keepNativeEntry();
@@ -447,7 +465,10 @@
     var grants = granted();
     var undecided = asked().filter(function (category) { return grants[category] === undefined; });
     var due = undecided.length > 0 || !choice || !choice.marks.seen;
-    if (config.popup && due && window.top === window.self && !target) { open(undecided); }
+    if (!config.popup || !due || window.top !== window.self || target) { return; }
+    var idle = document.activeElement === document.body;
+    var dialog = open(undecided);
+    if (idle) { dialog.focus(); }
   }
 
   clean(granted());

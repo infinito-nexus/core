@@ -276,6 +276,11 @@ msgid "Comfort settings are what an application remembers beyond that, such as y
 msgstr "Komfort-Einstellungen sind, was sich eine Anwendung darüber hinaus merkt, etwa Ihre letzten Suchen, die angesehenen Videos oder wie Sie eine Liste angeordnet haben. Solange Sie sie nicht erlaubt haben, löscht jede Seite beim Öffnen und beim Verlassen alle, die sie erreichen kann. Sobald Sie sie erlauben, bleiben sie so lange, wie diese Liste angibt, aber nicht länger, als Ihr Browser Ihre Wahl behält."
 
 # translated-by: claude
+msgctxt "legal:consent_preferences_purpose"
+msgid "Comfort settings let an application remember, for example, your searches."
+msgstr "Mit Komfort-Einstellungen merkt sich eine Anwendung zum Beispiel Ihre Suchen."
+
+# translated-by: claude
 msgctxt "legal:data_technical"
 msgid "Connection data such as IP address and browser"
 msgstr "Verbindungsdaten wie IP-Adresse und Browser"
@@ -795,6 +800,11 @@ msgid "Statistics on the use of the site"
 msgstr "Statistik über die Nutzung der Website"
 
 # translated-by: claude
+msgctxt "legal:consent_statistics_purpose"
+msgid "Statistics show the operator how the sites of this instance and their applications are used."
+msgstr "Die Statistik zeigt dem Betreiber, wie die Websites dieser Instanz und ihre Anwendungen genutzt werden."
+
+# translated-by: claude
 msgctxt "legal:purpose_content"
 msgid "Storing and showing the content you create"
 msgstr "Speichern und Anzeigen der Inhalte, die Sie erstellen"
@@ -827,8 +837,8 @@ msgstr "Die Cookie-Liste nennt jedes Cookie und jeden Schlüssel im Browserspeic
 
 # translated-by: claude
 msgctxt "legal:consent_measured"
-msgid "The cookie list says how the sites of this instance measure their use before you decide and once you allow statistics. Declining switches this measurement off."
-msgstr "Die Cookie-Liste sagt, wie die Websites dieser Instanz ihre Nutzung messen, bevor Sie entscheiden und sobald Sie die Statistik erlauben. Ablehnen schaltet diese Messung ab."
+msgid "The cookie list says what is measured before you decide and once you allow statistics; declining switches it off."
+msgstr "Die Cookie-Liste nennt, was vor Ihrer Entscheidung gemessen wird und was, sobald Sie die Statistik erlauben; Ablehnen schaltet es ab."
 
 # translated-by: claude
 msgctxt "legal:cookies_none"
@@ -1019,8 +1029,8 @@ msgstr "Sie sprechen mit einem KI-System"
 
 # translated-by: claude
 msgctxt "legal:consent_scope"
-msgid "Your choice applies to every site of this instance under the same main domain, and you change it at any time in the cookie settings."
-msgstr "Ihre Wahl gilt für jede Website dieser Instanz unter derselben Hauptdomain, und Sie ändern sie jederzeit in den Cookie-Einstellungen."
+msgid "Your choice applies to every site under this main domain; change it at any time in the cookie settings."
+msgstr "Ihre Wahl gilt für alle Websites unter dieser Hauptdomain; Sie ändern sie jederzeit in den Cookie-Einstellungen."
 
 # translated-by: claude
 msgctxt "legal:consent_saved"

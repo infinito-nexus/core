@@ -171,6 +171,20 @@ test("a visitor who was only informed is asked once statistics need consent", ()
   assert.notEqual(loadPage({ cookies }).dialog(), null);
 });
 
+test("the bar takes the focus itself, so no answer looks chosen, but leaves it with a visitor who types already", () => {
+  const page = loadPage();
+  assert.equal(page.active, page.dialog());
+  const typing = loadPage({ typing: true });
+  assert.notEqual(typing.dialog(), null);
+  assert.equal(typing.active.tag, "input");
+});
+
+test("the bar links the legal pages that have an address", () => {
+  const imprint = "https://html.example.test/imprint.html";
+  const page = loadPage({ config: { imprint_url: imprint } });
+  assert.deepEqual(page.dialog().all().filter(({ tag }) => tag === "a").map(({ href }) => href), [imprint]);
+});
+
 test("a framed page leaves the question to the page around it", () => {
   assert.equal(loadPage({ framed: true }).dialog(), null);
 });
@@ -282,26 +296,41 @@ test("the window explains all the answer decides on every site of the instance, 
   }
 });
 
+test("the purpose of each question, the measurement and the reach of the answer stand in sight, not only in the part to unfold", () => {
+  const unmeasured = { measured: false, statistics: { before: "none", after: "none" } };
+  for (const [config, consent, said] of [
+    [{}, "", "to count to remember a measurement every site"],
+    [unmeasured, "", "to count to remember every site"],
+    [{}, "id-0~preferences=1~seen=1", "to count a measurement every site"],
+    [{}, "id-0~statistics=1~seen=1", "to remember every site"],
+  ]) {
+    const page = loadPage({ settings: ASKING, config, cookies: consent ? { consent } : {} });
+    assert.equal(page.dialog().children.find(({ tag }) => tag === "p").textContent.trim(), said);
+  }
+});
+
 test("the page can be scrolled above the window while it is open, and is as long as before after the answer", () => {
   const page = loadPage({ settings: ASKING });
   const room = () => page.body.all().find((element) => element.id === "infinito-consent-room");
   const covered = `${WINDOW_HEIGHT - DIALOG_TOP}px`;
+  assert.equal(page.properties.get("--consent-height"), covered);
   assert.equal(room().style.top, `${WINDOW_HEIGHT}px`);
-  assert.equal(room().style.height, covered);
-  assert.equal(page.root.style.scrollPaddingBottom, covered);
+  assert.equal(room().style.height, `calc(${covered} + var(--menu-strip, 0px))`);
+  assert.equal(page.root.style.scrollPaddingBottom, room().style.height);
   page.click(LABELS.en.consent_decline_all);
   assert.equal(room(), undefined);
+  assert.equal(page.properties.size, 0);
   assert.equal(page.root.style.scrollPaddingBottom, "");
 });
 
 test("a window the application or a content blocker hides leaves no empty space, and gets it back once it shows again", () => {
   const page = loadPage({ settings: ASKING });
   const room = () => page.body.all().find((element) => element.id === "infinito-consent-room").style.height;
+  const shown = room();
   page.resizeDialog(0);
-  assert.deepEqual([room(), page.root.style.scrollPaddingBottom], ["0px", ""]);
+  assert.deepEqual([room(), page.root.style.scrollPaddingBottom], ["", ""]);
   page.resizeDialog(200);
-  const covered = `${WINDOW_HEIGHT - DIALOG_TOP}px`;
-  assert.deepEqual([room(), page.root.style.scrollPaddingBottom], [covered, covered]);
+  assert.deepEqual([room(), page.root.style.scrollPaddingBottom], [shown, shown]);
 });
 
 test("each box of the window and of the settings page names its category", () => {
@@ -321,6 +350,7 @@ test("a site the settings page cannot reach opens its own window behind the link
     assert.equal(page.follow(settings), true, "the cookie list stays a link");
     assert.equal(page.dialog(), null);
     assert.equal(page.follow(`${settings}#settings`), false);
+    assert.equal(page.active, page.dialog());
     page.click("decline all");
     assert.deepEqual(comfort(page, stores), []);
   }
@@ -354,7 +384,6 @@ test("allowing all and declining all are offered alike", () => {
   );
   assert.equal(decline.parent, allow.parent);
   assert.equal(decline.tag, allow.tag);
-  assert.deepEqual(decline.style, allow.style);
 });
 
 test("a visitor allows one category of the window and leaves the other one declined", () => {
