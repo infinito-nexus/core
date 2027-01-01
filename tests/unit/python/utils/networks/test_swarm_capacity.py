@@ -5,6 +5,7 @@ import ipaddress
 import unittest
 
 from utils.networks.swarm_capacity import (
+    joined_address_demand,
     lab_swarm_nodes,
     own_containers,
     swarm_address_demand,
@@ -108,6 +109,23 @@ class TestSwarmCapacity(unittest.TestCase):
     def test_global_replicas_take_one_task_per_node(self) -> None:
         agent = {"agent": {"mem_limit": "64m", "replicas": "global"}}
         self.assertEqual(_demand(agent, app_hosts=1), 1 + LAB_NODES + 1)
+
+    def test_four_database_stacks_overflow_the_27_a_failover_hung_on(self) -> None:
+        demand, _ = joined_address_demand(
+            ["etcd", "mariadb", "openldap", "postgres"],
+            instances=3,
+            swarm_nodes=HA_LAB_NODES,
+        )
+        self.assertGreater(
+            demand, usable_addresses(ipaddress.IPv4Network("192.168.239.128/27"))
+        )
+
+    def test_each_joining_stack_takes_two_addresses_per_instance_and_a_spare(
+        self,
+    ) -> None:
+        one, _ = joined_address_demand(["a"], instances=3, swarm_nodes=LAB_NODES)
+        two, _ = joined_address_demand(["a", "b"], instances=3, swarm_nodes=LAB_NODES)
+        self.assertEqual(two - one, 2 * 3 + 1)
 
     def test_a_role_without_services_needs_only_its_attachments(self) -> None:
         self.assertEqual(_demand({}, LAB_NODES), LAB_NODES)

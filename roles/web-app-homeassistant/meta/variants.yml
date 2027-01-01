@@ -40,8 +40,8 @@
       shared: false
 - services:
     docs:
-      enabled: true
-      shared: true
+      enabled: false
+      shared: false
     container_backup:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -74,3 +74,39 @@
     flowise:
       enabled: true
       shared: true
+- services:
+    docs:
+      enabled: true
+      shared: true
+    container_backup:
+      enabled: false
+      shared: false # nocheck: variants-static-override backup shared stays literally true
+    dashboard:
+      enabled: false
+      shared: false # nocheck: variants-static-override backup shared stays literally true
+    design:
+      enabled: false
+      shared: false
+    menu:
+      enabled: false
+      shared: false
+    ldap:
+      enabled: false
+      shared: false
+    prometheus:
+      enabled: false
+      shared: false # nocheck: variants-static-override backup shared stays literally true
+    tor:
+      enabled: true
+    openwebui:
+      enabled: false
+      shared: false
+    hermes:
+      enabled: false
+      shared: false
+    openclaw:
+      enabled: false
+      shared: false
+    flowise:
+      enabled: false
+      shared: false

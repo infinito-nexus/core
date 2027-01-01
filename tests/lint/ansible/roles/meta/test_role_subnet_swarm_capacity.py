@@ -5,16 +5,22 @@ import unittest
 from utils.env.parser import parse_static_env
 from utils.meta.scan import iter_subnets
 from utils.networks.swarm_capacity import (
+    joined_address_demand,
     lab_swarm_nodes,
     swarm_address_demand,
     usable_addresses,
 )
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.roles.meta_lookup import get_role_mode_enabled, get_role_placement
+from utils.tests.swarm.shape import node_shape
 
-from . import PROJECT_ROOT, ROLES_DIR, load_role_meta
+from . import PROJECT_ROOT, ROLES_DIR, load_role_meta, role_dirs
 
 LAB_ENV = PROJECT_ROOT / "default.env"
+
+COORDINATION_ROLE = "svc-dcs-etcd"
+
+COORDINATION_KEY = "etcd"
 
 
 class TestRoleSubnetSwarmCapacity(unittest.TestCase):
@@ -49,6 +55,24 @@ class TestRoleSubnetSwarmCapacity(unittest.TestCase):
                 "N at least the demand above plus room for rolling updates and "
                 "reschedules."
             )
+
+    def test_the_coordination_store_holds_every_database_instance(self) -> None:
+        env = parse_static_env(LAB_ENV)
+        hosts, _ = node_shape(env, "ha")
+        stacks = [
+            role.name
+            for role in role_dirs()
+            if (role / ROLE_FILE_META_SERVICES).is_file()
+            and COORDINATION_KEY in load_role_meta(role / ROLE_FILE_META_SERVICES)
+        ]
+        demand, detail = joined_address_demand(
+            stacks, instances=len(hosts), swarm_nodes=lab_swarm_nodes(env, "ha")
+        )
+        self.assertLessEqual(
+            demand,
+            usable_addresses(dict(iter_subnets())[COORDINATION_ROLE]),
+            f"{COORDINATION_ROLE} needs a larger networks.local.subnet: {detail}",
+        )
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@ SECRET_TARGET = "failover-checker"  # noqa: S105 - docker secret mount name, not
 COORDINATION_ROLE = "svc-dcs-etcd"
 MARKER_DATABASE = {"postgres": "postgres", "mariadb": "failover"}
 
-DEPLOY_TIMEOUT_S = 3600
+DEPLOY_TIMEOUT_S = 5400
 BACKUP_TIMEOUT_S = 1800
 SETTLE_TIMEOUT_S = 180
 QUORUM_TIMEOUT_S = 600
