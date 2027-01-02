@@ -1,6 +1,7 @@
 # covers: roles/web-app-openwebui/** roles/web-app-openwebui/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-litellm/tasks/00_core.yml
 from __future__ import annotations
 
+import json
 import shlex
 import unittest
 
@@ -18,6 +19,7 @@ GRANT_TASKS = ROLE / "tasks/utils/agent_models.yml"
 ADMIN_TASKS = ROLE / "tasks/utils/admin.yml"
 REGISTRY_PASSWORD = "registry-password-sentinel"
 OLD_ADMIN_STDIN = "{{ OPENWEBUI_ADMIN_USER.password }}\n{{ lookup('file', 'python/administrator.py') }}"
+CONTAINER = "cid\n"
 REFRESH_TASKS = ROLE / "tasks/utils/refresh_model_grants.yml"
 LITELLM_TASKS = PROJECT_ROOT / "roles/svc-ai-litellm/tasks/00_core.yml"
 GRANT_FILE = "agent_models.yml"
@@ -108,8 +110,23 @@ def role_variables(broker, litellm, mcp_servers):
     return scope
 
 
-def running(variables):
-    return {**variables, "openwebui_running": {"stdout": "cid\n"}}
+def regrants(variables, container, networks):
+    """
+    Args:
+        variables: the grant gate variables of ``role_variables``.
+        container: what the probe for a running Open WebUI prints.
+        networks: the networks of the running Open WebUI container.
+
+    Returns:
+        Whether tasks/utils/refresh_model_grants.yml reaches the grant step.
+    """
+    scope = {**variables, "openwebui_running": {"stdout": container}}
+    block = task_including(REFRESH_TASKS, lambda task: "block" in task)
+    (grant,) = filter(includes(GRANT_FILE), block["block"])
+    if not runs(block, scope):
+        return False
+    attached = json.dumps({name: {} for name in networks})
+    return runs(grant, {**scope, "openwebui_networks": {"stdout": attached}})
 
 
 def litellm_scope(broker):
@@ -186,14 +203,24 @@ class TestGrantTaskGate(unittest.TestCase):
 
 class TestRefreshGate(unittest.TestCase):
     def test_a_running_open_webui_is_regranted_without_the_broker(self):
-        task = task_including(REFRESH_TASKS, includes(GRANT_FILE))
         variables = role_variables(broker=False, litellm=True, mcp_servers=[])
-        self.assertTrue(runs(task, running(variables)))
+        self.assertTrue(regrants(variables, CONTAINER, ["openwebui", "litellm"]))
+
+    def test_an_open_webui_outside_the_gateway_network_is_left_to_its_deploy(self):
+        variables = role_variables(broker=False, litellm=True, mcp_servers=[])
+        self.assertFalse(regrants(variables, CONTAINER, ["openwebui", "postgres"]))
+
+    def test_the_broker_alone_needs_no_gateway_network(self):
+        variables = role_variables(broker=True, litellm=False, mcp_servers=[])
+        self.assertTrue(regrants(variables, CONTAINER, ["openwebui"]))
+
+    def test_without_a_running_open_webui_the_refresh_is_skipped(self):
+        variables = role_variables(broker=False, litellm=True, mcp_servers=[])
+        self.assertFalse(regrants(variables, "", ["litellm"]))
 
     def test_without_gateway_and_broker_the_refresh_is_skipped(self):
-        task = task_including(REFRESH_TASKS, includes(GRANT_FILE))
         variables = role_variables(broker=False, litellm=False, mcp_servers=[])
-        self.assertFalse(runs(task, running(variables)))
+        self.assertFalse(regrants(variables, CONTAINER, ["openwebui", "litellm"]))
 
     def test_a_litellm_deploy_refreshes_open_webui_without_the_broker(self):
         task = task_including(LITELLM_TASKS, includes_refresh)

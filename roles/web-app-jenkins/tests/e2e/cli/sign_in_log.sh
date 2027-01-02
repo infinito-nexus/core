@@ -5,6 +5,7 @@
 # Param: JENKINS_ORIGIN        the public address of Jenkins
 # Param: JENKINS_CA_FILE       the CA that signed its certificate, empty for a public one
 # Param: JENKINS_MCP_USERNAME  the account that signs in with a valid API token during the test
+# Param: JENKINS_TOR_SOCKS     the Tor SOCKS proxy an onion address needs, empty for any other address
 set -euo pipefail
 
 started="${1:?}"
@@ -13,6 +14,7 @@ started="${1:?}"
 : "${JENKINS_ORIGIN:?}"
 : "${JENKINS_CA_FILE?}"
 : "${JENKINS_MCP_USERNAME:?}"
+: "${JENKINS_TOR_SOCKS?}"
 
 WAIT_SECONDS=30
 CLAIMED_ADDRESS="192.0.2.66"
@@ -34,6 +36,9 @@ jenkins_log() {
 tls_args=()
 if [[ -n "${JENKINS_CA_FILE}" ]]; then
 	tls_args=(--cacert "${JENKINS_CA_FILE}")
+fi
+if [[ -n "${JENKINS_TOR_SOCKS}" ]]; then
+	tls_args+=(--max-time 120 --proxy "socks5h://${JENKINS_TOR_SOCKS}")
 fi
 
 account="sign-in-probe-$(cat /proc/sys/kernel/random/uuid)"
