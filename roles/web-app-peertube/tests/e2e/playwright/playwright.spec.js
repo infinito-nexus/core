@@ -58,7 +58,7 @@ test("peertube landing exposes canonical domain from applications lookup", async
 async function openKeycloakLogin(page, personaLabel) {
   const expectedOidcAuthUrl = `${oidcIssuerUrl}/protocol/openid-connect/auth`;
 
-  await openOutsideRateLimit(page, `${peertubeBaseUrl}/login`);
+  const answer = await openOutsideRateLimit(page, `${peertubeBaseUrl}/login`);
 
   const oidcButtonPatterns = [
     oidcButtonText ? new RegExp(oidcButtonText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") : null,
@@ -86,7 +86,7 @@ async function openKeycloakLogin(page, personaLabel) {
       },
       {
         timeout: resolveTimeout(60_000),
-        message: `${personaLabel}: no OIDC sign-in button on ${peertubeBaseUrl}/login and no redirect to Keycloak; PeerTube has not registered the auth-openid-connect plugin`
+        message: `${personaLabel}: no OIDC sign-in button on ${peertubeBaseUrl}/login and no redirect to Keycloak; ${answer.url()} answered ${answer.status()}`
       }
     )
     .toContain(expectedOidcAuthUrl);
@@ -147,7 +147,7 @@ test("administrator: peertube OIDC login and logout", async ({ page }) => {
 });
 
 test("administrator: root signs in to the break-glass form at /login?fallback=local with the administrator password", async ({ page }) => {
-  await gotoOnion(page, `${peertubeBaseUrl}/login?fallback=local`);
+  await openOutsideRateLimit(page, `${peertubeBaseUrl}/login?fallback=local`);
   const username = page.locator("#username");
   const password = page.locator("#password");
   await expect(username).toBeEditable({ timeout: resolveTimeout(10_000) });
