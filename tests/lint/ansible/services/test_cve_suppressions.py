@@ -26,6 +26,7 @@ import unittest
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
+from utils.docker.image.discovery import image_blocks
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.security.pipeline import pipeline
 from utils.security.suppressions import (
@@ -127,9 +128,7 @@ def problems(text: str, where: str, today: dt.date) -> list[str]:
     services = load_yaml_str(text) or {}
     if not isinstance(services, dict):
         return found
-    for service, spec in services.items():
-        if not isinstance(spec, dict):
-            continue
+    for service, spec in image_blocks(services):
         if "unmatched_os" in spec:
             found += _unmatched_os_problems(spec["unmatched_os"], where, service, today)
         if "security" not in spec:
@@ -272,6 +271,14 @@ class TestCheckerCases(unittest.TestCase):
     def test_a_missing_until_fails(self) -> None:
         text = VALID.replace("        until: 2026-11-30\n", "")
         self.assertIn("until is required", self._problems(text)[0])
+
+    def test_a_past_until_of_an_image_below_a_service_fails(self) -> None:
+        nested = "".join(f"  {line}" for line in TAGGED.splitlines(keepends=True))
+        text = f"cache:\n  image: cache\n{nested}".replace("2026-11-30", "2026-10-30")
+        self.assertIn(
+            "cache.app suppression of image tag 2.18.6 expired on 2026-10-30",
+            " ".join(self._problems(text)),
+        )
 
     def test_a_past_until_fails(self) -> None:
         text = VALID.replace("2026-11-30", "2026-10-30")

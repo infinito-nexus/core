@@ -71,11 +71,13 @@ section; `svc-bkp-remote-2-local` documents its one-way opt-out in
 
 A version that ran to its end holds a mark beside its data, written last.
 [baudolo](https://github.com/kevinveenbirkenbach/backup-docker-to-local)
-writes `manifest.json`, every other source writes the file `finished`; the
-names stand in `services.bkps.finished_marks` of
+writes the stamp `directory_stemp.json`, and only when it saved at least one
+volume and none failed; its `manifest.json` also stands in a version that
+failed. Every other source writes the file `finished`. The names stand in
+`services.bkps.finished_marks` of
 [`sys-ctl-cln-bkps`](../../roles/sys-ctl-cln-bkps/meta/services.yml). A
-version without a mark was cut off, is still being written, or is older than
-the marks. The pull of `svc-bkp-remote-2-local` reads the marks of the
+version without a mark failed, was cut off, is still being written, or is
+older than the marks. The pull of `svc-bkp-remote-2-local` reads the marks of the
 provider before the data and writes them after it, so a pull that was cut off
 leaves none. The clean-up keeps the last version, the newest one with a mark
 and every version in which a process holds a file open.

@@ -3,7 +3,7 @@ bkps:
   lifecycle: beta
   finished_marks:
     own: finished
-    baudolo: manifest.json
+    baudolo: directory_stemp.json
   required_by:
     compose:
       categories: [svc-bkp]

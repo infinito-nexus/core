@@ -244,7 +244,7 @@ Changing the platform, the address or the account of a route counts as a new act
 So does the first start after an update from a role version that did not store the source of a route.
 A post found under `review` is delivered with the mode the route has at delivery time.
 Before you switch a route to `auto`, list the items (see [Failed deliveries](#failed-deliveries)) and wait until none is `pending`.
-Each poll costs a route one request plus one per further page of new posts (on Mastodon at most five), and on PeerTube one more per new video (at most 20 per poll, the oldest first, the rest follows with the next polls), so the default 60-second interval stays far below Mastodon's and Pixelfed's 300 requests per five minutes and PeerTube's API limit.
+Each poll costs a route one request plus one per further page of new posts (on Mastodon at most five), and on PeerTube one more per new video (20 per poll, the oldest first, and every further one published at the same moment as the 20th; the rest follows with the next polls), so the default 60-second interval stays far below Mastodon's and Pixelfed's 300 requests per five minutes and PeerTube's API limit.
 An author keeps a single post local by adding the `#nocrosspost` hashtag.
 Posts that OpenPost itself published to Mastodon are never forwarded again, so one Mastodon account can be source and target.
 Pixelfed and PeerTube do not tell which application published a post.
