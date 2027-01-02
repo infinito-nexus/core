@@ -460,6 +460,19 @@ class TestMeshKeysPerPass(unittest.TestCase):
             {browser, *rest}, set(swarm_deploy.untested(())), "a switch no job owns"
         )
 
+    def test_the_lab_of_another_suite_keeps_the_stack_of_one_untested_deploy(self):
+        with (
+            unittest.mock.patch.dict(MATRIX_DATA, {"_drill_is_coming": True}),
+            unittest.mock.patch.object(
+                swarm_matrix, "_backup_phase", return_value=0
+            ) as drill_that_removes_the_stack,
+        ):
+            self.assertEqual(
+                self._deploys("--part", "lab"), [(False, ("NARROWED=true",))]
+            )
+        self.assertEqual(drill_that_removes_the_stack.call_count, 0)
+        self.assertEqual(self.steps["_verify_recovered_marker"].call_count, 0)
+
     def test_only_a_job_with_the_update_pass_looks_for_the_recovered_marker(self):
         for part, runs in (("", 1), ("first", 0), ("second", 1), ("third", 1)):
             with self.subTest(part=part):

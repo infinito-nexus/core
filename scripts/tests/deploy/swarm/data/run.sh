@@ -84,7 +84,7 @@ else
 	# shellcheck disable=SC2086  # the lab node list is space-separated words
 	docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' ${SWARM_LAB_NODES}
 
-	python3 -m utils.tests.swarm.matrix
+	variant=0 python3 -m utils.tests.swarm.matrix --part lab
 
 	echo "==> lab memory per node after the engine deploy"
 	# shellcheck disable=SC2086  # the lab node list is space-separated words

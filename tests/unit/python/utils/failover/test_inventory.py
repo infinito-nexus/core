@@ -8,6 +8,7 @@ import time
 import unittest
 from pathlib import Path
 
+from cli.administration.deploy.dedicated.switches import switched_off
 from utils.failover import inventory as inv
 
 _VARS = {"ansible_connection": "docker"}
@@ -172,6 +173,14 @@ class TestCommands(unittest.TestCase):
         self.assertIn("host=m2", argv)
         self.assertIn("inventory=/x/inv-0/devices.yml", argv)
         self.assertTrue(argv[-1].startswith("args=-p /x/inv-0/.password"))
+
+    def test_the_deploy_check_learns_that_a_redeploy_runs_no_tests(self):
+        forgotten = inv.forget_argv(self.lab, "m2")[-1].removeprefix("args=")
+        for argv in (inv.deploy_argv(self.lab, "py"), forgotten.split()):
+            self.assertLessEqual(
+                {"DEPLOY_RUNS_CLI_TESTS", "DEPLOY_RUNS_BROWSER_TESTS"},
+                switched_off(argv),
+            )
 
     def test_playbook_passes_vars_as_one_json(self):
         argv = inv.playbook_argv(self.lab, "etcd-operation.yml", {"op": "move-leader"})

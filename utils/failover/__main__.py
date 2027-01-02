@@ -9,7 +9,7 @@ topology environment (``SWARM_LAB_MANAGERS``, ``SWARM_LAB_WORKERS``,
 ``SWARM_LAB_NETWORK`` and the ``INFINITO_SWARM_*_IP`` addresses exported by
 the lab topology script). The cases that redeploy find the lab inventory under
 ``INFINITO_INVENTORY_DIR``. ``--only`` restricts the run to named scenarios;
-``--part`` (default ``$FAILOVER_PART``) to the in-place or the rebuild cases.
+``--part`` (default ``$FAILOVER_PART``) to the cases of one job.
 """
 
 from __future__ import annotations

@@ -8,7 +8,10 @@ ENGINES = ("postgres", "mariadb", "redis", "openldap")
 SQL_ENGINES = ("postgres", "mariadb")
 ELECTOR_ENGINES = ("mariadb", "openldap")
 ETCD_ENGINES = ("postgres", "mariadb", "openldap")
-PARTS = ("in-place", "rebuild")
+IN_PLACE = "in-place"
+REBUILD = "rebuild"
+RESIZE = "resize"
+PARTS = (IN_PLACE, REBUILD, RESIZE)
 
 
 @dataclass(frozen=True)
@@ -24,8 +27,8 @@ class Scenario:
             ``utils.failover.procedures`` that runs this case instead of the
             plain flow, or ``None``.
         engines: engines the case applies to.
-        rebuild: the case rebuilds the engine or its coordination store, so
-            it runs in the ``rebuild`` part on a lab of its own.
+        part: one of ``PARTS``, the job whose lab runs the case: ``rebuild``
+            for a lost etcd or node, ``resize`` for one instance and back.
     """
 
     name: str
@@ -33,7 +36,7 @@ class Scenario:
     injection: str | None = None
     procedure: str | None = None
     engines: tuple[str, ...] = ENGINES
-    rebuild: bool = False
+    part: str = IN_PLACE
 
     def applies_to(self, engine: str) -> bool:
         return engine in self.engines
@@ -73,11 +76,11 @@ SCENARIOS: tuple[Scenario, ...] = (
     ),
     Scenario("endpoint-idle", "none", procedure="endpoint_idle"),
     Scenario(
-        "etcd-dr", "none", procedure="etcd_dr", engines=ETCD_ENGINES, rebuild=True
+        "etcd-dr", "none", procedure="etcd_dr", engines=ETCD_ENGINES, part=REBUILD
     ),
-    Scenario("forget-reclone", "node", procedure="forget_reclone", rebuild=True),
-    Scenario("standalone", "none", procedure="standalone", rebuild=True),
-    Scenario("migration", "none", procedure="migration", rebuild=True),
+    Scenario("forget-reclone", "node", procedure="forget_reclone", part=REBUILD),
+    Scenario("standalone", "none", procedure="standalone", part=RESIZE),
+    Scenario("migration", "none", procedure="migration", part=RESIZE),
 )
 
 
@@ -101,7 +104,5 @@ def scenarios_for(engine: str, part: str | None = None) -> tuple[Scenario, ...]:
     if part is not None and part not in PARTS:
         raise KeyError(part)
     return tuple(
-        s
-        for s in SCENARIOS
-        if s.applies_to(engine) and (part is None or s.rebuild == (part == "rebuild"))
+        s for s in SCENARIOS if s.applies_to(engine) and part in (None, s.part)
     )
