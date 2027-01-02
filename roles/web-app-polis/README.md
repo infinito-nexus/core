@@ -34,6 +34,8 @@ applications:
 
 Reading a conversation and its report needs no account in either mode. Any other value stops the deploy.
 
+[`infinito administration inventory credentials reset`](../../docs/administration/deploy.md) renews the key that signs the tokens, so the server no longer recognises the guests who took part before. Reset the credentials of this role only after a leak or between two conversations.
+
 Choose the value before the first conversation. After a change to `verified` the votes of guests stay, and the same people can vote again with an account. Nothing on the page says in advance that an account is needed, so write it into the description of the conversation.
 
 ### Who administers

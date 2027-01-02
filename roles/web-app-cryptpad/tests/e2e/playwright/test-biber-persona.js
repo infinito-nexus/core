@@ -4,6 +4,7 @@ const { skipUnlessServiceEnabled } = require("./service-gating");
 const { gotoOnion } = require("./personas");
 const {
   application,
+  copyShareLink,
   createDocument,
   destroyDocument,
   env,
@@ -14,6 +15,7 @@ const {
   openGate,
   signOut,
   unlockBiberAccount,
+  visit,
   waitForDrive,
   withBiberAsUser,
   writeText,
@@ -23,6 +25,18 @@ function firstAnswer(page, pathname) {
   return page.waitForResponse((response) => new URL(response.url()).pathname === pathname, {
     timeout: resolveTimeout(120_000),
   });
+}
+
+async function expectStored(browser, writer, words) {
+  const link = await copyShareLink(writer, "code");
+  const second = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    const reader = await second.newPage();
+    await visit(reader, link, env.administrator);
+    await expectText(application(reader), words);
+  } finally {
+    await second.close();
+  }
 }
 
 for (const [name, address] of [
@@ -92,7 +106,7 @@ test("biber: after a sign-out that skips the menu of CryptPad the next person ge
   page,
 }) => {
   skipUnlessServiceEnabled("sso");
-  test.setTimeout(resolveTimeout(360_000)); // three sign-ins, of which the first derives the keys of a new account
+  test.setTimeout(resolveTimeout(420_000)); // four sign-ins, of which the first derives the keys of a new account
 
   await withBiberAsUser(browser, async () => {
     await openBiberAccount(page);
@@ -100,9 +114,7 @@ test("biber: after a sign-out that skips the menu of CryptPad the next person ge
     const app = application(page);
     const words = "Only the writer opens this one again.";
     await writeText(app, page, words);
-    await expect(app.locator(".cp-toolbar-spinner"), "the server has the document").toHaveText("Saved", {
-      timeout: resolveTimeout(30_000),
-    });
+    await expectStored(browser, page, words);
     const ownDocument = page.url();
     expect(ownDocument, "the address bar holds no key").toContain("#/3/");
     await leavePlatform(page);

@@ -90,6 +90,20 @@ class TestMailSettings(unittest.TestCase):
         self.assertTrue(self.read)
         self.assertEqual(self.read - rendered.keys(), set())
 
+    def test_a_mail_server_gets_one_way_of_encryption_at_most(self) -> None:
+        for tls, start_tls, expected in (
+            (True, False, ("true", "false")),
+            (True, True, ("false", "true")),
+            (False, True, ("false", "true")),
+            (False, False, ("false", "false")),
+        ):
+            with self.subTest(tls=tls, start_tls=start_tls):
+                mail = {**MAIL, "tls": tls, "start_tls": start_tls}
+                rendered = settings(SERVER, mail, "guest")
+                self.assertEqual(
+                    (rendered["SMTP_TLS"], rendered["SMTP_STARTTLS"]), expected
+                )
+
     def test_a_server_without_a_login_gets_no_credentials(self) -> None:
         with_login = settings(SERVER, MAIL, "guest").keys()
         without = settings(SERVER, {**MAIL, "auth": False}, "guest").keys()

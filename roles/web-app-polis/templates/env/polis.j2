@@ -39,7 +39,7 @@ SHOULD_USE_TRANSLATION_API=false
 POLIS_FROM_ADDRESS={{ POLIS_EMAIL['from'] }}
 SMTP_HOST={{ POLIS_EMAIL.host }}
 SMTP_PORT={{ POLIS_EMAIL.port }}
-SMTP_TLS={{ POLIS_EMAIL.tls | string | lower }}
+SMTP_TLS={{ ((POLIS_EMAIL.tls | bool) and not (POLIS_EMAIL.start_tls | bool)) | string | lower }}
 SMTP_STARTTLS={{ POLIS_EMAIL.start_tls | string | lower }}
 {% if POLIS_EMAIL.auth | bool %}
 SMTP_USERNAME={{ POLIS_EMAIL.username }}

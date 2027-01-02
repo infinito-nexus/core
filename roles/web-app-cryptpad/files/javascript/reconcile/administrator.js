@@ -3,6 +3,7 @@
  *   username, password: login of the local administrator.
  *   seed: source of the account's encryption keys, which outlive a changed password.
  *   origin: address of the server inside its container.
+ *   timeout_ms: limit for the whole run.
  *
  * Env:
  *   CRYPTPAD_ADMINISTRATOR_SIGNING_SEED: source of the key the server knows as its administrator, from the container.
@@ -38,7 +39,7 @@ const LOGIN_RECORD = "infinito_login_seed";
 const FORCED_PASSWORD = 2;
 const LOGIN_STATES = { 200: "open", 401: "second factor", 404: "missing" };
 
-const { username: name, password, seed: accountSeed, origin } = JSON.parse(readFileSync(0, "utf8"));
+const { username: name, password, seed: accountSeed, origin, timeout_ms } = JSON.parse(readFileSync(0, "utf8"));
 const username = name.toLowerCase();
 const signingSeed = process.env.CRYPTPAD_ADMINISTRATOR_SIGNING_SEED;
 const websocketURL = `${origin.replace(/^http/, "ws")}/cryptpad_websocket`;
@@ -209,7 +210,13 @@ async function reconcile() {
   return changes.includes(true) ? "CHANGED" : "UNCHANGED";
 }
 
-reconcile()
+function deadline() {
+  return new Promise((_resolve, reject) => {
+    setTimeout(() => reject(new Error("the server did not answer in time")), timeout_ms);
+  });
+}
+
+Promise.race([reconcile(), deadline()])
   .catch((error) => {
     if (error instanceof PersonNeeded) {
       return `BLOCKED: ${error.message}`;

@@ -4,6 +4,7 @@
 # Env (rendered into test.env from templates/test.env.j2):
 #   MATTERBRIDGE_CONFIG      path of the configuration inside the container
 #   MATTERBRIDGE_CONTAINER   resolved bridge container (CLI_LOCAL_CID)
+#   MATTERBRIDGE_LOG_FILTER  path of the log filter inside the container
 #   MATTERBRIDGE_PAIRS       number of channel pairs of this deploy
 #   MATTERBRIDGE_PORT        port of the health endpoint inside the container
 #   MATTERBRIDGE_UID         user id the bridge must run under
@@ -36,14 +37,18 @@ container exec --user 0 "${MATTERBRIDGE_CONTAINER}" touch /written 2>/dev/null &
 stored="$(container exec "${MATTERBRIDGE_CONTAINER}" cat "${MATTERBRIDGE_CONFIG}" | awk -F'"' '/^Token=/ { print $2 }')"
 log="$(container docker logs "${MATTERBRIDGE_CONTAINER}" 2>&1)"
 tokens="$(grep '^time=.*Token: ' <<<"${log}")"
-hidden="$(grep -c 'Token: hidden$' <<<"${tokens}")"
 shown="$(grep -vcE 'Token: hidden$|^$' <<<"${tokens}")"
 [ "${shown}" -eq 0 ] || fail "${shown} lines of the log show a token"
+# nocheck: container-exec-resolver  address resolved by the caller and passed in
+filtered="$(container exec -i "${MATTERBRIDGE_CONTAINER}" awk -f "${MATTERBRIDGE_LOG_FILTER}" <<<"Token: probe")"
+[ "${filtered}" = "Token: hidden" ] || fail "the log filter lets a token through"
+# nocheck: container-exec-resolver  address resolved by the caller and passed in
+filters="$(container exec "${MATTERBRIDGE_CONTAINER}" sh -c 'grep -l "^awk" /proc/[0-9]*/cmdline')"
+[ -n "${filters}" ] || fail "no filter reads the log of the bridge"
 if [ "${MATTERBRIDGE_PAIRS}" -gt 0 ]; then
 	[ "$(grep -c . <<<"${stored}")" -eq 2 ] || fail "the configuration does not hold the two tokens"
 	leaked="$(grep -cF -f <(printf '%s\n' "${stored}") <<<"${log}")"
 	[ "${leaked}" -eq 0 ] || fail "${leaked} lines of the log hold a stored token"
-	[ "${hidden}" -gt 0 ] || fail "the log never names the Matrix token, so its filter is unproven"
 fi
 
 [ "${FAILED}" -eq 0 ] && echo "[OK] the bridge is healthy, confined and keeps its tokens out of the log"

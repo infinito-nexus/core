@@ -5,6 +5,7 @@ const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./servi
 const { gotoOnion } = require("./personas");
 const {
   application,
+  copyShareLink,
   createDocument,
   destroyDocument,
   env,
@@ -94,17 +95,6 @@ async function recordTraffic(page) {
     socket.on("framesent", ({ payload }) => traffic.sent.push(payload.toString("latin1")));
   });
   return traffic;
-}
-
-async function copyShareLink(page, type) {
-  await application(page).getByRole("button", { name: "Share", exact: true }).click({ timeout: resolveTimeout(30_000) });
-  const link = page.frameLocator("#sbox-secure-iframe").locator("#cp-share-link-preview").first();
-  await expect(link, "the share menu shows the link to edit").toHaveValue(new RegExp(`#/2/${type}/edit/`), {
-    timeout: resolveTimeout(30_000),
-  });
-  const address = await link.inputValue();
-  await page.keyboard.press("Escape");
-  return address;
 }
 
 function documentOf(page, type, link) {

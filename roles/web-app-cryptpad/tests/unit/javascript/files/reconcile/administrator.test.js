@@ -40,6 +40,13 @@ function deletedProxy() {
   return events;
 }
 
+function silentProxy() {
+  const events = { on: () => events };
+  return events;
+}
+
+const PROXIES = { deleted: deletedProxy, silent: silentProxy };
+
 function driveModules(server) {
   return {
     chainpad: {},
@@ -48,7 +55,7 @@ function driveModules(server) {
         if (!server.drives.has(channel)) server.drives.set(channel, {});
         const data = server.drives.get(channel);
         return {
-          proxy: data === "deleted" ? deletedProxy() : storedProxy(data),
+          proxy: PROXIES[data]?.() ?? storedProxy(data),
           network: {},
           realtime: { onSettle: (done) => done() },
         };
@@ -107,6 +114,7 @@ function rpcModule(server) {
     create: (_network, _privateKey, edPublic, done) =>
       done(null, {
         send: (kind, [command, data], answer) => {
+          if (server.ignoresOrders) return undefined;
           if (kind !== "ADMIN" || edPublic !== server.adminKey) return answer("FORBIDDEN");
           return answer(null, [commands[command](data)]);
         },
@@ -164,6 +172,7 @@ function cryptPad() {
     restrictRegistration: false,
     sso: false,
     blockStatus: null,
+    ignoresOrders: false,
   };
   server.modules = {
     ...driveModules(server),
@@ -187,7 +196,7 @@ function cryptPad() {
  *   What the script printed and the exit code it ended with.
  */
 function reconcile(server, password, seed) {
-  const wishes = JSON.stringify({ username: "Administrator", password, seed, origin: ORIGIN });
+  const wishes = JSON.stringify({ username: "Administrator", password, seed, origin: ORIGIN, timeout_ms: 200 });
   return new Promise((resolve) => {
     let output = "";
     const stream = {
@@ -301,6 +310,27 @@ test("a deleted account names the way back, and a new seed gives the same login 
   const [[, openedDrive]] = server.logins;
   assert.notEqual(openedDrive, deleted);
   assert.equal(server.drives.get(openedDrive).edPublic, server.adminKey);
+});
+
+test("a drive that never opens fails the run, and the next one finishes the work", async () => {
+  const server = cryptPad();
+  await reconcile(server, "first", "seed");
+  const [[channel, drive]] = server.drives;
+  server.drives.set(channel, "silent");
+  const { code } = await reconcile(server, "second", "seed");
+  assert.equal(code, 1);
+  server.drives.set(channel, drive);
+  assert.deepEqual(await reconcile(server, "second", "seed"), { code: 0, output: "CHANGED" });
+});
+
+test("an order without an answer fails the run, and the next one finishes the work", async () => {
+  const server = cryptPad();
+  server.ignoresOrders = true;
+  const { code } = await reconcile(server, "first", "seed");
+  assert.equal(code, 1);
+  server.ignoresOrders = false;
+  assert.deepEqual(await reconcile(server, "first", "seed"), { code: 0, output: "CHANGED" });
+  assert.deepEqual(await reconcile(server, "first", "seed"), { code: 0, output: "UNCHANGED" });
 });
 
 test("a server in trouble fails the run and is not taken for a missing login", async () => {

@@ -17,7 +17,8 @@
       - "{{ lookup('volume', application_id, 'administrator').target }}"
     stdin: >-
       {{ {'username': CRYPTPAD_ADMINISTRATOR_USERNAME, 'password': CRYPTPAD_ADMINISTRATOR_PASSWORD,
-          'seed': CRYPTPAD_ADMINISTRATOR_SEED, 'origin': CRYPTPAD_INTERNAL_ORIGIN} | to_json }}
+          'seed': CRYPTPAD_ADMINISTRATOR_SEED, 'origin': CRYPTPAD_INTERNAL_ORIGIN,
+          'timeout_ms': (lookup('timeout', 60) | int) * 1000} | to_json }}
   register: cryptpad_administrator
   retries: 30
   delay: 10
