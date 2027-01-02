@@ -60,6 +60,12 @@ fider:
     - web-app-keycloak
     - web-app-email
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   legal_pages:
     imprint: /terms
     privacy: /privacy

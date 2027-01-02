@@ -6,6 +6,7 @@ DEPLOYMENT_MODE, and the `storage` mapping from the templating context.
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Mapping
 from typing import Any
 
 from ansible.errors import AnsibleError, AnsibleFilterError
@@ -125,7 +126,7 @@ def compose_volumes(
 
     if applications is None:
         raise AnsibleFilterError("compose_volumes: 'applications' must not be None")
-    if not isinstance(applications, dict):
+    if not isinstance(applications, Mapping):
         raise AnsibleFilterError("compose_volumes: 'applications' must be a dict")
     if not application_id or not isinstance(application_id, str):
         raise AnsibleFilterError(
@@ -364,7 +365,7 @@ class LookupModule(LookupBase):
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)
-        ).run([], variables=vars_)[0]
+        ).run([], variables=vars_, lazy=True)[0]
 
         deployment_mode = kwargs.get("deployment_mode")
         if deployment_mode is None:

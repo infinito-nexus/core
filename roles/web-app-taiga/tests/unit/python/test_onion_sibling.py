@@ -58,7 +58,7 @@ def resolve(*, siblings, domain, canonical=CLEAR, tls=True) -> dict:
     stubs = {
         "domain": lambda _app: canonical,
         "domains": lambda: {ROLE: siblings},
-        "applications": lambda: {ROLE: {}},
+        "applications": lambda **_: {ROLE: {}},
     }
     real_get = lookup_loader.get
 

@@ -1,0 +1,127 @@
+---
+email:
+  bond: 1
+  enabled: "{{ 'web-app-email' in group_names }}"
+  shared: "{{ 'web-app-email' in group_names }}"
+svc-wazuh-agent:
+  required_by:
+    compose:
+      roles: [web-app-wazuh]
+    swarm:
+      roles: [web-app-wazuh]
+  modes:
+    compose:
+      enabled: true
+    swarm:
+      enabled: true
+  state: present
+  allow_downgrade: false
+  key_revision: 1
+  token_ttl: 15m
+  wait:
+    retries: 30
+    delay: 10
+  marker: # line the deploy writes where each application logs, then looks for in Wazuh
+    rounds: 8 # how often it is written while Wazuh does not see an application; the manager reads new content every 2 minutes
+    tries: 4 # searches per round, wait.delay seconds apart
+  collector:
+    queue_size: 16384 # journal lines the agent holds while the relay is busy
+    retry_seconds: 1 # pause before the agent turns to the relay again
+  relay:
+    pause_seconds: 2 # pause between two tries, and between two reports of what passed
+    profile: events # profile of a tag whose role declares none: full sends every line, events only the forms below
+    rules: # what is overwritten beyond LOG_REDACTION_RULES, one capture group each
+      - name: token-route
+        pattern: '(?i)/(?:{{ WEBSERVER_PROXY_TOKEN_ROUTES }})/([^\s/\x22\x27?&#]+)'
+      - name: refused-request
+        pattern: ', (?:request|upstream|referrer): \x22((?:[^\x22\\]|\\.)*)'
+      - name: query-string
+        pattern: '(?:\?|%3[Ff]|\\u003[Ff])((?:[^\s\x22<>\\]|\\[^\x22])+)'
+    forms: # how a line starts that an application with the profile events may send; the groups failed or ok, address and host tell the rules what it says, application binds a form to one role
+      - name: sign-in
+        pattern: 'signin result=(?:(?P<ok>ok)|(?P<failed>failed)) (?:way=\S* )?(?:account="(?:[^"\\]|\\.)*" address="(?P<address>[^"]*)")?'
+      - name: sign-in-event
+        application: web-app-mattermost
+        pattern: '\{"event":"(?:(?:login|loginWithDesktopToken)","status":"(?:(?P<ok>success)|(?P<failed>fail))|(?:assignBot|completeOAuth|convertBotToUser|convertUserToBot|create(?:Bot|User|UserAccessToken)|deleteUser|demoteUserToGuest|disableUserAccessToken|enableUserAccessToken|getAccessToken|localDeleteUser|localPermanentDeleteAllUsers|login|loginWithDesktopToken|patchRole|promoteGuestToUser|rejectExpiredUserAccessToken|resetPassword|revokeUserAccessToken|rotateUserAccessToken|sendPasswordReset|switchAccountType|update(?:BotActive|Password|UserActive|UserAuth|UserMfa|UserRoles))","status":"[a-z]+)"(?:,"address":"(?P<address>[^"]*)")?'
+      - name: sign-in-hook
+        application: web-app-wordpress
+        pattern: '\{"event":"signin_(?:(?P<ok>succeeded)|(?P<failed>failed))","user":"(?:[^"\\]|\\.)*","srcip":"(?P<address>[^"]*)"'
+      - name: sign-in-report
+        application: web-app-n8n
+        pattern: '\{"event":"(?:(?P<ok>user-logged-in|service-account-login-succeeded)|(?P<failed>user-login-failed|request-refused|service-account-login-failed)|second-factor-asked|auth-request-rejected|user-(?:invited|signed-up|changed-role|deleted|updated|mfa-enabled|mfa-disabled)|public-api-key-(?:created|deleted|rotated))"(?:,"address":"(?P<address>[^"]*)")?'
+      - name: sign-in-audit
+        application: web-app-nextcloud
+        pattern: '\{"level":\d,"app":"(?:admin_audit|core|no app in context)","remoteAddr":"(?P<address>[^"\\]*)",(?:"\w+":"(?:[^"\\]|\\.)*",){4}"message":"(?:(?P<failed>Login failed: )|(?P<ok>Login successful: )|Log(?:in|out) |User |UserID |Password of user |Email address changed |Group |App |(?:Successful|Failed) two factor attempt |Bruteforce attempt from |IP address (?:blocked|throttled) )'
+      - name: sign-in-module
+        application: web-app-odoo
+        pattern: '[\d-]+ [\d:,]+ \d+ [A-Z]+ (?:\x22(?:[^\x22\\]|\\.)*\x22|\S+) odoo\.[\w.]+: (?:Login |signin result=)(?:(?P<ok>successful)|(?P<failed>failed)) (?:.* address=\x22(?P<address>[\da-fA-F.:]+)\x22\s*$)?'
+      - name: sign-in-handler
+        application: web-app-matrix
+        pattern: '[\d-]+ [\d:,]+ - (?:synapse\.handlers\.(?:auth|deactivate_account|register|set_password)|ldap_auth_provider) - \d+ - [A-Z]+ - \S+ - (?P<address>\S+) - '
+      - name: sign-in-route
+        application: web-app-matrix
+        pattern: '[\d-]+ [\d:,]+ - synapse\.access\.[\w.]+ - \d+ - [A-Z]+ - \S+ - \S+ - (?P<address>\S+) - [^\x22]*B (?:(?:(?P<failed>403)|(?P<ok>200)|\d+)!? \x22POST /_matrix/client/(?:api/)?\w+/login\b|\d+!? \x22[A-Z]+ /(?:_synapse/admin/|_matrix/client/(?:api/)?\w+/(?:login|register|account/(?:password|deactivate))\b))'
+      - name: sign-in-request
+        application: svc-ai-litellm
+        pattern: '\{"message": ?"(?:(?:(?P<address>[\da-fA-F.:]+):\d+|\S+) - \\"[A-Z]+ (?:/v2/login|/login|/sso/callback)(?: HTTP/[\d.]+\\" (?P<failed>40[13])\b|[ /])|sign-in refused; )'
+      - name: sign-in-router
+        application: web-app-gitea
+        pattern: '[\d/]+ [\d:]+ \S+ \[W\] (?P<failed>Failed authentication attempt)(?: for .*?)? from \[?(?P<address>[\da-fA-F.:]+?)\]?:\d+(?:: |\s*$)'
+      - name: sign-in-router-rest
+        application: web-app-gitea
+        pattern: '\s*(?:\S+\s+)?(?P<failed>from )\[?(?P<address>[\da-fA-F.:]+?)\]?:\d+: user(?: does not exist|.s password is invalid) \[uid: \d'
+      - name: sign-in-field
+        application: web-app-gitlab
+        pattern: '\{(?:"[\w.]+":(?:"(?:[^"\\]|\\.)*"|[\w.+-]+),)*"message":"(?P<failed>Failed Login: )username=(?:[^"\\]|\\.)* ip=(?P<address>[\da-fA-F.:]+)"'
+      - name: sign-in-method
+        application: web-app-jenkins
+        pattern: '[\d-]+ [\d:.+-]+\s+\[id=\d+\]\s+[A-Z]+\s+sign-in#(?:(?P<ok>accepted)|(?P<failed>refused)|created): account="(?:[^"\\]|\\.)*" address=(?P<address>\S+)'
+      - name: sign-in-logger
+        application: web-app-openproject
+        pattern: '[A-Z], \[[^\]]+\]\s+[A-Z]+ -- \w*: (?:\[[\w.:-]+\] )*(?P<failed>Failed login for )"(?:[^"\\]|\\.)*" from (?P<address>[\da-fA-F.:]+?)(?::? |:?\s*$)'
+      - name: sign-in-warning
+        application: web-app-snipe-it
+        pattern: '\{"message":"(?P<failed>Refused sign-in)","context":\{"address":"(?P<address>[^"]*)"'
+      - name: sign-in-database
+        application: svc-db-postgres
+        pattern: '[\d-]+ [\d:.]+ \S+ \[\d+\] (?P<address>\S+) FATAL:  (?:password|LDAP|GSSAPI|SCRAM|certificate) (?P<failed>authentication failed) for user '
+      - name: sign-in-server
+        application: svc-db-mariadb
+        pattern: '[\d-]+ +[\d:]+ \d+ \[Warning\] (?P<failed>Access denied for user )\x27.*\x27@\x27(?:(?P<address>[\da-fA-F.:]+)|[^\x27]*)\x27 \(using password: (?:YES|NO)\)\s*$'
+      - name: sign-in-mail
+        application: "{{ MAIL_PROVIDER }}"
+        pattern: '[\dTZ:.+-]+ [A-Z]+ [\w ]+ \((?P<failed>auth\.failed)\) (?:(?:\x22(?:[^\x22\\]|\\.)*\x22|[^\x22])*?\bremoteIp = (?P<address>[\da-fA-F.:]+)(?:,|\s|$))?'
+      - name: sign-in-directory
+        application: svc-db-openldap
+        pattern: '(?:\S+ )*?conn=\d+ op=\d+ RESULT tag=97 (?P<failed>err=49) '
+      - name: sign-in-realm
+        application: web-app-keycloak
+        pattern: '[\d-]+ [\d:,.]+ [A-Z]+ +\[org\.keycloak\.events\] \([^)]*\) (?:operationType="|(?=type="LOGIN_ERROR"(?:, \w+="[^"]*")*?, (?P<failed>error="(?:invalid_user_credentials|user_not_found|user_disabled|user_temporarily_disabled)")|)type="(?:(?P<ok>LOGIN)|[A-Z_]+)"(?:, \w+="[^"]*")*?, ipAddress="(?P<address>[^"]*)"(?:(?:, \w+="[^"]*")*?, redirect_uri="https?://(?P<host>[^/":?\\]+))?)'
+    views: # how a line starts that says the same things but leaves only an application with the profile full
+      - name: caddy-access
+        pattern: '\{"level":"\w+","ts":[\d.eE+-]+,"logger":"http\.log\.access[\w.]*",.*?"client_ip":"(?P<address>[^"]*)"'
+  watch: # what the host reports about its containers and their images
+    pause_seconds: 60 # pause between two looks at the report of the vulnerability scan, and how long a deploy counts as running after its last step
+    severities: [CRITICAL] # severities of a vulnerability that are reported; the rules read critical ones only, so another one needs a rule too
+    shells: [ash, bash, busybox, csh, dash, fish, ksh, sh, tcsh, zsh]
+    sockets: [/run/docker.sock, /var/run/docker.sock]
+    unnamed: sys-svc-container # application of a container that names none
+    powers: # what the containers of a role may do beyond their borders: privileged, host-network, host-processes, host-admin (the capability SYS_ADMIN), container-socket
+      svc-ai-agent-broker: [container-socket]
+      svc-ai-agent-orchestrator: [container-socket]
+      svc-net-tor: [host-network]
+      svc-prx-openresty: [container-socket, host-network]
+      svc-registry-docker: [host-network]
+      svc-runner: [container-socket]
+      sys-ctl-hlth-csp: [host-network]
+      sys-ctl-hlth-runtime: [container-socket]
+      test-e2e-playwright: [host-network]
+      web-app-matrix: [privileged]
+      web-app-nextcloud: [host-network]
+      web-app-nod: [container-socket]
+      web-app-opentalk: [host-network]
+      web-app-prometheus: [container-socket, host-network, host-processes, privileged]
+      web-app-proxmox: [host-admin]
+      web-svc-collabora: [host-admin]
+      web-svc-coturn: [host-network]
+  lifecycle: alpha

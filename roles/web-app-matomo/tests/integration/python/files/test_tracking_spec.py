@@ -98,7 +98,8 @@ PERSONAS_STUB = textwrap.dedent(
     """
     module.exports = {
       gotoOnion: async (page, url) => page.goto(url),
-      assertInjectedAssetLoadsWithoutCspBlock: async () => {
+      assertInjectedAssetLoadsWithoutCspBlock: async (page, { url }) => {
+        await page.goto(url);
         process.stdout.write("ASSERTED\\n");
       },
     };
@@ -114,16 +115,42 @@ DRIVER = textwrap.dedent(
     const scenario = JSON.parse(process.env.SCENARIO);
     const entry = registered.find((t) => t.title.startsWith(`matomo tracker injected in ${scenario.target.id} `));
     let current = "about:blank";
+    let replaced = false;
     const watchers = [];
+    const routes = [];
+    const mainFrame = {};
     let jumps = scenario.jumps;
+    async function navigate(url, landing) {
+      let blocked = false;
+      const request = { url: () => new URL(url).href, isNavigationRequest: () => true, frame: () => mainFrame };
+      const route = {
+        request: () => request,
+        fulfill: async ({ status }) => {
+          blocked = true;
+          replaced = replaced || status !== 204;
+        },
+        fallback: async () => {},
+      };
+      for (const handler of routes) {
+        await handler(route);
+      }
+      if (!blocked) {
+        current = landing || url;
+      }
+    }
     const page = {
       on: (event, handler) => watchers.push(handler),
+      route: async (pattern, handler) => routes.push(handler),
+      mainFrame: () => mainFrame,
       request: {
         get: async (url) => ({ status: () => scenario.status, text: async () => scenario.html, url: () => url }),
       },
       goto: async (url) => {
-        current = scenario.landing || url;
+        await navigate(url, scenario.landing);
         scenario.requests.forEach((sent) => watchers.forEach((watch) => watch({ url: () => sent })));
+        if (scenario.onward) {
+          await navigate(scenario.onward);
+        }
       },
       url: () => current,
       waitForURL: async (predicate) => {
@@ -136,7 +163,8 @@ DRIVER = textwrap.dedent(
           jumps -= 1;
           throw new Error("Unable to retrieve content because the page is navigating");
         }
-        return scenario.html;
+        const elsewhere = replaced || ["about:blank", scenario.onward].includes(current);
+        return elsewhere ? "<html></html>" : scenario.html;
       },
     };
     entry.fn({ page }).then(
@@ -177,6 +205,7 @@ class TestTrackingSpecIdpLanding(unittest.TestCase):
         requests: tuple[str, ...] = (),
         html: str = TRACKER_HTML,
         jumps: int = 0,
+        onward: str = "",
     ) -> str:
         """Args:
             status: HTTP status the target's anonymous GET answers with.
@@ -185,6 +214,7 @@ class TestTrackingSpecIdpLanding(unittest.TestCase):
             requests: URLs the browser asks for while it opens the target.
             html: the page the target answers with.
             jumps: how many reads of the page meet it while it moves on.
+            onward: URL a script of the opened page sends the browser to.
 
         Returns:
             The driver's stdout: ASSERTED and RAN, SKIP:<reason> or ERROR:<message>.
@@ -195,6 +225,7 @@ class TestTrackingSpecIdpLanding(unittest.TestCase):
             "status": status,
             "html": html,
             "jumps": jumps,
+            "onward": onward,
             "landing": landing,
             "tracked": tracked,
             "requests": requests,
@@ -239,6 +270,15 @@ class TestTrackingSpecIdpLanding(unittest.TestCase):
 
     def test_a_landing_that_moves_on_is_read_once_it_has_settled(self) -> None:
         out = self._run(200, f"http://{TARGET_HOST}/", jumps=2)
+        self.assertIn("RAN", out)
+
+    def test_a_surface_whose_script_leaves_for_the_idp_is_still_read(self) -> None:
+        out = self._run(200, f"http://{TARGET_HOST}/", onward=IDP_URL)
+        self.assertIn("ASSERTED", out)
+        self.assertIn("RAN", out)
+
+    def test_a_server_redirect_of_the_target_is_followed(self) -> None:
+        out = self._run(200, f"http://{TARGET_HOST}/login")
         self.assertIn("RAN", out)
 
     def test_a_missing_or_doubled_tracker_stays_a_fault(self) -> None:

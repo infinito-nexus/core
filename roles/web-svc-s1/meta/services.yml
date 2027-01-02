@@ -10,6 +10,13 @@ s1:
   shared: true
   provides: s1_api
   lifecycle: alpha
+  monitoring:
+    tier: 1
+    log: proxy
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: a program shows an API key, nobody signs in here with a password
 
 # nocheck: playwright-service-flag — the API carries no dashboard tile
 # nocheck: dynamic-flag

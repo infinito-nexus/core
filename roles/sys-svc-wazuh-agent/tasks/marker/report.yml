@@ -1,0 +1,27 @@
+---
+# Param: wazuh_marker_silent  entries of the marker stations of the applications Wazuh does not see
+- name: "📢 Report what Wazuh does not see on {{ inventory_hostname }}"
+  vars:
+    wazuh_marker_report: |-
+      Wazuh sees no line of these applications on {{ inventory_hostname }}. Last station of each marker and the next command there:
+      {% for silent in wazuh_marker_silent %}
+      - {{ silent.key }}: {{ wazuh_marker_words.get(silent.value.station, silent.value.station) }}. {{ silent.value.next }}
+      {% endfor %}
+    wazuh_marker_words:
+      elsewhere: it runs nowhere
+      nowhere: its log takes no line
+  block:
+    - name: "❌ Fail in CI while Wazuh does not see an application"
+      ansible.builtin.fail:
+        msg: "{{ wazuh_marker_report }}"
+      when: RUNTIME in ['dev', 'act', 'github']
+
+    - name: "⚠️ Warn that Wazuh does not see an application"
+      ansible.builtin.debug:
+        msg: "WARNING: {{ wazuh_marker_report }}"
+
+    - name: "📨 Tell the operator"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/marker/message.yml"
+      vars:
+        wazuh_marker_message: "Wazuh sees no line of {{ wazuh_marker_silent | length }} applications on {{ inventory_hostname }}, first {{ wazuh_marker_silent[0].key
+          }}"

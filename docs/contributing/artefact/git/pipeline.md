@@ -152,9 +152,13 @@ The install-test workflows listed in the `Infrastructure tests` table of [workfl
 
 The `test-workspace` stage runs the workspace workflow listed in the `Infrastructure tests` table of [workflows.md](../../tools/github/actions/workflows.md).
 
-### 12. Done 🏁
+### 12. Wazuh Proof 🛡️
 
-The final `done` job aggregates all deploy, install, and development gates. CI is considered green only when this job succeeds.
+The `test-wazuh` stage runs [call-test-wazuh.yml](../../../../.github/workflows/call-test-wazuh.yml) once after all deploy chunks. It loads the Wazuh content of every role into one indexer and lets it read the lines the deployed applications logged. A run for custom roles skips it.
+
+### 13. Done 🏁
+
+The final `done` job aggregates all deploy, install, development, and Wazuh gates. CI is considered green only when this job succeeds.
 
 A green `done` does not prove a deploy, since a skipped chunk passes it too. For an update PR the green run therefore hands over to [entry-pr-green-update-merge.yml](../../../../.github/workflows/entry-pr-green-update-merge.yml), which merges only when the run's `role-runtimes-*` artifacts list every role the PR changes; see the automatic merge section of [configuration.md](../../tools/github/actions/configuration.md).
 

@@ -23,6 +23,17 @@ manager_queue:
   mounts:
     - service: manager
       target: /var/wazuh-manager/queue
+manager_vd:
+  type: volume
+  name: wazuh5_manager_vd
+  backup: false
+  mounts:
+    - service: manager
+      target: /var/wazuh-manager/queue/vd
+manager_vd_wazuh4:
+  type: volume
+  name: wazuh_manager_vd
+  backup: false
 manager_var_multigroups:
   type: volume
   name: wazuh5_manager_var_multigroups
@@ -58,11 +69,11 @@ dashboard_custom:
 
 certs_generator_config:
   type: config
-  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs.yml' ] | path_join }}"
+  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs.list' ] | path_join }}"
   mode: "0444"
   mounts:
     - service: certs_generator
-      target: /config/certs.yml
+      target: /config/certs.list
 certs_generator_entrypoint:
   type: config
   source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs-entrypoint.sh' ] | path_join }}"

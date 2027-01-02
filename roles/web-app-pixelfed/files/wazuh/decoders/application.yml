@@ -1,0 +1,15 @@
+---
+name: decoder/infinito-pixelfed-application/0
+metadata:
+  title: Line of the Pixelfed code
+  description: Reads how bad a line of Laravel is and the code of a database error
+parents:
+  - decoder/infinito-application/0
+check:
+  - service.name: web-app-pixelfed
+  - process.name: web-app-pixelfed
+  - message: 'regex_match("^\\[[0-9-]+ [0-9:]+\\] [a-z]+[.][A-Z]+: ")'
+normalize:
+  - map:
+      - log.level: 'regex_extract($message, "^[^ ]+ [^ ]+ [a-z]+[.]([A-Z]+): ")'
+      - error.code: 'regex_extract($message, "^[^ ]+ [^ ]+ [a-z]+[.][A-Z]+: (SQLSTATE\\[[A-Z0-9]+\\])")'

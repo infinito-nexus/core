@@ -61,7 +61,11 @@ def build_context(
 
     applications = lookup_loader.get(
         "applications", loader=lookup._loader, templar=templar
-    ).run([], variables=vars_)[0]
+    ).run(
+        [],
+        variables=vars_,
+        every_role="the service registry holds the services of every role",
+    )[0]
 
     config_lookup = lookup_loader.get("config", loader=lookup._loader, templar=templar)
     database_lookup = lookup_loader.get(

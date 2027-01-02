@@ -36,6 +36,14 @@ speech:
     internal:
       http: 8080
   lifecycle: alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: false
+    reasons:
+      profile: an error can quote what somebody said or wants read out
+      login_probe: only other services of the platform call it, without an account
 
 # nocheck: dynamic-flag  second container of this role, deployed with it on every host; a group_names gate would only restate the role's own presence
 piper:

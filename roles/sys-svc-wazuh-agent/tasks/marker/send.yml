@@ -1,0 +1,10 @@
+---
+- name: "📍 Write the markers of {{ inventory_hostname }}"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/marker/ask.yml"
+  vars:
+    wazuh_marker_action: send
+    wazuh_marker_sent: {}
+
+- name: "📥 Keep where each marker went"
+  ansible.builtin.set_fact:
+    wazuh_marker_stations: "{{ wazuh_marker_stations | combine(wazuh_marker_answer.stdout | from_json) }}"

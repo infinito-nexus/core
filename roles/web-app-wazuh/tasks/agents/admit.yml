@@ -1,0 +1,34 @@
+---
+- name: "🔍 Resolve {{ inventory_hostname }}"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/agents/addresses.yml"
+  vars:
+    wazuh_agents_hosts: ["{{ inventory_hostname }}"]
+
+- name: "🛑 Name a host the manager finds no address for"
+  ansible.builtin.assert:
+    that: wazuh_agent_hosts.results[0].stdout | length > 0
+    quiet: true
+    fail_msg: >-
+      {{ inventory_hostname }} has no active Wazuh agent: the host of the manager resolves no address for {{ wazuh_agent_hosts.results[0].cmd[2] }},
+      so its agent port does not let {{ inventory_hostname }} in.
+      Give it an ansible_host the host of the manager resolves, or join both to one mesh.
+
+- name: "🔍 Look for {{ inventory_hostname }} in the allow list of the agent port"
+  become: true
+  ansible.builtin.command:
+    argv: [nft, get, element, inet, "{{ wazuh_agents_firewall.FIREWALL_TABLE }}", "agents_{{ item.key }}", "{ {{ item.value | join(', ') }} }"]
+  vars:
+    FIREWALL_FRAGMENT_ROLE: web-app-wazuh
+  loop: "{{ wazuh_agent_hosts.results | wazuh_agent_sources | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: wazuh_agents_admitted
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "🛡️ Renew the allow list of the agent port"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/agents/port.yml"
+  when:
+    - wazuh_agents_admitted.results | rejectattr('rc', 'equalto', 0) | list | length > 0
+    - not ansible_check_mode

@@ -1,0 +1,23 @@
+---
+- name: "📂 Load the alarm of a failed service"
+  ansible.builtin.include_role:
+    name: sys-ctl-alm-compose
+  when: run_once_sys_ctl_alm_compose is not defined
+
+- name: "📄 Write down which attack Wazuh has to find once a day"
+  ansible.builtin.copy: # nocheck: stack-host-consumer (gated by the including block's `when: IS_STACK_HOST | bool`)
+    content: "{{ WAZUH_TEST_FINDING_SETTINGS | to_nice_json }}\n"
+    dest: "{{ WAZUH_TEST_FINDING_FILE }}"
+    mode: "0644"
+
+- name: "⏰ Check the Wazuh certs and the finding of a test attack once a day"
+  ansible.builtin.include_role:
+    name: sys-service
+  vars:
+    system_service_id: "{{ application_id }}"
+    system_service_on_calendar: "{{ lookup('config', application_id, 'services.certs_generator.report.on_calendar') }}"
+    system_service_timer_enabled: true
+    system_service_suppress_flush: true
+    system_service_tpl_exec_start: >-
+      {{ system_service_script_exec }} {{ WAZUH_CERTS_DIR_HOST }} {{ lookup('config', application_id, 'services.certs_generator.report.days') }}
+      {{ '--finding ' ~ WAZUH_TEST_FINDING_FILE if [inventory_hostname] | wazuh_watched_hosts(hostvars) else '' }}

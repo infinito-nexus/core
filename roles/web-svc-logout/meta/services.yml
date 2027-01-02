@@ -32,6 +32,13 @@ logout:
   upload:
     max_size: 10M
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: it ends sign-ins and starts none
 # nocheck: playwright-service-flag — web-svc-logout has no user-facing surface; matomo/css/javascript injection is asserted by the respective provider's spec
 matomo:
   bond: 1

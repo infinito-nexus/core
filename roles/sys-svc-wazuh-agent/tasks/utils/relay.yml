@@ -1,0 +1,67 @@
+---
+- name: "📁 Create the folder of the redaction service"
+  ansible.builtin.file:
+    path: "{{ WAZUH_AGENT_RELAY_DIR }}"
+    state: directory
+    mode: "0755"
+
+- name: "📋 Copy the redaction service and the redactor it shares"
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ WAZUH_AGENT_RELAY_DIR }}/"
+    mode: "0644"
+  loop:
+    - "{{ lookup('path_absolute', 'roles/sys-ctl-hlth-container/files/python/redact.py') }}"
+    - python/relay.py
+  loop_control:
+    label: "{{ item | basename }}"
+
+- name: "📋 Tell the redaction service what each application may send"
+  ansible.builtin.copy:
+    content: "{{ wazuh_agent_relay_settings | to_nice_json(sort_keys=True) }}\n"
+    dest: "{{ WAZUH_AGENT_RELAY_SETTINGS }}"
+    mode: "0644"
+  vars:
+    wazuh_agent_relay_settings:
+      replacement: "{{ LOG_REDACTION_REPLACEMENT }}"
+      rules: "{{ LOG_REDACTION_RULES + WAZUH_AGENT_SETTINGS.relay.rules }}"
+      forms: "{{ WAZUH_AGENT_SETTINGS.relay.forms }}"
+      views: "{{ WAZUH_AGENT_SETTINGS.relay.views }}"
+      hosts: "{{ lookup('vhost_applications') }}"
+      proxy: svc-prx-openresty
+      attacks: "{{ WEBSERVER_PROXY_REQUEST_CLASSES | list }}"
+      reporter: "{{ WAZUH_AGENT_ROLE }}"
+      watcher: "{{ WAZUH_AGENT_APPLICATION }}"
+      profile: "{{ WAZUH_AGENT_SETTINGS.relay.profile }}"
+      profiles: "{{ WAZUH_AGENT_APPLICATIONS | items2dict(key_name='application', value_name='profile') | combine({WAZUH_AGENT_CHECKER: 'full'}) }}"
+      queue: "{{ [WAZUH_AGENT_HOME, 'queue/sockets/queue'] | path_join }}"
+      wait: "{{ [WAZUH_AGENT_HOME, 'queue/sockets/.wait'] | path_join }}"
+      state: "{{ WAZUH_AGENT_RELAY_STATE }}"
+      pause: "{{ WAZUH_AGENT_SETTINGS.relay.pause_seconds | int }}"
+
+- name: "🔧 Write the units of the redaction service"
+  ansible.builtin.template: # nocheck: stack-host-template (host agent: every watched host redacts its own lines)
+    src: "{{ item | replace('wazuh-', '') }}.j2"
+    dest: "{{ [WAZUH_AGENT_UNIT_DIR, item] | path_join }}"
+    mode: "0644"
+  loop: "{{ WAZUH_AGENT_RELAY_UNITS }}"
+  register: wazuh_agent_relay_units
+
+- name: "🏷️ Let the units of {{ inventory_hostname }} name their application"
+  ansible.builtin.include_tasks: utils/named_units.yml
+  vars:
+    wazuh_agent_named_units: "{{ WAZUH_AGENT_UNIT_APPLICATIONS }}"
+
+- name: "🛑 Stop a redaction service whose units changed"
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    daemon_reload: true
+  loop: "{{ WAZUH_AGENT_RELAY_UNITS | reverse }}"
+  when: wazuh_agent_relay_units is changed
+
+- name: "🔌 Take the lines of the agent"
+  ansible.builtin.systemd_service:
+    name: wazuh-relay.socket
+    enabled: true
+    state: started

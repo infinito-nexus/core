@@ -1,13 +1,12 @@
 # covers: roles/web-app-prometheus/** roles/web-app-prometheus/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-mcp-adapter/templates/clients.yml.j2
 from __future__ import annotations
 
-import json
 import re
 import unittest
 from collections import defaultdict
 from types import SimpleNamespace
 
-from ansible.plugins.filter.core import to_bool
+from ansible.plugins.filter.core import FilterModule as CoreFilters
 from jinja2 import (
     ChoiceLoader,
     DictLoader,
@@ -42,6 +41,7 @@ STUBBED = {
     "PROMETHEUS_CONTAINER": "prometheus",
     "BLACKBOX_CONTAINER": "prometheus-blackbox",
     "ALERTMANAGER_CONTAINER": "prometheus-alertmanager",
+    "ALERTMANAGER_ADDRESS": "192.0.2.1",
     "CADVISOR_CONTAINER": "prometheus-cadvisor",
     "NODE_EXPORTER_CONTAINER": "prometheus-node-exporter",
     "DOCKER_BIND_HOST": "127.0.0.1",
@@ -59,6 +59,8 @@ def _lookup(name, *_terms, **_kwargs):
         return SimpleNamespace(target="/stub", targets=defaultdict(lambda: "/stub"))
     if name == "native_metrics_apps":
         return []
+    if name == "container_networks":
+        return "networks: {}"
     return ""
 
 
@@ -80,8 +82,7 @@ def cadvisor_command(*, compose: bool) -> list[str]:
             [DictLoader(INCLUDES), FileSystemLoader(str(PROJECT_ROOT))]
         ),
     )
-    env.filters["bool"] = to_bool
-    env.filters["to_json"] = json.dumps
+    env.filters |= CoreFilters().filters()
     env.filters["entity_name"] = str
     env.globals["lookup"] = _lookup
     rendered = env.from_string(read_text(str(COMPOSE))).render(

@@ -30,7 +30,11 @@ class LookupModule(LookupBase):
         variables = variables or getattr(self._templar, "available_variables", {}) or {}
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=self._templar
-        ).run([], variables=variables)[0]
+        ).run(
+            [],
+            variables=variables,
+            every_role="the question covers what every role stores",
+        )[0]
         facts = collect(applications, list(variables["group_names"]), {}, listed=())
         at_site = roles_at_site(facts, str(terms[0]))
         return [consent_question(facts["roles"], at_site, kwargs["statistics"])]

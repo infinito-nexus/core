@@ -44,6 +44,13 @@ hermes:
       # nocheck: onion-flag  this port carries the web UI, which answers on the root of the proxy vhost that the node onion already forwards; a direct forward would bypass the proxy, its sign-in gate and its CSP
       agent: false
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines may quote what people write to the assistant
   proxy:
     service_key: hermes
   dashboard:

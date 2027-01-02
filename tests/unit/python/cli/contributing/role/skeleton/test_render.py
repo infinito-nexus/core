@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import datetime as dt
 import ipaddress
 import re
 import tempfile
@@ -24,6 +25,7 @@ from utils.i18n.catalog import build_template, catalog_path, read_catalog, write
 from utils.i18n.extract import keyed_messages
 from utils.i18n.keyed import keyed_catalogue
 from utils.i18n.languages import catalog_languages, load_languages
+from utils.roles.applications.wazuh.monitoring import contract_errors, read_role
 from utils.roles.mapping import (
     ROLE_FILE_META_CSP,
     ROLE_FILE_META_DOMAINS,
@@ -478,6 +480,22 @@ class TestServices(_RenderCase):
         for manifest in (_full(), _manifest(database="mariadb", login="ldap")):
             keys |= set(self.services(manifest)) - {"notes"}
         self.assertEqual(skeleton.SERVICE_KEYS, keys)
+
+
+class TestMonitoring(_RenderCase):
+    def test_a_fresh_role_declares_a_contract_that_never_expires(self):
+        cases = {
+            "static": (_static(), "proxy", False),
+            "none": (_manifest(), "stdout", False),
+            "oidc": (_manifest(login="oidc"), "stdout", True),
+            "ldap": (_manifest(login="ldap"), "stdout", True),
+        }
+        for name, (manifest, log, login_probe) in cases.items():
+            with self.subTest(case=name):
+                role = read_role(self.render(manifest, force=True))
+                self.assertEqual([], contract_errors(role, dt.date.max))
+                self.assertEqual(log, role.contract.log)
+                self.assertIs(login_probe, role.contract.login_probe)
 
 
 class TestVariants(_RenderCase):

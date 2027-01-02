@@ -10,7 +10,7 @@ The scan lives in this package rather than beside the checks because every
 Python file under ``tests/`` must be named ``test_*``, which would make a
 helper module collectable.
 
-Parsing the corpus costs seconds of pure-Python babel work, so the scan trades
+Reading the corpus costs seconds of pure-Python work, so the scan trades
 memory for time wherever the memory is actually there:
 
 * A catalog whose bytes have not changed since the last run is answered from
@@ -20,9 +20,10 @@ memory for time wherever the memory is actually there:
   below changes, so a stale entry cannot mask an offence.
 * The rest are parsed in parallel. The worker count follows the free memory
   and the CPU count, so a loaded or small machine degrades to a serial scan
-  instead of swapping. :data:`BYTES_PER_WORKER` is sized for one parsed
-  catalog plus babel's intermediates; the largest in the corpus is ~20 MB of
-  text and parses to several times that, measured against ``docs/zh``.
+  instead of swapping. :data:`BYTES_PER_WORKER` is sized for a catalog that
+  :mod:`utils.i18n.marked` leaves to babel; the largest in the corpus is
+  ~20 MB of text and parses to several times that, measured against
+  ``docs/zh``.
 
 Both fall back to the slow-but-correct path on any error: a cache that cannot
 be read is ignored, and a pool that cannot start is replaced by a plain loop.
@@ -40,10 +41,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from tests.utils.services import progress as _progress
-from utils.i18n.catalog import catalog_path, is_machine_translation, read_catalog
+from utils.i18n.catalog import catalog_path
 from utils.i18n.damage import COLLAPSE_FLOOR as MIN_SOURCE_CHARS
 from utils.i18n.damage import MAX_SHARING_SOURCES as MAX_SHARING_SOURCES
 from utils.i18n.languages import DOMAINS, domain_languages, load_languages
+from utils.i18n.marked import machine_translations
 from utils.i18n.spans import prose
 from utils.i18n.untranslatable import untranslatable
 
@@ -129,16 +131,14 @@ def scan_one(path_and_label: tuple[str, str]) -> tuple[list[str], list[str]]:
     sources_of: dict[str, list[str]] = defaultdict(list)
     reads_echoes = label.startswith("core/")
 
-    for message in read_catalog(Path(raw)):
-        if not message.id or not message.string:
+    for context, message_id, string in machine_translations(Path(raw)):
+        if not string:
             continue
-        if not any(is_machine_translation(c) for c in message.user_comments or []):
-            continue
-        source, translation = str(message.id), str(message.string)
+        source, translation = str(message_id), str(string)
         if len(prose(source).strip()) < MIN_SOURCE_CHARS:
             continue
         if reads_echoes and source == translation and not untranslatable(source):
-            echoes.append(f"{label}: {message.context or '-'} -> {source[:60]!r}")
+            echoes.append(f"{label}: {context or '-'} -> {source[:60]!r}")
         seen = sources_of[translation]
         if source not in seen and len(seen) <= EXAMPLES_PER_TRANSLATION:
             seen.append(source)

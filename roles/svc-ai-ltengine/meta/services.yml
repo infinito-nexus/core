@@ -46,6 +46,14 @@ ltengine:
     internal:
       http: 5050
   lifecycle: alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: false
+    reasons:
+      profile: an error can quote the text somebody wants translated
+      login_probe: only other services of the platform call it, without an account
   cpus: "2.0"
   mem_reservation: 1g
   mem_limit: 3g

@@ -2,6 +2,7 @@
 meshes: []
 local:
   subnet: 192.168.56.0/24
+  alertmanager: 192.168.56.254
 overlay:
   modes: [compose, swarm]
   topology: shared_net

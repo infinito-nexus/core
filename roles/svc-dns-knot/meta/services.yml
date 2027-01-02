@@ -32,6 +32,13 @@ knot:
       # nocheck: onion-flag  an authoritative server answers resolvers of the clearnet, which reach no onion listener
       dns: false
   lifecycle: alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: name servers prove themselves with keys, nobody signs in here
 
 # nocheck: playwright-service-flag, dynamic-flag infrastructure backup consumer
 container_backup: # nocheck: bond-baseline backup host joins outside the variant topology

@@ -66,7 +66,7 @@ class LookupModule(LookupBase):
         roles_dir = ROLES_DIR
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)
-        ).run([], variables=vars_)[0]
+        ).run([], variables=vars_, lazy=True)[0]
 
         group_names: list[str] = vars_.get("group_names", [])
         is_swarm = (

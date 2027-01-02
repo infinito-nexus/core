@@ -3,12 +3,13 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import unittest
 from collections import defaultdict
 from types import SimpleNamespace
 
-from ansible.plugins.filter.core import to_bool
+from ansible.plugins.filter.core import FilterModule as CoreFilters
 from jinja2 import (
     ChoiceLoader,
     DictLoader,
@@ -27,6 +28,7 @@ from utils.roles.mapping import ROLE_FILE_META_NETWORKS, ROLE_FILE_TEMPL_COMPOSE
 APPLICATION_ID = "web-app-prometheus"
 ROLE = PROJECT_ROOT / "roles" / APPLICATION_ID
 CONSUMERS = ("web-app-grafana", "web-svc-loki")
+NETWORKS = load_yaml(str(ROLE / ROLE_FILE_META_NETWORKS))
 
 INCLUDES = {
     "roles/sys-svc-compose/templates/base.yml.j2": "services:\n",
@@ -38,6 +40,7 @@ STUBBED = {
     "PROMETHEUS_CONTAINER": "prometheus",
     "BLACKBOX_CONTAINER": "prometheus-blackbox",
     "ALERTMANAGER_CONTAINER": "prometheus-alertmanager",
+    "ALERTMANAGER_ADDRESS": NETWORKS["local"]["alertmanager"],
     "CADVISOR_CONTAINER": "prometheus-cadvisor",
     "NODE_EXPORTER_CONTAINER": "prometheus-node-exporter",
     "DOCKER_BIND_HOST": "127.0.0.1",
@@ -55,12 +58,11 @@ def _registry() -> dict[str, dict]:
     Returns:
         A service registry holding the role's own network overlay.
     """
-    overlay = load_yaml(str(ROLE / ROLE_FILE_META_NETWORKS))["overlay"]
     return {
         entity_name(APPLICATION_ID): {
             "role": APPLICATION_ID,
             "entity_name": entity_name(APPLICATION_ID),
-            "overlay": overlay,
+            "overlay": NETWORKS["overlay"],
         }
     }
 
@@ -101,7 +103,7 @@ def render_services(deployment_mode: str) -> dict[str, dict]:
             [DictLoader(INCLUDES), FileSystemLoader(str(PROJECT_ROOT))]
         ),
     )
-    env.filters["bool"] = to_bool
+    env.filters |= CoreFilters().filters()
     env.filters["to_json"] = json.dumps
     env.filters["entity_name"] = entity_name
     env.globals["lookup"] = _lookup
@@ -149,6 +151,17 @@ class TestAlertmanagerNetworks(unittest.TestCase):
                     "the provider alias on the Alertmanager makes the Prometheus "
                     "datasource round-robin onto port 9090 of the Alertmanager",
                 )
+
+    def test_the_alertmanager_keeps_the_address_a_webhook_may_reach(self):
+        shared = entity_name(APPLICATION_ID)
+        joined = render_services("compose")["alertmanager"]["networks"][shared]
+        address = ipaddress.ip_address(joined["ipv4_address"])
+        self.assertIn(address, ipaddress.ip_network(NETWORKS["local"]["subnet"]))
+        self.assertNotIn(
+            "ipv4_address",
+            render_services("swarm")["alertmanager"]["networks"][shared] or {},
+            "Swarm refuses a stack that asks for an address",
+        )
 
     def test_the_alertmanager_keeps_the_default_network(self):
         for mode in ("compose", "swarm"):

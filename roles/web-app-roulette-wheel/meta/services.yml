@@ -59,6 +59,13 @@ roulette-wheel:
   run_after:
     - web-app-matomo
   lifecycle: pre-alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: everybody can use the page, there are no accounts
 # nocheck: email
 # nocheck: dynamic-flag
 email:

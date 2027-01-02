@@ -304,6 +304,24 @@ def _group_membership(text: str, variables: Mapping[str, Any]) -> bool | None:
     return any(name in groups for name in _GROUP_MEMBERSHIP_NAME.findall(text))
 
 
+_TEMPLATE_STARTS = ("{{", "{%", "{#")
+_JINJA_OVERRIDE = "#jinja2:"
+
+
+def _may_template(text: str) -> bool:
+    """
+    Args:
+        text: a string a render returned.
+
+    Returns:
+        Whether the templar would render it again; it answers any other string
+        with the string itself.
+    """
+    return text.startswith(_JINJA_OVERRIDE) or any(
+        start in text for start in _TEMPLATE_STARTS
+    )
+
+
 def _render_with_templar(
     value: Any,
     *,
@@ -316,7 +334,7 @@ def _render_with_templar(
     if templar is None:
         return value
 
-    from utils.templating.ansible import _templar_render_best_effort
+    from utils.templating.ansible import _settle_rendered, _templar_render_best_effort
 
     prev_templar_avail = getattr(templar, "available_variables", None)
     base_variables: dict[str, Any] = (
@@ -334,6 +352,7 @@ def _render_with_templar(
             return raw
         data = copy.deepcopy(raw)
         if isinstance(data, str):
+            typed: str | None = None
             stripped = data.strip()
             member = _group_membership(data, base_variables)
             if member is not None:
@@ -356,18 +375,25 @@ def _render_with_templar(
                     rendered = None
                 if rendered is not None and not isinstance(rendered, str):
                     return _render_deep(rendered)
+                typed = rendered
             for _ in range(max_rounds):
                 try:
-                    rendered = _templar_render_best_effort(
-                        templar, data, base_variables
-                    )
+                    if typed is None:
+                        rendered = _templar_render_best_effort(
+                            templar, data, base_variables
+                        )
+                    else:
+                        rendered = _settle_rendered(data, typed, base_variables)
                 except Exception as exc:
                     if is_unresolvable(exc):
                         raise
                     return data
+                typed = None
                 if rendered == data:
                     break
                 data = rendered
+                if not _may_template(data):
+                    break
             return data
 
         for _ in range(max_rounds):

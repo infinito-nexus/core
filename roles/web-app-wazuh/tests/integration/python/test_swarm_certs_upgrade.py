@@ -1,190 +1,105 @@
+# covers: roles/web-app-wazuh/** roles/sys-svc-compose/handlers/** group_vars/** plugins/** utils/** tests/utils/**
 from __future__ import annotations
 
+import filecmp
 import hashlib
-import json
-import os
-import subprocess
-import sys
-import tempfile
+import shutil
 import unittest
-from pathlib import Path
-from typing import ClassVar
 
+from tests.utils.wazuh.certs import ROLE, STACK, CertsPlay, Outcome
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
-from utils.cache.yaml import dump_yaml
+from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
-CERTS = PROJECT_ROOT / "roles" / "web-app-wazuh" / "tasks" / "certs" / "swarm.yml"
-PLAYBOOK = Path(sys.executable).with_name("ansible-playbook")
-TOOL_VERSION = "5.0.0"
-TOPOLOGY = "nodes: {}\n"
-CURRENT = hashlib.sha256(TOPOLOGY.encode()).hexdigest()
-FAKE = """\
-#!{python}
-import json
-import sys
-from pathlib import Path
-
-base = Path(__file__).resolve().parent.parent
-running = base / "running"
-args = sys.argv[1:]
-with (base / "calls").open("a") as calls:
-    calls.write(json.dumps(args) + "\\n")
-if args[:2] == ["service", "ls"] and running.exists():
-    print("0123456789ab")
-elif args[:2] == ["stack", "rm"]:
-    running.unlink()
-    (base / "stopping").touch()
-elif args[:2] == ["ps", "--quiet"] and (base / "stopping").exists():
-    (base / "stopping").unlink()
-    print("0123456789ab")
-elif args[0] == "run":
-    (base / "certs" / "root-ca.pem").write_text("new")
-"""
+VERSION = load_yaml_any(str(PROJECT_ROOT / "roles" / ROLE / ROLE_FILE_META_SERVICES))[
+    "manager"
+]["version"]
+MAJOR = int(VERSION.split(".")[0])
+GROUPED = ("service", "stack", "network")
 
 
-def _run(root: Path, name: str, *, running: bool, marker: str) -> dict:
-    """Args:
-        root: the directory holding ``play.yml``.
-        name: the directory of this run below ``root``.
-        running: whether the stack has services when the deploy starts.
-        marker: the content of ``certs.complete``, empty for no marker.
+def _verbs(outcome: Outcome) -> list[str]:
+    """
+    Args:
+        outcome: what a play left.
 
     Returns:
-        ``rc``, the combined ``output``, the ``verbs`` of every call of the fake
-        container CLI, and the ``cert``, ``marker`` and ``copies`` the run left.
+        The verb of every call of the container program, behind its group.
     """
-    base = root / name
-    (base / "bin").mkdir(parents=True)
-    (base / "certs").mkdir()
-    (base / "certs" / "root-ca.pem").write_text("old", encoding="utf-8")
-    (base / "certs.yml").write_text(TOPOLOGY, encoding="utf-8")
-    if running:
-        (base / "running").touch()
-    if marker:
-        (base / "certs.complete").write_text(f"{marker}\n", encoding="utf-8")
-    fake = base / "bin" / "container"
-    fake.write_text(FAKE.replace("{python}", sys.executable), encoding="utf-8")
-    fake.chmod(0o755)
-    extra = {
-        "application_id": "web-app-wazuh",
-        "WAZUH_CERTS_MARKER_HOST": str(base / "certs.complete"),
-        "WAZUH_CERTS_CONFIG_HOST": str(base / "certs.yml"),
-        "WAZUH_CERTS_DIR_HOST": str(base / "certs"),
-        "WAZUH_CERTS_REQUIRED_FILES": [str(base / "certs" / "root-ca.pem")],
-        "WAZUH_CERTS_TOOL_VERSION": TOOL_VERSION,
-        "WAZUH_CERTS_TOOL_URL": "https://packages.example/certs-tool.sh",
-        "WAZUH_CERTS_GENERATOR_IMAGE": "wazuh-certs-generator",
-        "WAZUH_CERTS_GENERATOR_CONTAINER": "wazuh-certs-generator",
-        "WAZUH_CERTS_GENERATOR_MOUNTS": [],
-        "WAZUH_CERTS_ENTRYPOINT_TARGET": "/entrypoint.sh",
-        "WAZUH_SERVICE_GID": "1000",
-        "ansible_become": False,
-        "ansible_python_interpreter": sys.executable,
-    }
-    env = dict(os.environ)
-    env.update(
-        {
-            "PATH": f"{base / 'bin'}{os.pathsep}{env.get('PATH', '')}",
-            "ANSIBLE_CONFIG": str(PROJECT_ROOT / "ansible.cfg"),
-            "ANSIBLE_HOME": str(base / "ansible-home"),
-            "ANSIBLE_LOCAL_TEMP": str(base / "ansible-local"),
-            "ANSIBLE_REMOTE_TEMP": str(base / "ansible-remote"),
-            "ANSIBLE_NOCOLOR": "1",
-        }
-    )
-    result = subprocess.run(
-        [
-            str(PLAYBOOK),
-            "-i",
-            "localhost,",
-            str(root / "play.yml"),
-            "-e",
-            json.dumps(extra),
-        ],
-        cwd=str(PROJECT_ROOT),
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    left = base / "certs.complete"
-    calls = [json.loads(line) for line in read_text(str(base / "calls")).splitlines()]
-    return {
-        "rc": result.returncode,
-        "output": result.stdout + result.stderr,
-        "verbs": [
-            " ".join(call[:2])
-            if call[0] in ("service", "stack", "network")
-            else call[0]
-            for call in calls
-        ],
-        "cert": read_text(str(base / "certs" / "root-ca.pem")),
-        "marker": read_text(str(left)).strip() if left.is_file() else "",
-        "copies": {
-            path.parent.name: read_text(str(path))
-            for path in base.glob("certs-*/root-ca.pem")
-        },
-    }
+    return [" ".join(call[: 2 if call[0] in GROUPED else 1]) for call in outcome.calls]
 
 
-@unittest.skipUnless(PLAYBOOK.is_file(), f"{PLAYBOOK} is required")
-class TestSwarmCertsUpgrade(unittest.TestCase):
-    runs: ClassVar[dict] = {}
+class TestSwarmCertsUpgrade(CertsPlay, unittest.TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.swarm()
+        self.marker = self.instance / "certs.complete"
+        self.authority = self.certs / "root-ca.pem"
 
-    @classmethod
-    def setUpClass(cls) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            dump_yaml(
-                root / "play.yml",
-                [
-                    {
-                        "hosts": "localhost",
-                        "connection": "local",
-                        "gather_facts": False,
-                        "tasks": [{"ansible.builtin.include_tasks": str(CERTS)}],
-                    }
-                ],
-            )
-            cls.runs = {
-                "major": _run(root, "major", running=True, marker="0a1b 4.14"),
-                "same": _run(root, "same", running=True, marker="0a1b 5.0.0"),
-                "unmarked": _run(root, "unmarked", running=True, marker=""),
-                "versionless": _run(root, "versionless", running=True, marker="0a1b"),
-                "unreadable": _run(root, "unreadable", running=True, marker="0a1b v4"),
-                "current": _run(
-                    root, "current", running=True, marker=f"{CURRENT} {TOOL_VERSION}"
-                ),
-            }
+    def _running_with(self, marker: str) -> None:
+        """
+        Args:
+            marker: what the marker of the running stack reads, empty for none.
+        """
+        self.running({STACK: ["service-1"]})
+        self.authority.write_text("old")
+        self.marker.unlink(missing_ok=True)
+        if marker:
+            self.marker.write_text(f"{marker}\n")
+
+    def _recorded(self) -> str:
+        listed = read_text(str(self.instance / "certs.list"))
+        return f"{hashlib.sha256(listed.encode()).hexdigest()} {VERSION}\n"
 
     def test_a_major_upgrade_removes_the_old_stack_before_it_issues_certs(self) -> None:
-        run = self.runs["major"]
-        self.assertEqual(0, run["rc"], run["output"])
+        self._running_with(f"0a1b {MAJOR - 1}.14")
+        outcome = self.play("issue")
+        self.assertTrue(outcome.green, outcome.output)
         self.assertEqual(
             ["service ls", "stack rm", "ps", "ps", "network ls", "pull", "ps", "run"],
-            run["verbs"],
+            _verbs(outcome),
         )
-        self.assertEqual(
-            ("new", f"{CURRENT} {TOOL_VERSION}", {"certs-4.14": "old"}),
-            (run["cert"], run["marker"], run["copies"]),
-        )
+        self.assertEqual(["compose-up"], outcome.handlers)
+        self.assertNotEqual("old", read_text(str(self.authority)))
+        self.assertEqual(self._recorded(), read_text(str(self.marker)))
+        copy = self.instance / f"certs-{MAJOR - 1}.14" / "root-ca.pem"
+        self.assertEqual("old", read_text(str(copy)))
 
     def test_any_other_stale_marker_leaves_the_running_stack_and_its_certs(
         self,
     ) -> None:
-        for name in ("same", "unmarked", "versionless", "unreadable"):
+        for name, marker in (
+            ("unmarked", ""),
+            ("versionless", "0a1b"),
+            ("unreadable", f"0a1b v{MAJOR - 1}"),
+            ("newer", f"0a1b {MAJOR + 1}.0.0"),
+        ):
             with self.subTest(name):
-                run = self.runs[name]
-                self.assertNotEqual(0, run["rc"], run["output"])
-                self.assertEqual(["service ls"], run["verbs"])
-                self.assertEqual("old", run["cert"])
+                self._running_with(marker)
+                outcome = self.play("issue")
+                self.assertFalse(outcome.green, outcome.output)
+                self.assertEqual(["service ls"], _verbs(outcome))
+                self.assertEqual("old", read_text(str(self.authority)))
+
+    def test_a_stack_of_the_same_major_version_keeps_running_through_a_renewal(
+        self,
+    ) -> None:
+        self._running_with(f"0a1b {MAJOR}.0.0")
+        outcome = self.play("issue")
+        self.assertTrue(outcome.green, outcome.output)
+        self.assertEqual(["service ls", "pull", "ps", "run"], _verbs(outcome))
+        self.assertEqual(["container-recreate"], outcome.handlers)
+        self.assertNotEqual("old", read_text(str(self.authority)))
+        self.assertEqual(self._recorded(), read_text(str(self.marker)))
 
     def test_current_certs_change_nothing(self) -> None:
-        run = self.runs["current"]
-        self.assertEqual(0, run["rc"], run["output"])
-        self.assertEqual(["service ls"], run["verbs"])
-        self.assertEqual("old", run["cert"])
+        self.assertEqual(["compose-up"], self.handlers_after("issue"))
+        self.restarted()
+        self.running({STACK: ["service-1"]})
+        held = shutil.copy(self.authority, self.work / "held.pem")
+        self.assertEqual([], self.handlers_after("issue"))
+        self.assertTrue(filecmp.cmp(held, self.authority, shallow=False))
 
 
 if __name__ == "__main__":

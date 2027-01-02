@@ -33,6 +33,13 @@ nod:
       http: 7957
       sso: 16516
   lifecycle: alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: a person writes private requests to this assistant, and its other lines may quote them
   backup:
     stop_required: true
   # nocheck: min-storage-headroom  Reason: upstream asks for 50 GB; the three images carry Chromium, LibreOffice and a Rust build stage, and the volumes hold the files, tools and browser profiles of the person

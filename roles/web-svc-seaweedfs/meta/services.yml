@@ -40,6 +40,13 @@ seaweedfs:
   mem_limit: 2g
   pids_limit: 2048
   lifecycle: beta
+  monitoring:
+    tier: 2
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its lines name files of every role, and a file name can say what is in the file
   ports:
     local:
       http: 8085

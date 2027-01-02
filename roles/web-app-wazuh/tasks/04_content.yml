@@ -1,0 +1,43 @@
+---
+- name: "📬 Read the address at which the indexer reaches the Alertmanager"
+  ansible.builtin.shell:
+    cmd: container exec {{ WAZUH_INDEXER_CONTAINER_ADDRESS }} getent ahostsv4 {{ WAZUH_ALERTMANAGER_TARGET[0] | quote }}
+  register: wazuh_alertmanager
+  changed_when: false
+  retries: "{{ WAZUH_INDEXER_WAIT.retries }}"
+  delay: "{{ WAZUH_INDEXER_WAIT.delay }}"
+  until: wazuh_alertmanager.rc == 0
+  when: WAZUH_ALERTMANAGER_ENABLED | bool
+
+- name: "📚 Teach the Wazuh manager the lines of the applications"
+  ansible.builtin.shell:
+    cmd: >-
+      container exec -i {{ WAZUH_MANAGER_CONTAINER_ADDRESS }}
+      {{ WAZUH_MANAGER_PYTHON }} -c {{ lookup('file', 'python/content.py') | quote }}
+    stdin: "{{ wazuh_content_given | to_json }}"
+  vars:
+    wazuh_content_given:
+      url: "{{ WAZUH_INDEXER_URL }}"
+      ca: "{{ WAZUH_MANAGER_API_CA }}"
+      username: "{{ WAZUH_INDEXER_ADMIN_USERNAME }}"
+      password: "{{ WAZUH_INDEXER_ADMIN_PASSWORD }}"
+      timeout: "{{ lookup('timeout', WAZUH_CONTENT.timeout) | int }}"
+      author: "{{ WAZUH_CONTENT.author }}"
+      root: "{{ WAZUH_CONTENT.root_decoder }}"
+      minutes: "{{ WAZUH_CONTENT.minutes | int }}"
+      maximum: "{{ WAZUH_CONTENT.limits.monitors | int }}"
+      integrations: "{{ lookup('wazuh_ruleset', scope='deployment').integrations }}"
+      messages: "{{ lookup('wazuh_messages', alertmanager=wazuh_alertmanager_address) }}"
+    wazuh_alertmanager_address: "{{ (wazuh_alertmanager.stdout.split()[0] ~ ':' ~ WAZUH_ALERTMANAGER_TARGET[1]) if WAZUH_ALERTMANAGER_ENABLED | bool else '' }}"
+  register: wazuh_content
+  changed_when: wazuh_content.stdout == 'CHANGED'
+  failed_when: false
+  retries: "{{ WAZUH_INDEXER_WAIT.retries }}"
+  delay: "{{ WAZUH_INDEXER_WAIT.delay }}"
+  until: wazuh_content.rc != WAZUH_CONTENT_NOT_READY
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "❌ Fail when the Wazuh manager refuses the new content" # nocheck: rescue-extra-diagnostics the task above hides its input, and the operator has to read which decoder or sample is wrong
+  ansible.builtin.fail:
+    msg: "{{ wazuh_content.stderr }}"
+  when: wazuh_content.rc != 0

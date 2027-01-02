@@ -60,7 +60,8 @@ class VariantPinConflictError(VariantPinError):
     """Two roles pin the same partner to different variants in one round."""
 
 
-def _service_key_lines(text: str) -> dict[int, dict[str, int]]:
+@functools.cache
+def _service_key_lines(text: str) -> Mapping[int, Mapping[str, int]]:
     """Map variant index -> {service key: 0-based line of that key}."""
     try:
         root = yaml.compose(text)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from ansible.errors import AnsibleError
@@ -23,8 +24,8 @@ def _as_bool(value: object) -> bool:
     return bool(value)
 
 
-def _mapping(value: object) -> dict[str, Any]:
-    return value if isinstance(value, dict) else {}
+def _mapping(value: object) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
 
 
 def _collect_local_tcp_ports(port_categories: Any, into: set[int]) -> None:
@@ -67,7 +68,7 @@ def onion_forwards(entity: object, protocol: str) -> bool:
     )
 
 
-def _services(applications: object, application_id: str) -> dict[str, Any]:
+def _services(applications: object, application_id: str) -> Mapping[str, Any]:
     return _mapping(
         _mapping(_mapping(applications).get(application_id)).get("services")
     )
@@ -139,13 +140,35 @@ def collect_host_mode_backends(
     )
 
 
+def _deployed_services(
+    applications: Mapping[str, Any], deployed: set[str]
+) -> dict[str, dict[str, Any]]:
+    """
+    Args:
+        applications: the variant-merged applications view.
+        deployed: role ids present in this deploy; no other application is read.
+
+    Returns:
+        The ``services`` of every deployed application that has some, in the
+        order of the view.
+    """
+    configs = {
+        app_id: applications[app_id] for app_id in applications if app_id in deployed
+    }
+    return {
+        app_id: cfg["services"]
+        for app_id, cfg in configs.items()
+        if isinstance(cfg, dict) and isinstance(cfg.get("services"), dict)
+    }
+
+
 def _provided_capabilities(
-    applications: dict[str, Any], deployed: set[str]
+    services_by_role: dict[str, dict[str, Any]], deployed: set[str]
 ) -> dict[str, set[str]]:
     """Capability key -> the deployed roles serving it.
 
     Args:
-        applications: the variant-merged applications view.
+        services_by_role: what ``_deployed_services`` returned.
         deployed: role ids present in this deploy.
 
     Returns:
@@ -154,12 +177,7 @@ def _provided_capabilities(
         with ``provider:``.
     """
     provided: dict[str, set[str]] = {}
-    for app_id, cfg in applications.items():
-        if app_id not in deployed or not isinstance(cfg, dict):
-            continue
-        services = cfg.get("services")
-        if not isinstance(services, dict):
-            continue
+    for app_id, services in services_by_role.items():
         for name, entity in services.items():
             if not isinstance(entity, dict):
                 continue
@@ -185,7 +203,7 @@ def _is_inactive_coverer(
 
 
 def collect_onion_ports(
-    applications: dict[str, Any],
+    applications: Mapping[str, Any],
     deployed_roles: list[str],
 ) -> list[int]:
     """Single-int TCP ports a deployed role asks for by name under ``ports.onion``.
@@ -213,15 +231,11 @@ def collect_onion_ports(
     """
     ports: set[int] = set()
     deployed = set(deployed_roles)
-    if not isinstance(applications, dict):
+    if not isinstance(applications, Mapping):
         return []
-    provided = _provided_capabilities(applications, deployed)
-    for app_id, cfg in applications.items():
-        if app_id not in deployed:
-            continue
-        services = (cfg or {}).get("services") if isinstance(cfg, dict) else None
-        if not isinstance(services, dict):
-            continue
+    services_by_role = _deployed_services(applications, deployed)
+    provided = _provided_capabilities(services_by_role, deployed)
+    for app_id, services in services_by_role.items():
         for entity in services.values():
             if not isinstance(entity, dict):
                 continue
@@ -245,7 +259,7 @@ def collect_onion_ports(
 
 
 def collect_exposed_ports(
-    applications: dict[str, Any],
+    applications: Mapping[str, Any],
     deployed_roles: list[str],
 ) -> list[int]:
     """Single-int TCP ports of every deployed service flagged ``exposed: true``
@@ -260,15 +274,9 @@ def collect_exposed_ports(
     over Tor (v0 exposed -> reachable, v1 not -> refused).
     """
     ports: set[int] = set()
-    deployed = set(deployed_roles)
-    if not isinstance(applications, dict):
+    if not isinstance(applications, Mapping):
         return []
-    for app_id, cfg in applications.items():
-        if app_id not in deployed:
-            continue
-        services = (cfg or {}).get("services") if isinstance(cfg, dict) else None
-        if not isinstance(services, dict):
-            continue
+    for services in _deployed_services(applications, set(deployed_roles)).values():
         for entity in services.values():
             if not isinstance(entity, dict) or not _as_bool(entity.get("exposed")):
                 continue
@@ -320,17 +328,22 @@ class LookupModule(LookupBase):
             group_names = []
         deployed = [str(g) for g in group_names]
 
-        def applications_view() -> dict[str, Any]:
+        def applications_view() -> Mapping[str, Any]:
             return lookup_loader.get(
                 "applications",
                 loader=getattr(self, "_loader", None),
                 templar=getattr(self, "_templar", None),
-            ).run([], variables=variables, roles_dir=kwargs.get("roles_dir"))[0]
+            ).run(
+                [], variables=variables, roles_dir=kwargs.get("roles_dir"), lazy=True
+            )[0]
 
         if _as_bool(kwargs.get("host_mode")):
             return [collect_host_mode_backends(applications_view(), deployed)]
         try:
-            applications = applications_view()
+            view = applications_view()
+            applications = {
+                app_id: view[app_id] for app_id in deployed if app_id in view
+            }
         except Exception:  # noqa: BLE001  no merged view -> no ports to forward
             applications = {}
         ports = set(collect_onion_ports(applications, deployed))

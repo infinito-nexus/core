@@ -35,6 +35,14 @@ lmstudio:
       http: 1234
   preload_models: "{{ AI_LOCAL_MODELS }}"
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: false
+    reasons:
+      profile: its lines may quote what people ask a model
+      login_probe: only other services of the platform call it, without an account
 
 # nocheck: playwright-service-flag, dynamic-flag
 container_backup: # nocheck: bond-baseline

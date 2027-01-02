@@ -17,6 +17,13 @@ showroom:
   mem_limit: "1g"
   pids_limit: 1024
   lifecycle: pre-alpha
+  monitoring:
+    tier: 1
+    log: proxy
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: people come in with SSH keys through the SSH service of the host
   bridge: showroombr0
   storage_pool:
     name: showroom

@@ -55,12 +55,14 @@ def deploy_closure_context(
     templar = getattr(lookup, "_templar", None)
     vars_ = variables or getattr(templar, "available_variables", {}) or {}
 
-    def _lookup(name: str, *terms: Any) -> Any:
+    def _lookup(name: str, *terms: Any, **options: Any) -> Any:
         return lookup_loader.get(name, loader=lookup._loader, templar=templar).run(
-            list(terms), variables=vars_
+            list(terms), variables=vars_, **options
         )[0]
 
-    applications = _lookup("applications")
+    applications = _lookup(
+        "applications", every_role="the closure follows the services of every role"
+    )
     roles = deploy_closure(
         applications,
         groups,

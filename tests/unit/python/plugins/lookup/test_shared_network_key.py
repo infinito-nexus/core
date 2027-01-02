@@ -95,7 +95,7 @@ class TestSharedNetworkKeyLookup(unittest.TestCase):
         lm = _make_lookup(vars_)
         seen: list[tuple] = []
 
-        def _runner(terms, variables=None):
+        def _runner(terms, variables=None, **_options):
             seen.append((tuple(terms), variables is vars_))
             return [{}]
 

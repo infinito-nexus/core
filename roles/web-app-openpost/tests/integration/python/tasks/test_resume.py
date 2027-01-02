@@ -15,6 +15,7 @@ from utils.cache.yaml import dump_yaml, load_yaml_any
 
 ROLE_DIR = PROJECT_ROOT / "roles/web-app-openpost"
 PLAYBOOK = Path(sys.executable).with_name("ansible-playbook")
+ACTION_PLUGINS = PROJECT_ROOT / "tests/utils/ansible/no_wait/action_plugins"
 
 
 class Sibling(BaseHTTPRequestHandler):
@@ -24,6 +25,7 @@ class Sibling(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         self.rfile.read(int(self.headers.get("Content-Length") or 0))
         if self.path.startswith(self.server.down):
+            self.server.refused += 1
             self.send_error(400)
             return
         if self.path.startswith(self.server.maintenance):
@@ -89,6 +91,9 @@ class PlayFixture:
             cwd=str(PROJECT_ROOT),
             env={
                 **os.environ,
+                "ANSIBLE_ACTION_PLUGINS": os.pathsep.join(
+                    [str(ACTION_PLUGINS), str(PROJECT_ROOT / "plugins/action")]
+                ),
                 "ANSIBLE_CONFIG": str(PROJECT_ROOT / "ansible.cfg"),
                 "ANSIBLE_HOME": str(self.root / "ansible-home"),
                 "ANSIBLE_LOCAL_TEMP": str(self.root / "ansible-local"),
@@ -105,6 +110,7 @@ class TestRegisteredApps(PlayFixture, unittest.TestCase):
         super().setUp()
         self.sibling = ThreadingHTTPServer(("127.0.0.1", 0), Sibling)
         self.sibling.registered = 0
+        self.sibling.refused = 0
         self.sibling.down = "/nobody"
         self.sibling.maintenance = "/nobody"
         threading.Thread(target=self.sibling.serve_forever, daemon=True).start()
@@ -154,6 +160,7 @@ class TestRegisteredApps(PlayFixture, unittest.TestCase):
     def test_a_sibling_that_refuses_leaves_the_app_of_the_other_in_use(self) -> None:
         self.sibling.down = "/pixelfed"
         self.assertNotEqual(self.deploy(pixelfed_answers=True), 0)
+        self.assertEqual(self.sibling.refused, 2)
         self.assertEqual(self.stored(), {"id-1"})
         self.sibling.down = "/nobody"
         self.assertEqual(self.deploy(pixelfed_answers=True), 0)

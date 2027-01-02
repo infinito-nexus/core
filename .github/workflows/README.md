@@ -53,7 +53,9 @@ flowchart TB
         install["call-test-install.yml"]
         mirror --> devenv["test-workspace: call-test-workspace.yml"]
 
-        chain --> donegate["done"]
+        chain --> wazuhrules["test-wazuh: call-test-wazuh.yml"]
+        wazuhrules --> donegate["done"]
+        chain --> donegate
         smoke --> donegate
         install --> donegate
         devenv --> donegate
@@ -69,7 +71,13 @@ flowchart TB
 
 [call-test.yml](call-test.yml) runs `make test` once per suite on its own runner: `integration`, `unit`, and `lint-external` (the external and lint suites side by side), each passing its share of the suites as `targets`. The three jobs together run exactly the four suites of `make test`, `fail-fast` is off so every suite reports, and the `🧪 Test` job fails unless all three passed. Each job restores the JUnit reports of its suite's last run (same branch first, then `main`) so the longest-first order and the worker split see real durations, drops every restored report the run did not rewrite before the summary and the upload, and saves its fresh reports per commit.
 
+Every job a pull request starts that has a `timeout-minutes` and checks out the repository ends with `python3 -m utils.github.time_limit <workflow>`. It reads the limit from the workflow and warns in the log and in the job summary once the job has used more than 70 percent of it. [test_job_warns_before_its_limit.py](../../tests/lint/repository/test_job_warns_before_its_limit.py) reports a job without this step.
+
 [call-lint.yml](call-lint.yml) keys the ansible-lint stamp `build/ansible-lint.stamp` ([stamp.sh](../../scripts/lint/ansible/stamp.sh)) by the fingerprint of everything ansible-lint reads, tool versions included. A run whose inputs a green run already linted restores the stamp and skips ansible-lint; the playbook syntax check always runs. Only a run that did not restore the stamp and linted green saves one.
+
+### Wazuh proof
+
+Every deploy job uploads what its applications logged as `wazuh-lines-*`. [call-test-wazuh.yml](call-test-wazuh.yml) runs once after all chunks, loads the Wazuh content of every role into one indexer and lets it read these lines. [cron-wazuh-proof.yml](cron-wazuh-proof.yml) deploys the full stack every night: `web-app-pixelfed` and `web-app-keycloak` beside `web-app-wazuh`, `web-app-wazuh` in a swarm of three nodes, and the three applications whose last turn is the longest ago. Both leave the proven tier of each role as the artifact `wazuh-proof`. See [README.md](../../roles/web-app-wazuh/README.md#proof-in-ci).
 
 ## Sweeps and chunks
 
@@ -487,7 +495,8 @@ the [category tree](../../meta/categories.yml), then its name.
 The deploy-time scan of `sys-ctl-hlth-runtime` then runs Syft and that engine only, plus Grype over the source-built runtimes Syft finds.
 [call-vulnerability-db.yml](call-vulnerability-db.yml) downloads the Trivy, Grype and OSV databases once per day into the Actions cache and hands them to the run as the `vulnerability-db-<engine>` artifacts. The orchestrator calls it once per run, beside lint and test, and every chunk block waits for it; [call-test-deploy.yml](call-test-deploy.yml) calls it itself only when it runs standalone (`vulnerability_db_built: false`). Each deploy job restores the Grype database and the drawn engine's into `build/vulnerability-db`, which the stack and every swarm node mount read-only. A failed restore gets one more attempt with a fresh download URL, and the job fails when a database is still missing, so no deploy job downloads a database itself.
 [call-test-agents-local.yml](call-test-agents-local.yml) has no engine axis and runs beside the orchestrator, so it does not reuse the run's artifacts: it pins Grype, whose database every pinned deploy reads anyway, and downloads only that database into `build/vulnerability-db` before its deploy.
-For the same reason it does not deploy the run's `ci-<sha>` image: it and [call-test-agents-saas.yml](call-test-agents-saas.yml) build the image of their checkout on the runner with [build_deploy_image.sh](../../scripts/github/runner/build_deploy_image.sh) before the deploy, since a lightweight PR scope, a fork's `pull_request` run and the nightly cron build no `ci-<sha>` image, and the orchestrator's build is not ordered before them.
+[call-test-workspace.yml](call-test-workspace.yml) moves the engine of every distro by one per run, so a job that is run again scans with the same engine, and downloads the databases that engine reads into the temporary folder of the runner before the workspace starts.
+Because it runs beside the orchestrator, `call-test-agents-local.yml` does not deploy the run's `ci-<sha>` image either: it and [call-test-agents-saas.yml](call-test-agents-saas.yml) build the image of their checkout on the runner with [build_deploy_image.sh](../../scripts/github/runner/build_deploy_image.sh) before the deploy, since a lightweight PR scope, a fork's `pull_request` run and the nightly cron build no `ci-<sha>` image, and the orchestrator's build is not ordered before them.
 Under act these steps are skipped: the deploy draws its engine and refreshes the shared host directory `INFINITO_VULNERABILITY_DB_HOST_PATH`, which [workflow.sh](../../scripts/tests/deploy/act/workflow.sh) binds into the job container at the same path.
 `call-test-agents-local.yml` splits the agents bundle into two rows that run side by side, because one deploy of the whole bundle does not fit into its 240 minute limit on a slow runner. [test_agents_local_parts.py](../../tests/integration/meta/workflows/test_agents_local_parts.py) fails when a role, a CLI test or two roles that need each other are in none of the rows. Two roles that do not need each other may never meet in one deploy.
 `cron-images-mirror-all.yml` writes the findings of its `scan` job per image and per CVE into the job summary and the `vulnerability-findings` artifact; dispatched with `issues: false` it is a dry run that leaves the issues untouched.
@@ -627,6 +636,8 @@ flowchart TB
     daily --> licensedate["cron-license-change-date.yml"]
     licensedate -.->|"opens update/license-change-date-*"| greenmerge
     daily -- "rolling pins" --> updatewf
+    nightly["schedule: daily 01:00 UTC"] --> wazuhproof["cron-wazuh-proof.yml"]
+    wazuhproof --> wazuhread["call-test-wazuh.yml"]
     weekly["schedule: weekly Sat 00:00 UTC"] --> updatewf["cron-update.yml"]
     weekly --> cleanupci["cron-images-cleanup-ci.yml"]
     weeklymon["schedule: weekly Mon 00:00 UTC"] --> scorecard["cron-security-scorecard.yml"]
@@ -649,5 +660,5 @@ flowchart TB
 
 Also manually dispatchable: `cron-images-mirror-all.yml`, `cron-images-cleanup-ci.yml`,
 `cron-cleanup-stale.yml`, `cron-update.yml`, `cron-release-highest.yml`, `cron-license-change-date.yml`, `call-release-version.yml`,
-`call-lint.yml`, `call-test.yml`, `call-test-dns.yml`,
+`cron-wazuh-proof.yml`, `call-lint.yml`, `call-test.yml`, `call-test-dns.yml`,
 `call-test-workspace.yml`, `call-test-runner-smoke.yml`.

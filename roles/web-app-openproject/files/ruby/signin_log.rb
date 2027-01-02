@@ -6,8 +6,9 @@ module InfinitoSigninLog
   LINE_BYTES = 16_000
   HALF_NAME_CHARACTERS = 128
   PARAMETER_CHARACTERS = 2_000
+  ACCOUNT_FIELDS = %w[login admin password].freeze
   PATH_SECRET = %r{(?<=[/-])\h{32,}}
-  WORD_WITH_QUERY = /([^\s?]+)(\?[^\s"']*)?/
+  WORD_WITH_QUERY = /([^\s?]+)(\?(?:\\\S|[^\s"'\\])*)?/
 
   module OneLine
     def call(...)
@@ -59,11 +60,10 @@ module InfinitoSigninLog
   end
 
   # @param sent [Hash] parameters of a request
-  # @return [String] the parameters without secrets, or the class of the error that makes them unreadable
+  # @return [String] the ones of ACCOUNT_FIELDS that hold a single value, without secrets
   def filtered(sent)
-    ActiveSupport::ParameterFilter.new(Rails.application.config.filter_parameters).filter(sent).to_s
-  rescue ArgumentError => error
-    error.class.to_s
+    account = sent.slice(*ACCOUNT_FIELDS).reject { |_, value| value.is_a?(Enumerable) }
+    ActiveSupport::ParameterFilter.new(Rails.application.config.filter_parameters).filter(account).to_s
   end
 
   # @param name [String, nil] account name as the visitor sent it

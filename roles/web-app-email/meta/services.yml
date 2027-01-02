@@ -12,6 +12,15 @@ email:
   run_after:
     - web-app-stalwart
   lifecycle: beta
+  monitoring:
+    tier: none
+    log: none
+    profile: full
+    login_probe: false
+    reasons:
+      tier: it only picks the mail server, which is a role of its own
+      log: the mail server writes its lines under its own name
+      login_probe: people sign in at the mail server, not here
   min_storage: "50MB"
   cpus: "0.1"
   mem_reservation: "32m"

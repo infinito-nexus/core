@@ -7,6 +7,13 @@ rdr-domains:
       enabled: true
   redirects: []
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: proxy
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: it only sends a browser on to another address, there are no accounts
   min_storage: "50MB"
   cpus: "0.1"
   mem_reservation: "32m"

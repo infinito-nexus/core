@@ -68,5 +68,7 @@ class LookupModule(LookupBase):
             "applications",
             loader=getattr(self, "_loader", None),
             templar=getattr(self, "_templar", None),
-        ).run([], variables=variables)[0]
+        ).run(
+            [], variables=variables, every_role="the subnets of every role are compared"
+        )[0]
         return [outside_pool_roles(applications)]

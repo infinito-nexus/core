@@ -118,6 +118,7 @@ alias i8matix='infinito meta roles applications complexity' # deploy matrix / co
 alias i8me='m meta-list'
 alias i8memi='m meta-mig'
 alias i8mete='m meta-tree'
+alias i8moni='m monitoring-table'
 alias i8ne='m environment-bootstrap'
 alias i8nedo='m network-dns-remove'
 alias i8nedose='m network-dns-setup'

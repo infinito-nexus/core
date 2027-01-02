@@ -236,8 +236,6 @@ roles/web-app-suitecrm/templates/site_url.php.j2
 roles/web-app-taiga/templates/design/infinito-design.js.j2
 roles/web-app-taiga/templates/settings/config.append.py.j2
 roles/web-app-taiga/templates/settings/urls.py.j2
-roles/web-app-wazuh/files/shell/certs-entrypoint.sh
-roles/web-app-wazuh/files/shell/indexer-entrypoint.sh
 roles/web-app-weblate/templates/javascript.js.j2
 roles/web-app-wordpress/files/shell/core/copy.sh
 roles/web-app-wordpress/files/shell/core/seed.sh

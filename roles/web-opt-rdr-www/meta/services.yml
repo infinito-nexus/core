@@ -11,6 +11,15 @@ rdr-www:
       enabled: false
   prefered_flavor: origin
   lifecycle: beta
+  monitoring:
+    tier: none
+    log: none
+    profile: full
+    login_probe: false
+    reasons:
+      tier: it only hands its addresses to web-opt-rdr-domains, which sends browsers on
+      log: the requests stand in the log of the front proxy under the app the address leads to
+      login_probe: it only sends a browser on to another address, there are no accounts
   min_storage: "50MB"
   cpus: "0.1"
   mem_reservation: "32m"

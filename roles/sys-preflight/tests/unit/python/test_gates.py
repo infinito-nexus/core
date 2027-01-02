@@ -26,7 +26,7 @@ DOCKER_CHECKS = ("networks", "containers", "volumes", "pools", "ports")
 BARE_HOST = {
     "DOCKER_IN_CONTAINER": False,
     "preflight_container_cli": {"stat": {"exists": True}},
-    "preflight_network_ownership": {"recreatable": []},
+    "preflight_network_ownership": {"recreatable": [], "stacks": []},
 }
 
 
@@ -113,10 +113,16 @@ class TestCheckSwitches(unittest.TestCase):
         )
 
     def test_a_drifted_network_is_readdressed_after_every_check(self):
-        drifted = {"recreatable": [{"name": "wazuh", "owners": ["wazuh"]}]}
-        included = self._included(self._switches(), preflight_network_ownership=drifted)
-        before = included[: included.index("readdress")]
-        self.assertEqual(sorted(before), sorted(self._role_checks()))
+        for drifted in (
+            {"recreatable": [{"name": "wazuh", "owners": ["wazuh"]}], "stacks": []},
+            {"recreatable": [], "stacks": [{"stack": "wazuh"}]},
+        ):
+            with self.subTest(drifted=drifted):
+                included = self._included(
+                    self._switches(), preflight_network_ownership=drifted
+                )
+                before = included[: included.index("networks/readdress")]
+                self.assertEqual(sorted(before), sorted(self._role_checks()))
 
 
 class TestAssertGate(unittest.TestCase):

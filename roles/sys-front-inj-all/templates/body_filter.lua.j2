@@ -88,7 +88,7 @@ if ngx.ctx.gunzip and whole ~= "" then
 end
 
 {% if (lookup('config', application_id, 'services.tor.enabled', False) | bool) and (domain | network_of) == 'tor' %}
-{% set _mirror_origins = lookup('applications') | external_asset_origins(application_id, DOMAIN_PRIMARY) %}
+{% set _mirror_origins = lookup('applications', lazy=True) | external_asset_origins(application_id, DOMAIN_PRIMARY) %}
 {% set _mirror_base = lookup('tls', 'web-svc-mirror', 'url.origin') %}
 {% for origin in _mirror_origins %}
 do

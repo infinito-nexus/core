@@ -1,0 +1,23 @@
+---
+name: decoder/infinito-application/0
+metadata:
+  title: Line of an application
+  description: Reads the name of the application, its line, the time it was written and what happened from what the agent of a host sends
+check: starts_with($event.original, "{\"infinito\"")
+parse|event.original:
+  - <_line/json>
+normalize:
+  - map:
+      - event.kind: event
+      - service.name: $_line.infinito.application
+      - process.name: $_line.infinito.source
+      - event.action: $_line.infinito.event
+      - event.outcome: $_line.infinito.outcome
+      - event.start: $_line.time
+      - source.ip: $_line.infinito.address
+      - source.address: $_line.infinito.network
+      - container.name: $_line.infinito.instance
+      - container.image.name: $_line.infinito.image
+      - vulnerability.id: $_line.infinito.vulnerability
+      - message: $_line.message
+      - event.original: delete()

@@ -1,0 +1,17 @@
+---
+# Param: wazuh_agents_hosts  inventory names of the hosts to resolve
+- name: "🔍 Resolve the addresses the hosts dial from"
+  ansible.builtin.command:
+    argv: "{{ ['getent', 'ahosts', dialled] + (hostvars[item].get('applications') | wazuh_mesh_addresses(item)) }}"
+  vars:
+    dialled: "{{ hostvars[item].ansible_host if hostvars[item].ansible_host is defined else item }}"
+  loop: "{{ wazuh_agents_hosts }}"
+  register: wazuh_agent_hosts
+  changed_when: false
+  failed_when: wazuh_agent_hosts.rc not in [0, 2]
+  check_mode: false
+
+- name: "📄 Load the ruleset naming of svc-net-firewall"
+  ansible.builtin.include_vars:
+    file: "{{ lookup('path_absolute', 'roles/svc-net-firewall/vars/main.yml') }}"
+    name: wazuh_agents_firewall

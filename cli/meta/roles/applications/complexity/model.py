@@ -276,7 +276,7 @@ def compute_complexity_rows(
     tested = set(lifecycles) if lifecycles else set(TESTED_LIFECYCLES)
     truth = truth_predicate(include_group_names=include_group_names)
     forward, reverse = build_graphs(roles_dir, truth=truth)
-    variants = get_variants(roles_dir=roles_dir)
+    variants = get_variants(roles_dir=roles_dir, readonly=True)
     names = [
         role_dir.name
         for role_dir in sorted(p for p in roles_dir.iterdir() if p.is_dir())
@@ -339,7 +339,7 @@ def compute_variant_complexity_rows(
     truth = truth_predicate(include_group_names=include_group_names)
     forward, reverse = build_graphs(roles_dir, truth=truth)
     registry = build_service_registry(roles_dir)
-    variants = get_variants(roles_dir=roles_dir)
+    variants = get_variants(roles_dir=roles_dir, readonly=True)
     compose_apps = _tested_apps("compose", tested)
     swarm_apps = _tested_apps("swarm", tested)
     host_apps = _tested_apps("host", tested)

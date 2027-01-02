@@ -10,6 +10,12 @@ litellm:
   shared: true # nocheck: dynamic-flag
   provides: litellm_ui
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: proxy
+    profile: full
+    login_probe: true
+    reasons: {}
   login:
     method:
       sso:

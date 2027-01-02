@@ -29,6 +29,14 @@ tor-smtp: # nocheck: category-modes
   mem_limit: 128m
   pids_limit: 64
   lifecycle: alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: false
+    reasons:
+      profile: its other lines say who writes mail to whom
+      login_probe: it takes mail only from the mail server of the platform and has no accounts
 
 # nocheck: variants-coverage the role has a single variant, and the guide edge is not a dimension of it: a second round would differ only by the README replay
 docs:

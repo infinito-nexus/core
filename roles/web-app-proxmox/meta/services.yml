@@ -42,6 +42,12 @@ proxmox:
   mem_limit: 6g
   pids_limit: 4096
   lifecycle: pre-alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   # nocheck: architecture-pin  Reason: both flavors need hardware virtualization, and the arm64 CI runners have no /dev/kvm; the pinned installer ISO proxmox-ve_9.2-1.iso and the launcher's qemu-system-x86 are the amd64 builds
   architectures:
     - amd64

@@ -49,3 +49,8 @@ jobs:
         if: failure() || cancelled()
         shell: bash
         run: ./scripts/github/runner/dump_state.sh "runner-smoke failure"
+
+      - name: ⏱️ Warn when the job nears its time limit
+        if: always()
+        continue-on-error: true
+        run: python3 -m utils.github.time_limit call-test-runner-smoke.yml

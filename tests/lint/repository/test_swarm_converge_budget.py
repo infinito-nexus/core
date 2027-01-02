@@ -32,7 +32,7 @@ from . import PROJECT_ROOT
 
 COMPOSE = PROJECT_ROOT / "roles" / "sys-svc-compose"
 CALLERS = (
-    COMPOSE / "handlers" / "swarm.yml",
+    COMPOSE / "tasks" / "utils" / "startup" / "converged.yml",
     COMPOSE / "tasks" / "utils" / "post_deploy.yml",
 )
 GATE = COMPOSE / "files" / "shell" / "swarm" / "stack_ready.sh"

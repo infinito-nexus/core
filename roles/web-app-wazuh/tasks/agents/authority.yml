@@ -1,0 +1,7 @@
+---
+- name: "🔍 Read the fingerprint of the authority the manager is signed by"
+  ansible.builtin.command:
+    argv: [openssl, x509, -in, "{{ [WAZUH_CERTS_DIR_HOST, 'root-ca.pem'] | path_join }}", -noout, -fingerprint, -sha256]
+  register: wazuh_agents_authority
+  changed_when: false
+  check_mode: false

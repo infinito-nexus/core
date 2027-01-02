@@ -3,6 +3,7 @@ set -euo pipefail
 
 : "${STACK:?STACK env var is required}"
 : "${FATAL_GRACE:?FATAL_GRACE env var is required}"
+: "${STEADY_SECONDS:?STEADY_SECONDS env var is required}"
 : "${DEPLOY_SINCE:=}"
 : "${DEPLOYED_SERVICES:=}"
 
@@ -21,34 +22,10 @@ is_completed_oneshot() {
 	' <<<"$ps"
 }
 
-report_tasks() {
-	local ps rows
-	if ! ps=$(timeout 15 docker service ps --no-trunc \
-		--format '{{.Name}} desired={{.DesiredState}} current={{.CurrentState}} error={{.Error}}' "$1" 2>&1); then
-		printf '  %s: docker service ps failed: %s\n' "$1" "$ps" >&2
-		return 0
-	fi
-	rows="$(printf '%s\n' "$ps" | head -10)"
-	[ -n "${rows}" ] || return 0
-	printf '%s\n' "${rows}" | sed 's/^/  /' >&2
-	report_task_states "$1"
-}
-
-report_task_states() {
-	local ids inspect
-	if ! ids=$(timeout 15 docker service ps --no-trunc --format '{{.ID}}' "$1" 2>/dev/null); then
-		return 0
-	fi
-	ids="$(printf '%s\n' "${ids}" | head -10 | tr '\n' ' ')"
-	[ -n "${ids// /}" ] || return 0
-	# shellcheck disable=SC2086
-	if ! inspect=$(timeout 15 docker inspect --type task ${ids} \
-		--format '{{.ID}} state={{.Status.State}} since={{.Status.Timestamp}} msg={{.Status.Message}}' 2>&1); then
-		printf '  %s: task state dump failed: %s\n' "$1" "${inspect}" >&2
-		return 0
-	fi
-	[ -n "${inspect}" ] || return 0
-	printf '%s\n' "${inspect}" | sed 's/^/    /' >&2
+name_for_diagnosis() {
+	printf 'diagnose:' >&2
+	printf ' label=com.docker.swarm.service.name=%s' "$@" >&2
+	printf '\n' >&2
 }
 
 churned_past_grace() {
@@ -72,7 +49,7 @@ has_fatal_task() {
 		{
 			if (ended[$1]) next
 			newest = !seen[$1]++
-			if ($3 == "") { if (!newest) ended[$1] = 1; next }
+			if ($3 == "") { if (!newest || $2 ~ /^Running/) ended[$1] = 1; next }
 			waits = $3 ~ /dial tcp .*(connection refused|i\/o timeout|no route to host)/ || (!grace && $3 ~ /nodes? not available for new tasks/)
 			if (newest && $2 ~ /^(Rejected|Pending)/ && !waits) fatal = 1
 			if (++errs[$1] >= 3 && grace) fatal = 1
@@ -112,6 +89,21 @@ running_current_spec() {
 	printf '%s\n' "$states" | awk '/^Running/ { n++ } END { print n + 0 }'
 }
 
+replaced_a_failed_task_just_now() {
+	local ps
+	ps=$(timeout 15 docker service ps --no-trunc \
+		--format '{{.Name}}|{{.CurrentState}}|{{.Error}}' "$1" 2>/dev/null) || return 0
+	awk -F'|' -v steady="$STEADY_SECONDS" '
+		!seen[$1]++ {
+			split($2, state, " ")
+			fresh[$1] = $2 ~ /^Running less than a second/ || ($2 ~ /^Running [0-9]+ seconds? / && state[2] < steady)
+			next
+		}
+		fresh[$1] && $3 != "" { flapping = 1 }
+		END { exit flapping ? 0 : 1 }
+	' <<<"$ps"
+}
+
 if ! services=$(timeout 15 docker stack services --format '{{.Name}} {{.Replicas}}' "$STACK"); then
 	echo "not converged: docker stack services failed or timed out for ${STACK}" >&2
 	exit 1
@@ -119,7 +111,9 @@ fi
 
 mapfile -t service_names < <(printf '%s\n' "$services" | awk 'NF {print $1}')
 latched=""
+latched_names=()
 updating=""
+updating_names=()
 unknown=""
 if [ ${#service_names[@]} -gt 0 ]; then
 	if ! update_states=$(inspect_update_states "${service_names[@]}"); then
@@ -134,18 +128,22 @@ if [ ${#service_names[@]} -gt 0 ]; then
 		if [ "$state" = "completed" ] && started_before_deploy "$started" &&
 			deploy_touched "$name"; then
 			updating="${updating} ${name}(pending)"
+			updating_names+=("$name")
 			continue
 		fi
 		case "$state" in
 		none | completed) ;;
 		paused | rollback_paused | rollback_started | rollback_completed)
 			latched="${latched} ${name}(${state})"
+			latched_names+=("$name")
 			;;
 		updating)
 			updating="${updating} ${name}(${state})"
+			updating_names+=("$name")
 			;;
 		*)
 			unknown="${unknown} ${name}(${state})"
+			updating_names+=("$name")
 			;;
 		esac
 	done <<<"$update_states"
@@ -153,10 +151,7 @@ fi
 
 if [ -n "$latched" ]; then
 	echo "update latched:${latched}; it cannot leave this state without another stack deploy" >&2
-	printf '%s\n' "$latched" | tr ' ' '\n' | sed 's/(.*//' | while read -r svc; do
-		[ -n "$svc" ] || continue
-		report_tasks "$svc"
-	done
+	name_for_diagnosis "${latched_names[@]}"
 	exit 2
 fi
 
@@ -167,34 +162,32 @@ fi
 
 if [ -n "$updating" ]; then
 	echo "not converged: rolling update still in flight:${updating}" >&2
-	printf '%s\n' "$updating" | tr ' ' '\n' | sed 's/(.*//' | while read -r svc; do
-		[ -n "$svc" ] || continue
-		report_tasks "$svc"
-	done
+	name_for_diagnosis "${updating_names[@]}"
 	exit 1
 fi
 
-not_running=""
+not_running=()
 while read -r name reps; do
 	[ -n "$name" ] || continue
 	if awk -v r="$reps" 'BEGIN { split(r, a, "/"); exit (a[1] == a[2]) ? 0 : 1 }'; then
 		desired=$(awk -v r="$reps" 'BEGIN { split(r, a, "/"); print a[2] }')
-		[ "$(running_current_spec "$name")" = "$desired" ] && continue
+		[ "$(running_current_spec "$name")" = "$desired" ] &&
+			! replaced_a_failed_task_just_now "$name" && continue
 	fi
 	is_completed_oneshot "$name" && continue
-	not_running="$not_running $name"
+	not_running+=("$name")
 done <<<"$services"
 
-if [ -n "$not_running" ]; then
-	echo "not converged:$not_running" >&2
+if [ ${#not_running[@]} -gt 0 ]; then
+	echo "not converged: ${not_running[*]}" >&2
 	fatal=0
-	for svc in $not_running; do
-		report_tasks "$svc"
+	for svc in "${not_running[@]}"; do
 		if has_fatal_task "$svc"; then
 			echo "stuck: $svc" >&2
 			fatal=1
 		fi
 	done
+	name_for_diagnosis "${not_running[@]}"
 	if [ "$fatal" -ne 0 ]; then
 		exit 2
 	fi
@@ -202,8 +195,3 @@ if [ -n "$not_running" ]; then
 fi
 
 printf '%s\n' "$services" | sed 's/^/  converged: /' >&2
-if [ ${#service_names[@]} -gt 0 ]; then
-	for svc in "${service_names[@]}"; do
-		report_task_states "$svc"
-	done
-fi

@@ -13,6 +13,13 @@ file:
   pids_limit: 128
   min_storage: "1GB"
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: proxy
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: everybody can fetch the files, there are no accounts
 matomo:
   bond: 1
   enabled: "{{ 'web-app-matomo' in group_names }}"

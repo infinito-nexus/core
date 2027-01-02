@@ -46,7 +46,11 @@ class LookupModule(LookupBase):
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)
-        ).run([], variables=vars_)[0]
+        ).run(
+            [],
+            variables=vars_,
+            every_role="the closure follows the services of every role",
+        )[0]
         try:
             included = reachable_roles(
                 applications,

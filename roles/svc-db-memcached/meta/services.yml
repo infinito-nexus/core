@@ -33,6 +33,13 @@ memcached:
       # nocheck: onion-flag  the session cache speaks an unauthenticated text protocol and is read only by app containers on the role network
       memcached: false
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: it has no accounts, only services of the platform use it
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
 tor:
   bond: 0.5

@@ -41,6 +41,14 @@ agent-orchestrator:
     - svc-db-postgres
     - svc-ai-litellm
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: false
+    reasons:
+      profile: its lines say who gets a message through which channel
+      login_probe: a caller shows a token, nobody signs in here with a password
 
 # nocheck: shared
 # nocheck: dynamic-flag

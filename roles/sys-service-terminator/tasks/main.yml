@@ -1,4 +1,5 @@
 ---
+# nocheck: run-once
 - name: "📐 Normalize final run list"
   ansible.builtin.set_fact:
     system_service_run_list: >-

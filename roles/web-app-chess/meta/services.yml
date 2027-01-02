@@ -49,6 +49,13 @@ chess:
   proxy:
     service_key: chess
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: it has no accounts of its own, players come from other servers
 design:
   bond: 1
   enabled: "{{ 'web-svc-design' in group_names }}"

@@ -3,15 +3,18 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+import unittest.mock as mock
 from pathlib import Path
 
 from ansible.errors import AnsibleError
 
+from plugins.lookup import tor_ports
 from plugins.lookup.tor_ports import (
     LookupModule,
     collect_exposed_ports,
     collect_onion_ports,
 )
+from tests.utils.recording_applications import RecordingApplications
 from utils.cache.reset import _reset_cache_for_tests
 from utils.cache.yaml import dump_yaml_str
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
@@ -384,6 +387,43 @@ class TestTorPortsLookup(unittest.TestCase):
             roles_dir=str(self.roles_dir),
         )[0]
         self.assertEqual(result, [])
+
+    def _run_on(self, applications: RecordingApplications, **kwargs) -> list:
+        loader = mock.MagicMock()
+        loader.get.return_value.run.return_value = [applications]
+        with mock.patch.object(tor_ports, "lookup_loader", loader):
+            return self.lookup.run(
+                [], variables={"group_names": ["web-app-gitea"]}, **kwargs
+            )[0]
+
+    def test_only_the_deployed_applications_are_read(self) -> None:
+        for host_mode in (False, True):
+            applications = RecordingApplications(
+                self._apps(
+                    **{
+                        "web-app-gitea": {
+                            "gitea": {
+                                "ports": {
+                                    "local": {"ssh": 2201},
+                                    "onion": {"ssh": True},
+                                }
+                            }
+                        },
+                        "web-app-hugo": {"hugo": {"ports": {"local": {"ssh": 2202}}}},
+                    }
+                )
+            )
+            with self.subTest(host_mode=host_mode):
+                self._run_on(applications, host_mode=host_mode)
+                self.assertEqual({"web-app-gitea"}, set(applications.read))
+
+    def test_a_failing_render_forwards_nothing_outside_host_mode(self) -> None:
+        applications = RecordingApplications(
+            {"web-app-gitea": AnsibleError("a variable of the render")}
+        )
+        self.assertEqual([], self._run_on(applications))
+        with self.assertRaisesRegex(AnsibleError, "of the render"):
+            self._run_on(applications, host_mode=True)
 
     def test_empty_group_names(self) -> None:
         result = self.lookup.run([], variables={}, roles_dir=str(self.roles_dir))[0]

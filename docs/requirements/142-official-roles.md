@@ -123,16 +123,16 @@ Proof tiers: `[unit]` a unit test or lint, `[ci]` a CI run, `[host]` the operato
 ### Names and placement
 
 - [ ] A role with a normal name and a marker under `roles/` that the registry lists is pulled, deployed and tested like an in-tree role. `[unit]`
-- [ ] The pull writes each placed path into `.git/info/exclude` and removes it again on clean; the tracked `.gitignore` is never changed. `[unit]`
-- [ ] A committed role directory that carries a marker fails a lint. `[unit]`
-- [ ] Name precedence follows D15, with messages naming the role and the fix. `[unit]`
-- [ ] `web-app-cst-*` still pulls, with one deprecation warning per role. `[unit]`
+- [x] The pull writes each placed path into `.git/info/exclude` and removes it again on clean; the tracked `.gitignore` is never changed. `[unit]`
+- [x] A committed role directory that carries a marker fails a lint. `[unit]`
+- [x] Name precedence follows D15, with messages naming the role and the fix. `[unit]`
+- [x] `web-app-cst-*` still pulls, with one deprecation warning per role. `[unit]`
 
 ### Registry
 
-- [ ] `meta/official_roles.yml` replaces `meta/custom_roles.yml`; every reader and the updater use the new name. `[unit]`
-- [ ] Missing or malformed new fields stop validation naming the role and field; `status` and `license` take only allowed values. `[unit]`
-- [ ] `bundled: false` entries are listed and not pulled unless a host joins the group of the plain name; then the pull fetches the registry pin, and `custom` or `source` on that name still collides. `[unit]`
+- [x] `meta/official_roles.yml` replaces `meta/custom_roles.yml`; every reader and the updater use the new name. `[unit]`
+- [x] Missing or malformed new fields stop validation naming the role and field; `status` and `license` take only allowed values. `[unit]`
+- [x] `bundled: false` entries are listed and not pulled unless a host joins the group of the plain name; then the pull fetches the registry pin, and `custom` or `source` on that name still collides. `[unit]`
 
 ### Fork of an official role (proposal)
 
@@ -149,17 +149,17 @@ Proof tiers: `[unit]` a unit test or lint, `[ci]` a CI run, `[host]` the operato
 
 ### create
 
-- [ ] `python -m cli.contributing.role.repository render` renders a complete `i8-role-<name>` tree for every role type from a manifest; the licence is mandatory. `[unit]`
-- [ ] A rendered repository passes `audit` without findings. `[unit]`
+- [x] `python -m cli.contributing.role.repository render` renders a complete `i8-role-<name>` tree for every role type from a manifest; the licence is mandatory. `[unit]`
+- [x] A rendered repository passes `audit` without findings. `[unit]`
 
 ### verify and hashes
 
 - [ ] `call-role-verify.yml` is a `workflow_call` that checks out core at the caller's pin, places the caller's role, computes the role's job list with core's axis logic, runs every job and uploads `job-list.json`. `[ci]`
-- [ ] `python -m cli.contributing.role.verify` checks the three hashes of D6 and fails on any drift. `[unit]`
+- [x] `python -m cli.contributing.role.verify` checks the three hashes of D6 and fails on any drift. `[unit]`
 
 ### audit and submit
 
-- [ ] `audit` reports every finding class of the Approach with exit code 1 and none on a clean repository. `[unit]`
+- [x] `audit` reports every finding class of the Approach with exit code 1 and none on a clean repository. `[unit]`
 - [ ] `submit` writes the registry entry from the role repository at a tag and opens nothing itself; the core submission job checks tag/commit, licence, audit, verify run and hashes. `[unit]` `[ci]`
 
 ### Update loop
@@ -174,11 +174,11 @@ Proof tiers: `[unit]` a unit test or lint, `[ci]` a CI run, `[host]` the operato
 
 ### Catalog
 
-- [ ] README overview and Sphinx list every registry role with link, tag, core version, licence and status. `[unit]`
+- [x] README overview and Sphinx list every registry role with link, tag, core version, licence and status. `[unit]`
 
 ### Skills
 
-- [ ] `i8-role-create`, `i8-role-audit`, `i8-role-submit` route to routines that call the CLIs above. `[unit]`
+- [x] `i8-role-create`, `i8-role-audit`, `i8-role-submit` route to routines that call the CLIs above. `[unit]`
 
 ## Operator actions (outside the repository)
 

@@ -60,6 +60,12 @@ matomo:
   proxy:
     service_key: matomo
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   oidc:
     authentication_name: "{{ OIDC.BUTTON_TEXT }}"
     authorize_url: "{{ OIDC.CLIENT.AUTHORIZE_URL }}"

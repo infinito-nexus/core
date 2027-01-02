@@ -1,0 +1,41 @@
+---
+# Param: wazuh_marker  the text to look for
+# Param: wazuh_marker_expected  the applications that wrote it
+# Param: wazuh_marker_tries  how often to look
+# Param: wazuh_agents_wait  mapping with the seconds between two tries (delay)
+- name: "🔎 Look for the marker of {{ inventory_hostname }}"
+  vars:
+    wazuh_marker_buckets: >-
+      {{ (wazuh_marker_search.stdout[:-3] | from_json).get('aggregations', {}).get('applications', {}).get('buckets', [])
+         | map(attribute='key') | list if wazuh_marker_search.stdout[-3:] == '200' else [] }}
+  block:
+    - name: "🔎 Search the events of the last hour for the marker of {{ inventory_hostname }}"
+      ansible.builtin.shell:
+        cmd: "{{ WAZUH_INDEXER_SECURITY_CURL }} -X POST -d @- {{ (WAZUH_INDEXER_URL ~ '/wazuh-events-v5-*/_search') | quote }}"
+        stdin: "{{ wazuh_marker_query | to_json }}"
+      vars:
+        wazuh_marker_query:
+          size: 0
+          query:
+            bool:
+              filter:
+                - match_phrase:
+                    message: "{{ wazuh_marker }}"
+                - range:
+                    "@timestamp":
+                      gte: now-1h
+          aggs:
+            applications:
+              terms:
+                field: service.name
+                size: 1000
+      register: wazuh_marker_search
+      changed_when: false
+      failed_when: false
+      retries: "{{ wazuh_marker_tries }}"
+      delay: "{{ wazuh_agents_wait.delay }}"
+      until: wazuh_marker_expected | difference(wazuh_marker_buckets) | length == 0
+
+    - name: "📥 Keep the applications the marker was found for"
+      ansible.builtin.set_fact:
+        wazuh_marker_seen: "{{ wazuh_marker_buckets }}"

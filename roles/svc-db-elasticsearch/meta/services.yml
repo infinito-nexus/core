@@ -31,6 +31,13 @@ elasticsearch:
       # nocheck: onion-flag  the index is queried by the search backends of the apps sharing this stack, never by a client off the node
       elasticsearch: false
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: an error quotes the document or the search of the role that sent it
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
 tor:
   bond: 0.5

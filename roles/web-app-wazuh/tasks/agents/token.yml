@@ -1,0 +1,25 @@
+---
+# Param: wazuh_agents_address  host name or address the host dials the manager at
+# Param: wazuh_agents_token_ttl  time the host has to spend the token
+# Param: wazuh_agents_wait  mapping with the tries (retries) and the seconds between them (delay)
+- name: "🎫 Let the manager mint a token for {{ inventory_hostname }}"
+  block:
+    - name: "🎫 Mint a token for one enrolment"
+      ansible.builtin.shell: >-
+        container exec {{ WAZUH_MANAGER_CONTAINER_ADDRESS }}
+        /var/wazuh-manager/bin/wazuh-manager-authd --create-enrollment-token --embed-ca --max-uses 1
+        --ttl {{ wazuh_agents_token_ttl | quote }}
+        --address {{ wazuh_agents_address | quote }}
+        --port {{ WAZUH_AGENT_PORT | string | quote }}
+        --description {{ inventory_hostname | quote }}
+      register: wazuh_agents_token
+      changed_when: true
+      retries: "{{ wazuh_agents_wait.retries }}"
+      delay: "{{ wazuh_agents_wait.delay }}"
+      until: wazuh_agents_token.rc == 0
+      throttle: 1
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  rescue:
+    - name: "❌ Say why the manager mints no token for {{ inventory_hostname }}" # nocheck: rescue-masked-answer minting runs under no_log when credentials are masked, so the refusal of the manager is lost unless this re-raise names it
+      ansible.builtin.fail:
+        msg: "{{ inventory_hostname }} has no active Wazuh agent, the manager mints no token: {{ ansible_failed_result.stderr }}"

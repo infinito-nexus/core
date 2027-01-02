@@ -63,6 +63,13 @@ xmpp:
   run_after:
     - svc-db-openldap
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines say who writes to whom
   min_storage: 241MB
   cpus: "0.5"
   mem_reservation: 256m

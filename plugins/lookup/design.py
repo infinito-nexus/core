@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import ChainMap
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -40,13 +41,15 @@ class LookupModule(LookupBase):
                      flavor is full
     """
 
-    def _sub(self, name: str, terms: list, variables: dict[str, Any]) -> Any:
+    def _sub(
+        self, name: str, terms: list, variables: dict[str, Any], **kwargs: Any
+    ) -> Any:
         plugin = lookup_loader.get(
             name,
             loader=getattr(self, "_loader", None),
             templar=getattr(self, "_templar", None),
         )
-        return plugin.run(terms, variables=variables)[0]
+        return plugin.run(terms, variables=variables, **kwargs)[0]
 
     def _designs(
         self,
@@ -87,7 +90,15 @@ class LookupModule(LookupBase):
         if not root:
             raise AnsibleError("design: 'playbook_dir' is unavailable")
 
-        applications = self._sub("applications", [], variables)
+        payload = self._sub("applications", [], variables, lazy=True)
+        applications = ChainMap(
+            {
+                role: payload[role]
+                for role in (DESIGN_ROLE, application_id)
+                if role in payload
+            },
+            payload,
+        )
         registry = build_service_registry_from_roles_dir(Path(str(root)) / "roles")
         try:
             branding = resolve_branding(

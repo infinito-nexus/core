@@ -43,7 +43,11 @@
       - "--config.file={{ ALERTMANAGER_CONFIG_DOCKER }}"
       - "--storage.path={{ lookup('volume', 'web-app-prometheus', 'alertmanager_data').target }}"
     {{ lookup('container_volumes', service_name) | indent(4) }}
+    {% if IS_COMPOSE_MODE %}
+    {{ lookup('container_networks', provider_self_alias=False) | from_yaml | combine({'networks': {application_id | entity_name: {'ipv4_address': ALERTMANAGER_ADDRESS}}}, recursive=True) | to_nice_yaml(indent=2) | indent(4) }}
+    {% else %}
     {{ lookup('container_networks', provider_self_alias=False) | indent(4) }}
+    {% endif %}
 
   {% set service_name = 'cadvisor' %}
   {{ service_name }}:

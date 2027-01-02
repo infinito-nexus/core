@@ -40,6 +40,7 @@ from plugins.filter.swarm_ingress_guard import (
 from utils.cache.files import iter_project_files, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.networks.tor_egress import plan as tor_egress_plan
+from utils.roles.applications.wazuh.agents import agent_sources
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
@@ -128,6 +129,20 @@ def _proxmox_variables() -> dict:
     }
 
 
+def _wazuh_variables() -> dict:
+    """
+    Returns:
+        The wazuh fragment's inputs: a stand-in agent port, and one stand-in
+        host per family shaped by the role's own ``agent_sources``.
+    """
+    return {
+        "WAZUH_AGENT_PORT": 8699,
+        "wazuh_agent_addresses": agent_sources(
+            ["192.0.2.9 STREAM node-2\n2001:db8::9 STREAM\n"]
+        ),
+    }
+
+
 COMMON = {
     "FIREWALL_TABLE": TABLE,
     "TOR_EGRESS_CLIENT_CIDRS": ["127.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
@@ -164,6 +179,7 @@ COMMON = {
     "SWARM_ONION_GUARDED_PORTS": [389, 3306],
     **_incus_variables(),
     **_proxmox_variables(),
+    **_wazuh_variables(),
 }
 
 MODES = ("compose", "swarm")

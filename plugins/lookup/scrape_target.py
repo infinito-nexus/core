@@ -64,7 +64,7 @@ class LookupModule(LookupBase):
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)
-        ).run([], variables=vars_)[0]
+        ).run([], variables=vars_, lazy=True)[0]
 
         port = port_override or _as_str(
             get(

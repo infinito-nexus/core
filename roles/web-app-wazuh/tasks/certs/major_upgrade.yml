@@ -11,25 +11,7 @@
     wazuh_certs_copy: "{{ WAZUH_CERTS_DIR_HOST }}-{{ wazuh_certs_recorded.split() | last }}"
 
 - name: "⏹️ Take down the Wazuh stack of the previous major version"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-preflight/tasks/networks/remove_stack.yml') }}"
+  vars:
+    swarm_stack_name: "{{ application_id | entity_name }}"
   when: wazuh_certs_stack.stdout | trim | length > 0
-  block:
-    - name: "⏹️ Remove the services of the old Wazuh stack and keep its volumes"
-      ansible.builtin.command:
-        argv:
-          - container
-          - stack
-          - rm
-          - "{{ application_id | entity_name }}"
-      changed_when: true
-
-    - name: "⏳ Wait until the containers and networks of the old Wazuh stack are gone"
-      ansible.builtin.command:
-        argv: "{{ ['container'] + item + ['--quiet', '--filter', 'label=com.docker.stack.namespace=' ~ (application_id | entity_name)] }}"
-      loop:
-        - [ps]
-        - [network, ls]
-      register: wazuh_certs_old_stack
-      until: wazuh_certs_old_stack.rc == 0 and wazuh_certs_old_stack.stdout | trim | length == 0
-      retries: 60
-      delay: 5
-      changed_when: false

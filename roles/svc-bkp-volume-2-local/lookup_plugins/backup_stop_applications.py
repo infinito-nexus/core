@@ -7,6 +7,8 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
+from utils.roles.applications.config import get
+
 
 def _stops_for_backup(svc: Any) -> bool:
     """
@@ -42,10 +44,12 @@ def stop_applications(
         ``backup.stop_required: true``.
     """
     found: set[str] = set()
-    for application_id, app in applications.items():
-        if application_id not in deployed or not isinstance(app, Mapping):
+    for application_id in applications:
+        if application_id not in deployed:
             continue
-        services = app.get("services")
+        services = get(
+            applications, application_id, "services", strict=False, default=None
+        )
         if not isinstance(services, Mapping):
             continue
         if any(_stops_for_backup(svc) for svc in services.values()):
@@ -75,7 +79,7 @@ class LookupModule(LookupBase):
             "applications",
             loader=self._loader,
             templar=getattr(self, "_templar", None),
-        ).run([], variables=vars_)[0]
+        ).run([], variables=vars_, lazy=True)[0]
         deployed = vars_.get("group_names")
         if not isinstance(deployed, (list, tuple)):
             raise AnsibleError(

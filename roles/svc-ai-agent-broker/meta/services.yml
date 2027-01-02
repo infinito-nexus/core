@@ -42,6 +42,14 @@ agent-broker:
   guide_companions:
     - svc-ai-ollama
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: false
+    reasons:
+      profile: an error can quote the answer of an agent
+      login_probe: the chat and the agents show a key, nobody signs in here with a password
 
 # nocheck: shared
 # nocheck: dynamic-flag

@@ -1,0 +1,148 @@
+---
+- name: an error of the Pixelfed code
+  line:
+    infinito: &pixelfed
+      application: web-app-pixelfed
+      source: web-app-pixelfed
+    time: "2026-12-29T08:26:40Z"
+    message: '[2026-10-23 07:00:00] production.ERROR: Unable to resolve remote actor {"exception":"[object] (Exception(code: 0): failed)"}'
+  fields:
+    service.name: web-app-pixelfed
+    log.level: ERROR
+  rules:
+    - "{{ service.name }}: The Pixelfed code reports an error"
+- name: an error the Pixelfed code cannot live with
+  line:
+    infinito: *pixelfed
+    time: "2026-12-29T08:26:40Z"
+    message: '[2026-10-23 07:00:00] development.CRITICAL: Disk full {"path":"/var/www/storage"}'
+  fields:
+    log.level: CRITICAL
+  rules:
+    - "{{ service.name }}: The Pixelfed code cannot go on"
+- name: an error of the database behind Pixelfed
+  line:
+    infinito: *pixelfed
+    time: "2026-12-29T08:26:40Z"
+    message: '[2026-10-23 07:00:00] production.ERROR: SQLSTATE[HY000] [2002] Connection refused (Connection: mysql, SQL: select * from `users` limit 1)'
+  fields:
+    log.level: ERROR
+    error.code: SQLSTATE[HY000]
+  rules:
+    - "{{ service.name }}: The database refuses a statement of Pixelfed"
+- name: an error of the Pixelfed code that quotes one of the database
+  line:
+    infinito: *pixelfed
+    time: "2026-12-29T08:26:40Z"
+    message: '[2026-10-23 07:00:00] production.ERROR: Job failed {"exception":"SQLSTATE[HY000] [2002] Connection refused"}'
+  fields:
+    log.level: ERROR
+    error.code: null
+  rules:
+    - "{{ service.name }}: The Pixelfed code reports an error"
+- name: a sign-in at Pixelfed, which only counts
+  line:
+    infinito: &visited
+      application: web-app-pixelfed
+      source: web-app-pixelfed
+      address: 203.0.113.5
+      network: 203.0.113.5
+    time: "2026-12-29T08:26:40Z"
+    message: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/login?[REDACTED]","headers":{"User-Agent":["curl/8.14.1"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":302,"resp_headers":{}}'
+  fields:
+    service.name: web-app-pixelfed
+    http.request.method: POST
+    http.response.status_code: 302
+    url.path: /login
+    source.address: 203.0.113.5
+- name: a password that is reset by link
+  line:
+    infinito: *visited
+    time: "2026-12-29T08:26:40Z"
+    message: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/password/reset","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":302,"resp_headers":{}}'
+  fields:
+    url.path: /password/reset
+  rules:
+    - "{{ service.name }}: Attempt to reset a Pixelfed password by link"
+- name: a password Pixelfed does not reset
+  line:
+    infinito: *visited
+    time: "2026-12-29T08:26:40Z"
+    message: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/password/reset","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":419,"resp_headers":{}}'
+  fields:
+    url.path: /password/reset
+    http.response.status_code: 419
+- name: a change in the administration of Pixelfed
+  line:
+    infinito: *visited
+    time: "2026-12-29T08:26:40Z"
+    message: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/i/admin/users/modlogs/5","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":302,"resp_headers":{}}'
+  fields:
+    url.path: /i/admin/users/modlogs/5
+  rules:
+    - "{{ service.name }}: Attempt to change something in the Pixelfed administration"
+- name: a stranger the administration of Pixelfed turns away
+  line:
+    infinito: *visited
+    time: "2026-12-29T08:26:40Z"
+    message: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"POST","host":"picture.infinito.example","uri":"/i/admin/users/modlogs/5","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":404,"resp_headers":{}}'
+  fields:
+    url.path: /i/admin/users/modlogs/5
+    http.response.status_code: 404
+- name: a request the Pixelfed API refuses, which only counts
+  line:
+    infinito: *visited
+    time: "2026-12-29T08:26:40Z"
+    message: '{"level":"info","ts":1796971478.5,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/timelines/home?[REDACTED]","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1310,"status":401,"resp_headers":{}}'
+  fields:
+    service.name: web-app-pixelfed
+    http.response.status_code: 401
+    url.path: /api/v1/timelines/home
+    source.address: 203.0.113.5
+- name: a visitor Pixelfed slows down
+  line:
+    infinito: *visited
+    time: "2026-12-29T08:26:40Z"
+    message: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/api/v1/timelines/public","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":429,"resp_headers":{}}'
+  fields:
+    http.response.status_code: 429
+  rules:
+    - "{{ service.name }}: Pixelfed slows a visitor down"
+- name: a browser that calls itself a sign-in
+  line:
+    infinito: *visited
+    time: "2026-12-29T08:26:40Z"
+    message: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/","headers":{"User-Agent":["Mozilla \"method\":\"POST\",\"uri\":\"/login\",\"status\":429"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":200,"resp_headers":{}}'
+  fields:
+    http.request.method: GET
+    url.path: /
+- name: a path that looks like a line of the Pixelfed code
+  line:
+    infinito: *visited
+    time: "2026-12-29T08:26:40Z"
+    message: '{"level":"info","ts":1796971477.0067363,"logger":"http.log.access.log0","msg":"handled request","request":{"remote_ip":"203.0.113.5","remote_port":"51234","client_ip":"203.0.113.5","proto":"HTTP/1.1","method":"GET","host":"picture.infinito.example","uri":"/[2026-10-23 07:00:00] production.CRITICAL: x","headers":{"User-Agent":["Mozilla/5.0"]}},"bytes_read":0,"user_id":"","duration":0.0123,"size":1446,"status":404,"resp_headers":{}}'
+  fields:
+    log.level: null
+    http.response.status_code: 404
+- name: the start of the web server
+  line:
+    infinito: *pixelfed
+    time: "2026-12-29T08:26:40Z"
+    message: '{"level":"info","ts":1796971470.5,"logger":"frankenphp","msg":"FrankenPHP started","php_version":"8.3.20","num_threads":4}'
+  fields:
+    service.name: web-app-pixelfed
+    url.path: null
+- name: a line of the start script
+  line:
+    infinito: *pixelfed
+    time: "2026-12-29T08:26:40Z"
+    message: '+ cp -R storage.skel/app storage.skel/framework storage.skel/logs storage/'
+  fields:
+    service.name: web-app-pixelfed
+- name: a harmless line that quotes a bad one
+  line:
+    infinito: *pixelfed
+    time: "2026-12-29T08:26:40Z"
+    message: '[2026-10-23 07:00:00] production.INFO: Webfinger lookup {"subject":"[2026-10-23 07:00:00] production.CRITICAL: forged"}'
+  fields:
+    log.level: INFO

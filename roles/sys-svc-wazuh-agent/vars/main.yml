@@ -1,0 +1,64 @@
+---
+WAZUH_AGENT_ROLE: "sys-svc-wazuh-agent"
+WAZUH_AGENT_APPLICATION: "web-app-wazuh"
+WAZUH_AGENT_SETTINGS: "{{ lookup('config', WAZUH_AGENT_ROLE, 'services.svc-wazuh-agent') }}"
+WAZUH_AGENT_MANAGER_HOSTS: "{{ groups.get(WAZUH_AGENT_APPLICATION) or [] }}"
+WAZUH_AGENT_PACKAGED: "{{ ansible_facts.os_family != 'Archlinux' }}"
+
+WAZUH_AGENT_HOME: "/var/ossec"
+WAZUH_AGENT_CONFIG: "{{ WAZUH_AGENT_HOME }}/etc/ossec.conf"
+WAZUH_AGENT_CONFIG_ASIDE: "{{ WAZUH_AGENT_HOME }}/etc/infinito-ossec.conf"
+WAZUH_AGENT_OPTIONS: "{{ WAZUH_AGENT_HOME }}/etc/local_internal_options.conf"
+WAZUH_AGENT_KEYS: "{{ WAZUH_AGENT_HOME }}/etc/client.keys"
+WAZUH_AGENT_STAMP: "{{ WAZUH_AGENT_HOME }}/etc/infinito-enrolment.json"
+WAZUH_AGENT_STARTED: "{{ WAZUH_AGENT_HOME }}/etc/infinito-started"
+WAZUH_AGENT_WRITTEN: "{{ wazuh_agent_files.results | map(attribute='checksum') | join(' ') }}"
+WAZUH_AGENT_INCOMING: "{{ WAZUH_AGENT_HOME }}/var/incoming"
+WAZUH_AGENT_STATE_FILE: "{{ WAZUH_AGENT_HOME }}/var/run/wazuh-agentd.state"
+WAZUH_AGENT_ACCOUNT: "wazuh"
+WAZUH_AGENT_SOURCE_FILES: "{{ 'wazuh-agent' | wazuh_source_files(ansible_facts) }}"
+
+WAZUH_AGENT_RELAY_DIR: "{{ [DIR_SCRIPTS_SYSTEMCTL, 'wazuh-relay'] | path_join }}"
+WAZUH_AGENT_RELAY_SETTINGS: "{{ [WAZUH_AGENT_RELAY_DIR, 'settings.json'] | path_join }}"
+WAZUH_AGENT_RELAY_RUNTIME: "/run/wazuh-relay"
+WAZUH_AGENT_RELAY_STATE: "{{ [WAZUH_AGENT_RELAY_RUNTIME, 'state.json'] | path_join }}"
+WAZUH_AGENT_RELAY_SOCKET: "/run/wazuh-relay.sock"
+WAZUH_AGENT_RELAY_UNITS: [wazuh-relay.service, wazuh-relay.socket]
+WAZUH_AGENT_WATCH_NAME: "wazuh-watch"
+WAZUH_AGENT_WATCH_DIR: "{{ [DIR_SCRIPTS_SYSTEMCTL, WAZUH_AGENT_WATCH_NAME] | path_join }}"
+WAZUH_AGENT_WATCH_SETTINGS: "{{ [WAZUH_AGENT_WATCH_DIR, 'settings.json'] | path_join }}"
+WAZUH_AGENT_WATCH_STATE_DIR: "{{ ['/var/lib', WAZUH_AGENT_WATCH_NAME] | path_join }}"
+WAZUH_AGENT_WATCH_STATE: "{{ [WAZUH_AGENT_WATCH_STATE_DIR, 'state.json'] | path_join }}"
+WAZUH_AGENT_WATCH_UNIT: "{{ WAZUH_AGENT_WATCH_NAME }}.service"
+WAZUH_AGENT_WATCH_METRIC: "{{ [DIR_METRICS_TEXTFILE, 'infinito_deploy.' ~ inventory_hostname ~ '.prom'] | path_join }}"
+WAZUH_AGENT_UNITS: "{{ WAZUH_AGENT_RELAY_UNITS + [WAZUH_AGENT_WATCH_UNIT] }}"
+WAZUH_AGENT_DIRS: "{{ [WAZUH_AGENT_RELAY_DIR, WAZUH_AGENT_RELAY_RUNTIME, WAZUH_AGENT_WATCH_DIR, WAZUH_AGENT_WATCH_STATE_DIR] }}"
+WAZUH_AGENT_UNIT_DIR: "{{ DIR_SYSTEM_SERVICE }}"
+WAZUH_AGENT_UNIT_DROPIN: "10-wazuh-agent.conf"
+WAZUH_AGENT_APPLICATIONS: "{{ lookup('wazuh_ruleset', scope='deployment').applications }}"
+WAZUH_AGENT_UNIT_APPLICATIONS: >-
+  {{ lookup('wazuh_ruleset', scope='host').applications | selectattr('unit') | items2dict(key_name='unit', value_name='application') }}
+
+WAZUH_AGENT_REACHABLE: >-
+  {{ lookup('wazuh_ruleset', scope=('deployment' if IS_SWARM_MODE | bool else 'host'), reachable=True).applications }}
+WAZUH_AGENT_DEPLOYED: "{{ lookup('deployment').whitelist or groups | list }}"
+WAZUH_AGENT_MARKED: >-
+  {{ (WAZUH_AGENT_REACHABLE | selectattr('log', 'eq', 'stdout') | list
+      + WAZUH_AGENT_REACHABLE | rejectattr('log', 'eq', 'stdout') | selectattr('application', 'in', group_names) | list)
+     | selectattr('application', 'in', WAZUH_AGENT_DEPLOYED) | list }}
+WAZUH_AGENT_MARKED_ELSEWHERE: >-
+  {{ ansible_play_hosts | map('extract', hostvars, 'wazuh_marker_here') | select('defined') | flatten | unique if IS_SWARM_MODE | bool else [] }}
+WAZUH_AGENT_NAMES_THE_MISSING: "{{ not (IS_SWARM_MODE | bool) or (inventory_hostname == WAZUH_AGENT_MANAGER_HOST and ansible_limit is not defined) }}"
+
+WAZUH_AGENT_CHECKER: "sys-ctl-hlth-wazuh-agent"
+WAZUH_AGENT_CHECKER_DIR: "{{ [DIR_SCRIPTS_SYSTEMCTL, WAZUH_AGENT_CHECKER] | path_join }}"
+WAZUH_AGENT_WATCHES: "{{ WAZUH_AGENT_PACKAGED | bool and WAZUH_AGENT_SETTINGS.state == 'present' }}"
+
+WAZUH_AGENT_MANAGER_HOST: >-
+  {{ STACK_HOST if IS_SWARM_MODE | bool
+     else (inventory_hostname if inventory_hostname in WAZUH_AGENT_MANAGER_HOSTS else WAZUH_AGENT_MANAGER_HOSTS | first) }}
+WAZUH_AGENT_PAUSED: "{{ wazuh_agents_pause.stdout | trim == 'stopped' }}"
+WAZUH_AGENT_MANAGER_NAME: >-
+  {{ lookup('mesh_address', inventory_hostname, peer=WAZUH_AGENT_MANAGER_HOST) or WAZUH_AGENT_MANAGER_HOST }}
+WAZUH_AGENT_MANAGER_PORT: "{{ hostvars[WAZUH_AGENT_MANAGER_HOST].get('applications') | wazuh_agent_port }}"
+WAZUH_AGENT_ENDPOINT: "{{ WAZUH_AGENT_MANAGER_NAME | wazuh_endpoint_host }}:{{ WAZUH_AGENT_MANAGER_PORT }}/wazuh-manager/"

@@ -1,0 +1,14 @@
+---
+metadata:
+  title: "{{ service.name }}: Attempt to change something in the Pixelfed administration"
+  description: A request that writes went to a page of the administration and was not turned away
+level: low
+tags: [attack.persistence, attack.t1098]
+detection:
+  condition: written and not refused
+  written:
+    service.name: web-app-pixelfed
+    http.request.method: [POST, PUT, PATCH, DELETE]
+    url.path|startswith: /i/admin/
+  refused:
+    http.response.status_code: [401, 403, 404, 419, 422]

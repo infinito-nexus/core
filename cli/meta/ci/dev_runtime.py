@@ -19,6 +19,7 @@ from utils.distros import (
     dev_runtime_images,
     distro_of_dev_runtime_image,
 )
+from utils.security.engine import SCANNERS, databases_for
 from utils.symbol_glossary import to_emoji
 
 TRACKS = ("compose", "swarm")
@@ -45,31 +46,37 @@ def image_label(image: str) -> str:
 
 
 def workspace_matrix(images: list[str], mode: str, run: int) -> list[dict[str, str]]:
-    """Assign exactly one workspace track to every dev-runtime image.
+    """Assign one workspace track and one vulnerability engine to every image.
 
     Args:
         images: dev-runtime images, in SPOT order.
         mode: ``compose`` or ``swarm`` to pin every image to that track,
             ``rotate`` to split the images across both.
         run: run number; its parity flips a rotated split, so two consecutive
-            runs cover both tracks on every image.
+            runs cover both tracks on every image, and it moves the engine of
+            every image, so three consecutive runs cover every engine.
 
     Returns:
-        One ``{"image", "track", "icon", "label"}`` entry per image.
+        One ``{"image", "track", "icon", "label", "engine", "databases"}``
+        entry per image; ``databases`` are the ones the engine reads, joined
+        by blanks.
     """
     tracks = (
         [mode] * len(images)
         if mode in TRACKS
         else [TRACKS[(index + run) % len(TRACKS)] for index in range(len(images))]
     )
+    engines = [SCANNERS[(index + run) % len(SCANNERS)] for index in range(len(images))]
     return [
         {
             "image": image,
             "track": track,
             "icon": to_emoji(track),
             "label": image_label(image),
+            "engine": engine,
+            "databases": " ".join(databases_for(engine)),
         }
-        for image, track in zip(images, tracks, strict=True)
+        for image, track, engine in zip(images, tracks, engines, strict=True)
     ]
 
 
@@ -84,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
         "--image", required=True, help="Matrix image, e.g. fedora:latest."
     )
     matrix = commands.add_parser(
-        "matrix", help="Print {image, track} pairs for the workspace matrix."
+        "matrix", help="Print one entry per image for the workspace matrix."
     )
     matrix.add_argument(
         "--mode",

@@ -47,6 +47,14 @@ def _server_imports() -> list[str]:
     return sorted(set(modules))
 
 
+def _staged_modules() -> list[str]:
+    return [
+        library.removesuffix(".py").removesuffix("/__init__").replace("/", ".")
+        for library in VARS["AGENT_ORCHESTRATOR_LIBS"]
+        if library.endswith(".py")
+    ]
+
+
 def _stage(build: Path) -> None:
     for relative in VARS["AGENT_ORCHESTRATOR_LIBS"]:
         target = build / relative
@@ -64,6 +72,12 @@ class TestImageContents(unittest.TestCase):
     def test_the_staged_files_load_every_routine_and_server_import(self) -> None:
         modules = _server_imports()
         self.assertIn("utils.orchestrator.scheduler", modules)
+        self._load(modules)
+
+    def test_every_staged_module_finds_what_it_imports(self) -> None:
+        self._load(_staged_modules())
+
+    def _load(self, modules: list[str]) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             build = Path(tmp)
             _stage(build)

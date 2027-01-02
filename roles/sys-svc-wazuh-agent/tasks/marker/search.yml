@@ -1,0 +1,13 @@
+---
+- name: "🔎 Search the markers of {{ inventory_hostname }} in Wazuh"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/manager.yml"
+  vars:
+    wazuh_agent_manager_file: marked.yml
+    wazuh_marker_tries: "{{ WAZUH_AGENT_SETTINGS.marker.tries }}"
+    wazuh_marker_expected: >-
+      {{ wazuh_marker_stations | dict2items
+         | rejectattr('value.station', 'in', ['paused', 'elsewhere', 'nowhere']) | map(attribute='key') | list }}
+
+- name: "📥 Keep which applications Wazuh sees"
+  ansible.builtin.set_fact:
+    wazuh_marker_found: "{{ wazuh_marker_found | union(wazuh_marker_seen) }}"

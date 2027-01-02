@@ -12,6 +12,17 @@ nfs-server:
   export_base: /srv/nfs
   flavor: ganesha
   lifecycle: beta
+  monitoring:
+    tier: 0
+    log:
+      ganesha: unit:nfs-ganesha.service
+      kernel: unit:nfs-server.service
+    profile: events
+    login_probe: false
+    reasons:
+      tier: none of the staged attacks fits, because the role has no web address, no sign-in and no container
+      profile: its lines name files of every role, and a file name can say what is in the file
+      login_probe: hosts are let in by their address, there are no accounts
   enabled: true
   shared: true
   bond: 1

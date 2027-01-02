@@ -76,6 +76,12 @@ romm:
   run_after:
     - web-app-keycloak
   lifecycle: alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   library:
     root: ""
     uploads: false

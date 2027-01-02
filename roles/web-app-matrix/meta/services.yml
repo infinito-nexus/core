@@ -247,6 +247,13 @@ matrix:
     - web-app-keycloak
     - web-app-email
   lifecycle: beta
+  monitoring:
+    tier: 2
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines say who writes to whom
   min_storage: "1GB"
   log_level: info
   upload:

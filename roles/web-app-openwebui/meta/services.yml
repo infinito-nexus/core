@@ -80,6 +80,13 @@ openwebui:
     - web-app-keycloak
     - web-app-matomo
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines may quote what people ask a model
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag — DB engine, covered by role-local integration tests
 redis:

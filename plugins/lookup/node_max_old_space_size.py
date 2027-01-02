@@ -109,7 +109,7 @@ class LookupModule(LookupBase):
         variables = variables or getattr(self._templar, "available_variables", {}) or {}
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=templar
-        ).run([], variables=variables)[0]
+        ).run([], variables=variables, lazy=True)[0]
 
         return [
             node_max_old_space_size(

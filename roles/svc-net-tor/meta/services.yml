@@ -89,6 +89,13 @@ tor: # nocheck: category-modes
   mem_limit: 256m
   pids_limit: 128
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: it forwards connections and has no accounts
 
 docs:
   bond: 0.5

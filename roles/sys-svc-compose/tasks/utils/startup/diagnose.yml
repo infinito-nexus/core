@@ -1,0 +1,40 @@
+---
+# Param: diagnose_subject  - what did not come up, the first words of the failure message
+# Param: diagnose_gate     - registered result of the failed readiness gate, whose verdict opens the message
+# Param: diagnose_targets  - `container ps` filters, one per service to diagnose
+# Param: diagnose_nodes    - inventory hosts that may hold a container of them
+- name: "🩺 Diagnose {{ diagnose_subject }}"
+  vars:
+    _diagnose_script: "{{ lookup('path_absolute', 'roles/sys-svc-compose/files/shell/diagnose.sh') }}"
+    _diagnose_filters: "{{ diagnose_targets | map('quote') | join(' ') }}"
+  environment:
+    JOURNAL_LINES: "{{ lookup('config', 'sys-svc-compose', 'services.svc-compose.diagnose.journal_lines') }}"
+    TASK_ROWS: "{{ lookup('config', 'sys-svc-compose', 'services.svc-compose.diagnose.task_rows') }}"
+    CALL_TIMEOUT: "{{ lookup('config', 'sys-svc-compose', 'services.svc-compose.diagnose.call_timeout') }}"
+    REDACTOR: "{{ lookup('file', lookup('path_absolute', 'roles/sys-ctl-hlth-container/files/python/redact.py')) }}"
+    REDACTION_RULES: "{{ {'replacement': LOG_REDACTION_REPLACEMENT, 'rules': LOG_REDACTION_RULES} | to_json }}"
+  block:
+    - name: "🩺 Read the swarm task states of {{ diagnose_subject }}"
+      ansible.builtin.script: "{{ _diagnose_script }} tasks {{ _diagnose_filters }}"
+      register: _diagnose_tasks
+      changed_when: false
+      failed_when: false
+      ignore_unreachable: true
+      ignore_errors: true
+      delegate_to: "{{ STACK_HOST }}"
+
+    - name: "🩺 Read the containers and the journal of {{ diagnose_subject }}"
+      ansible.builtin.script: "{{ _diagnose_script }} containers {{ _diagnose_filters }}"
+      loop: "{{ diagnose_nodes }}"
+      loop_control:
+        loop_var: diagnose_node
+      register: _diagnose_containers
+      changed_when: false
+      failed_when: false
+      ignore_unreachable: true
+      ignore_errors: true
+      delegate_to: "{{ diagnose_node }}"
+
+    - name: "🛑 Fail, because {{ diagnose_subject }} did not come up"
+      ansible.builtin.fail:
+        msg: "{{ _diagnose_containers.results | diagnosis_report(diagnose_subject, diagnose_gate, _diagnose_tasks) }}"

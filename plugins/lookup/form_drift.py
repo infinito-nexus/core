@@ -73,7 +73,13 @@ class LookupModule(LookupBase):
         application_id, current = str(terms[0]), terms[1]
         templar = getattr(self, "_templar", None)
         variables = variables or getattr(templar, "available_variables", {}) or {}
-        applications = self._spot("applications", [], variables, **kwargs)
+        applications = self._spot(
+            "applications",
+            [],
+            variables,
+            every_role="the report hides the credentials of every role",
+            **kwargs,
+        )
         application = applications.get(application_id)
         managed = application.get("forms") if isinstance(application, Mapping) else None
         if not isinstance(managed, Mapping):

@@ -1,0 +1,8 @@
+---
+system_service_id: sys-ctl-hlth-wazuh-agent
+HLTH_WAZUH_AGENT_DIR: "{{ [DIR_SCRIPTS_SYSTEMCTL, system_service_id] | path_join }}"
+HLTH_WAZUH_AGENT_SETTINGS: "{{ [HLTH_WAZUH_AGENT_DIR, 'settings.json'] | path_join }}"
+HLTH_WAZUH_AGENT_MANAGER: "{{ [HLTH_WAZUH_AGENT_DIR, 'manager.json'] | path_join }}"
+HLTH_WAZUH_AGENT_CHECK: "{{ lookup('config', system_service_id, 'services.wazuh-agent.check') }}"
+HLTH_WAZUH_AGENT_TIMER: "{{ lookup('unit_name', system_service_id, suffix='.timer') }}"
+HLTH_WAZUH_AGENT_UNITS: ["{{ HLTH_WAZUH_AGENT_TIMER }}", "{{ lookup('unit_name', system_service_id) }}"]

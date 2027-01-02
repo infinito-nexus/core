@@ -33,6 +33,14 @@ coturn:
         start: 20000
         end: 39999
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: false
+    reasons:
+      profile: its other lines say who talks to whom
+      login_probe: apps hand out short-lived passes made from a shared secret, there are no accounts
 gateway:
   image: nginx
   version: 1.31.11-alpine

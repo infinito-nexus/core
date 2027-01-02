@@ -1,0 +1,35 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "🛑 Take no state but present and absent"
+  ansible.builtin.include_tasks: utils/state.yml
+
+- name: "⚠️ {{ inventory_hostname }} stays without a Wazuh agent"
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: Wazuh does not watch {{ inventory_hostname }}. The vendor has no agent package
+      for {{ ansible_facts.distribution }}.
+  when: not (WAZUH_AGENT_PACKAGED | bool)
+
+- name: "🛰️ Bring what belongs to Wazuh on {{ inventory_hostname }} into the wanted state"
+  when: WAZUH_AGENT_PACKAGED | bool or inventory_hostname == WAZUH_AGENT_MANAGER_HOST
+  block:
+    - name: "⏯️ Leave the agents alone while their manager is paused"
+      ansible.builtin.include_tasks: utils/pause.yml
+
+    - name: "🛰️ Follow the state the inventory asks for"
+      when: not (WAZUH_AGENT_PAUSED | bool)
+      block:
+        - name: "⏳ Wait until no other program holds the packages of {{ inventory_hostname }}"
+          ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/apt/lock.yml') }}"
+          when: ansible_facts.os_family == 'Debian'
+
+        - name: "🛰️ Watch {{ inventory_hostname }} with a Wazuh agent"
+          ansible.builtin.include_tasks: 01_present.yml
+          when: WAZUH_AGENT_WATCHES | bool
+
+        - name: "🧹 Take the Wazuh agent off {{ inventory_hostname }}"
+          ansible.builtin.include_tasks: 02_absent.yml
+          when:
+            - WAZUH_AGENT_PACKAGED | bool
+            - WAZUH_AGENT_SETTINGS.state == 'absent'

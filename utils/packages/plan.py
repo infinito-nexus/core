@@ -16,10 +16,10 @@ from utils.github.variant.pools import ARCHITECTURES
 from utils.packages.calls import (
     GENERIC_PACKAGE,
     STATE_ABSENT,
-    STATE_PRESENT,
     ModuleCall,
     package_call,
 )
+from utils.packages.pin import PINNED_PACKAGE, pinned_call
 from utils.packages.schema import (
     SOURCE_AUR,
     SOURCE_BUILD,
@@ -92,8 +92,9 @@ def build_plan(spec: PackageSpec, state: str) -> list[ModuleCall]:
     if not names:
         return []
 
+    install = _install_call(spec, names, state)
     if state == STATE_ABSENT:
-        return [package_call(names, STATE_ABSENT)]
+        return [install]
 
     if spec.source == SOURCE_AUR:
         return aur_calls(names)
@@ -115,8 +116,14 @@ def build_plan(spec: PackageSpec, state: str) -> list[ModuleCall]:
         raise ValueError(f"source '{spec.source}' requires a 'repo' block")
 
     if spec.repo:
-        return repository_calls(spec.repo, names)
-    return [package_call(names, STATE_PRESENT)]
+        return repository_calls(spec.repo, install)
+    return [install]
+
+
+def _install_call(spec: PackageSpec, names: list[str], state: str) -> ModuleCall:
+    if spec.version is None:
+        return package_call(names, state)
+    return pinned_call(names, state, spec.version, spec.allow_downgrade)
 
 
 def _plain(plan: list[ModuleCall]) -> bool:
@@ -130,6 +137,10 @@ def _plain(plan: list[ModuleCall]) -> bool:
     return len({call.args["state"] for call in plan}) == 1
 
 
+def is_pinned(plan: list[ModuleCall]) -> bool:
+    return any(call.module == PINNED_PACKAGE for call in plan)
+
+
 def merge_plans(plans: list[list[ModuleCall]]) -> list[list[ModuleCall]]:
     """Fold the plans that only call the host's package manager into one plan.
 
@@ -138,19 +149,25 @@ def merge_plans(plans: list[list[ModuleCall]]) -> list[list[ModuleCall]]:
     order survives: a bootstrap package still installs before the names it
     unlocks. Every other plan follows unchanged, in request order.
 
+    A pinned plan runs before all of them. A plain package that depends on a
+    pinned one would otherwise bring its newest version in first, and the pin
+    would refuse to move it down.
+
     Args:
         plans: one plan per package id, in request order.
 
     Returns:
-        one merged plan per state the plain plans bring their names into,
-        then every other plan.
+        the pinned plans, then one merged plan per state the plain plans
+        bring their names into, then every other plan.
     """
     groups: dict[str, list[list[ModuleCall]]] = {}
     for plan in plans:
         if _plain(plan):
             groups.setdefault(plan[-1].args["state"], []).append(plan)
-    return [_merge(group) for group in groups.values()] + [
-        plan for plan in plans if not _plain(plan)
+    return [
+        *(plan for plan in plans if is_pinned(plan)),
+        *(_merge(group) for group in groups.values()),
+        *(plan for plan in plans if not _plain(plan) and not is_pinned(plan)),
     ]
 
 

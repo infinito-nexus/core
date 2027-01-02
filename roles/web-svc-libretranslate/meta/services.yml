@@ -29,6 +29,13 @@ libretranslate:
   guide_companions:
     - svc-ai-libretranslate-engine
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: an error can quote the text somebody wants translated
   cpus: "0.2"
   mem_reservation: 64m
   mem_limit: 128m

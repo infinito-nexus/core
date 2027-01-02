@@ -3,16 +3,22 @@
 
 from __future__ import annotations
 
+import contextlib
+import os
+import types
 import unittest
+import unittest.mock
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from ansible._internal._datatag._tags import TrustedAsTemplate
 from ansible.module_utils._internal._datatag import AnsibleTagHelper
 
+from utils.cache import parsed
 from utils.cache.yaml import (
     TaggedValue,
     _reset_cache_for_tests,
+    _signature,
     dump_yaml,
     invalidate,
     load_yaml,
@@ -77,6 +83,147 @@ class TestLoadYaml(unittest.TestCase):
         path.write_text("real: yes\n", encoding="utf-8")
         second = load_yaml(path)
         self.assertEqual(second, {"real": True})
+
+
+class TestResolvedNames(unittest.TestCase):
+    """The resolved name is kept per spelling and inode, never per spelling alone."""
+
+    def setUp(self) -> None:
+        _reset_cache_for_tests()
+        self.addCleanup(_reset_cache_for_tests)
+        self._tmp = TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name).resolve()
+        self.first = self.tmp / "first" / "v.yml"
+        self.second = self.tmp / "second" / "v.yml"
+        for value, path in enumerate((self.first, self.second), start=1):
+            path.parent.mkdir()
+            path.write_text(f"v: {value}\n", encoding="utf-8")
+            os.utime(path, ns=(1, 1))
+
+    def test_a_repeated_read_resolves_its_path_once(self):
+        with unittest.mock.patch(
+            "utils.cache.yaml._path_key", side_effect=str
+        ) as resolve:
+            self.assertIs(load_yaml(self.first), load_yaml(str(self.first)))
+            resolve.assert_called_once()
+            _reset_cache_for_tests()
+            load_yaml(self.first)
+            self.assertEqual(2, resolve.call_count)
+
+    def test_a_rewrite_of_the_same_size_loads_anew(self):
+        self.assertEqual({"v": 1}, load_yaml(self.first))
+        self.first.write_text("v: 5\n", encoding="utf-8")
+        os.utime(self.first, ns=(2, 2))
+        self.assertEqual({"v": 5}, load_yaml(self.first))
+
+    def test_an_unreadable_directory_is_no_missing_file(self):
+        with (
+            unittest.mock.patch.object(Path, "stat", side_effect=PermissionError(13)),
+            self.assertRaises(PermissionError),
+        ):
+            load_yaml(self.first, default_if_missing={})
+
+    def test_a_symlink_pointed_elsewhere_loads_its_new_target(self):
+        link = self.tmp / "link.yml"
+        link.symlink_to(self.first)
+        self.assertEqual({"v": 1}, load_yaml(link))
+        link.unlink()
+        link.symlink_to(self.second)
+        self.assertEqual({"v": 2}, load_yaml(link))
+
+    def test_a_file_that_got_the_inode_of_the_first_resolves_anew(self):
+        link = self.tmp / "link.yml"
+        names, cache = [], {}
+        for changed, target in enumerate((self.first, self.second)):
+            link.unlink(missing_ok=True)
+            link.symlink_to(target)
+            stat = types.SimpleNamespace(
+                st_dev=1, st_ino=7, st_ctime_ns=changed, st_mtime_ns=1, st_size=5
+            )
+            names.append(_signature(link, stat, cache)[0])
+        self.assertEqual([str(self.first), str(self.second)], names)
+
+    def test_a_relative_path_follows_the_working_directory(self):
+        with contextlib.chdir(self.first.parent):
+            self.assertEqual({"v": 1}, load_yaml("v.yml"))
+        with contextlib.chdir(self.second.parent):
+            self.assertEqual({"v": 2}, load_yaml("v.yml"))
+
+    def test_a_replaced_file_with_the_same_stamp_and_size_loads_anew(self):
+        link = self.tmp / "link.yml"
+        link.symlink_to(self.first)
+        self.assertEqual({"v": 1}, load_yaml(link))
+        self.assertEqual({"v": 1}, load_yaml(self.first))
+        self.first.write_text("v: 3\n", encoding="utf-8")
+        os.utime(self.first, ns=(1, 1))
+        invalidate(link)
+        self.assertEqual({"v": 3}, load_yaml(self.first))
+        self.assertEqual({"v": 3}, load_yaml(link))
+
+    def test_invalidate_reaches_the_name_a_moved_file_was_loaded_under(self):
+        link = self.tmp / "link.yml"
+        link.symlink_to(self.first)
+        load_yaml(link)
+        moved = self.tmp / "moved.yml"
+        self.first.rename(moved)
+        link.unlink()
+        link.symlink_to(moved)
+        moved.write_text("v: 4\n", encoding="utf-8")
+        os.utime(moved, ns=(1, 1))
+        invalidate(moved)
+        self.assertEqual({"v": 4}, load_yaml(link))
+
+    def _rename_the_directory_of_the_first(self) -> Path:
+        """
+        Returns:
+            a spelling that was read as ``self.first`` and names the same file
+            in the renamed directory now.
+        """
+        link = self.tmp / "link"
+        link.symlink_to(self.first.parent)
+        load_yaml(link / "v.yml")
+        moved = self.tmp / "moved"
+        self.first.parent.rename(moved)
+        link.unlink()
+        link.symlink_to(moved)
+        self.first.parent.mkdir()
+        return link / "v.yml"
+
+    def _write_first(self, content: str, stamp: int) -> None:
+        self.first.write_text(content, encoding="utf-8")
+        os.utime(self.first, ns=(stamp, stamp))
+
+    def test_an_invalidated_name_no_longer_stands_for_the_file_it_had(self):
+        renamed = self._rename_the_directory_of_the_first()
+        self._write_first("v: 7\n", stamp=1)
+        invalidate(self.first)
+        self.assertEqual({"v": 7}, load_yaml(self.first))
+        self.assertEqual({"v": 1}, load_yaml(renamed))
+
+    def test_a_reloaded_name_no_longer_stands_for_the_file_it_had(self):
+        renamed = self._rename_the_directory_of_the_first()
+        self._write_first("v: 10\n", stamp=2)
+        self.assertEqual({"v": 10}, load_yaml(self.first))
+        self._write_first("v: 7\n", stamp=1)
+        self.assertEqual({"v": 1}, load_yaml(renamed))
+        self.assertEqual({"v": 7}, load_yaml(self.first))
+
+    def test_each_loader_resolves_a_renamed_directory_for_itself(self):
+        renamed = self._rename_the_directory_of_the_first()
+        self._write_first("v: 7\n", stamp=1)
+        self.assertEqual({"v": 1}, load_yaml_tagged(renamed))
+        self.assertEqual({"v": 7}, load_yaml_tagged(self.first))
+
+    def test_a_dangling_symlink_counts_as_missing(self):
+        link = self.tmp / "link.yml"
+        link.symlink_to(self.tmp / "absent.yml")
+        self.assertEqual({"d": 1}, load_yaml(link, default_if_missing={"d": 1}))
+        with self.assertRaises(FileNotFoundError):
+            load_yaml(link)
+
+    def test_a_path_below_a_file_counts_as_missing(self):
+        self.assertEqual({}, load_yaml(self.first / "x.yml", default_if_missing={}))
 
 
 class TestLoadYamlAny(unittest.TestCase):
@@ -160,6 +307,23 @@ class TestInvalidate(unittest.TestCase):
         second = load_yaml(path)
         self.assertEqual(second["v"], 2)
         self.assertIsNot(first, second)
+
+    def test_invalidate_reaches_what_the_processes_of_a_test_run_share(self):
+        shared = self.enterContext(TemporaryDirectory())
+        self.enterContext(unittest.mock.patch.dict(os.environ, {parsed.FOLDER: shared}))
+        self.enterContext(
+            unittest.mock.patch.object(parsed, "ROLES_DIR", self.tmp.resolve())
+        )
+        for load in (load_yaml, load_yaml_tagged):
+            with self.subTest(load=load.__name__):
+                path = self.tmp / "x.yml"
+                path.write_text("v: 1\n", encoding="utf-8")
+                os.utime(path, ns=(7, 7))
+                self.assertEqual(1, load(path)["v"])
+                path.write_text("v: 2\n", encoding="utf-8")
+                os.utime(path, ns=(7, 7))
+                invalidate(path)
+                self.assertEqual(2, load(path)["v"])
 
     def test_invalidate_unknown_path_is_noop(self):
         path = self.tmp / "x.yml"

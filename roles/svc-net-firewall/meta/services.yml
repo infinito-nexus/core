@@ -10,6 +10,14 @@ firewall:
     swarm:
       enabled: false
   lifecycle: beta
+  monitoring:
+    tier: 0
+    log: unit:nftables.service
+    profile: full
+    login_probe: false
+    reasons:
+      tier: none of the staged attacks fits, because the role has no web address, no sign-in and no container
+      login_probe: a packet filter has no accounts
   min_storage: "50MB"
   cpus: "0.1"
   mem_reservation: "32m"

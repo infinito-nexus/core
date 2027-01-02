@@ -1,6 +1,7 @@
 # covers: .github/workflows/call-role-verify.yml group_vars/all/08_networks.yml roles/** templates/roles/licenses/** templates/roles/repository/** templates/roles/skeleton/** templates/roles/types/common/** templates/roles/types/system-service/** templates/roles/types/tooling/** templates/roles/types/user/**
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import unittest
 from pathlib import Path
@@ -11,6 +12,7 @@ from cli.contributing.role.skeleton.render import RenderError
 from utils.cache import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
+from utils.roles.applications.wazuh.monitoring import contract_errors, read_role
 from utils.roles.mapping import (
     ROLE_FILE_META_LICENSE,
     ROLE_FILE_META_MAIN,
@@ -28,6 +30,7 @@ from ._fixtures import (
     DEV_APPLICATION,
     OTHER_COMMIT,
     SYSTEM_SERVICE,
+    TOOLING,
     USER,
     RepositoryCase,
     manifest,
@@ -127,6 +130,28 @@ class TestCoreLints(RepositoryCase, unittest.TestCase):
                     role_is_invokable(parsed.role)
                     or role_has_required_by(parsed.role, roles)
                 )
+
+    def test_a_watched_role_declares_a_contract_that_never_expires(self):
+        cases = (
+            (APPLICATION, "web-app-notesexample", "stdout"),
+            (SYSTEM_SERVICE, "svc-bkp-notesexample", "unit:svc-bkp-notesexample"),
+            (TOOLING, "svc-opt-notesexample", "none"),
+        )
+        for base, name, log in cases:
+            with self.subTest(role=name):
+                self.setUp()
+                invokable = {key: base[key] for key in base if key != "required_by"}
+                root = self.render(manifest(invokable, role=name)) / "roles"
+                role = read_role(root / name)
+                self.assertEqual([], contract_errors(role, dt.date.max))
+                self.assertEqual(log, role.contract.log)
+
+    def test_a_role_outside_the_contract_declares_none(self):
+        for base in (SYSTEM_SERVICE, USER, TOOLING):
+            with self.subTest(role=base["role"]):
+                self.setUp()
+                root = self.render(manifest(base)) / "roles"
+                self.assertTrue(read_role(root / base["role"]).open)
 
     def test_a_reserved_yaml_word_stays_a_string_key(self):
         cases = (

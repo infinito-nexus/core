@@ -1253,6 +1253,10 @@ msgctxt "menu_bar:home"
 msgid "Home"
 msgstr ""
 
+msgctxt "role:sys-svc-wazuh-agent:description"
+msgid "Host-level Wazuh agent that joins every host of the inventory but the pure workstations to the Wazuh manager"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:sys-svc-journalctl:description"
 msgid "Host-level configuration for the systemd-journald logging daemon with retention limits and live log streaming"
@@ -2834,6 +2838,10 @@ msgstr "Unit de timer systemd lafi na abot yi na a abin calender na a yadda yi n
 msgctxt "role:sys-ctl-cln-docker:description"
 msgid "Systemd-driven cleanup service pruning anonymous Docker volumes plus images, containers, networks, and build cache"
 msgstr "Service pruned par Systemd-kraantara akraambo la maafi waaano ay Docker volumes yaakaare, lafaanin, ainaana, na faadhibi aad fikar"
+
+msgctxt "role:sys-ctl-hlth-wazuh-agent:description"
+msgid "Systemd-timed check from outside Wazuh that it still hears every host, with an alarm on another way than Wazuh itself"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:sys-ctl-hlth-container:description"

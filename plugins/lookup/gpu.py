@@ -87,7 +87,7 @@ class LookupModule(LookupBase):
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=templar
-        ).run([], variables=variables)[0]
+        ).run([], variables=variables, lazy=True)[0]
 
         wanted = resource_filter(
             applications, application_id, "gpu", service_name, False

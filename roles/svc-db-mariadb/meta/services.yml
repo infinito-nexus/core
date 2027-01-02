@@ -33,6 +33,13 @@ mariadb:
     internal:
       mariadb: 3306
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: a crash report quotes the statement that ran, whatever role sent it
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
 tor:
   bond: 0.5

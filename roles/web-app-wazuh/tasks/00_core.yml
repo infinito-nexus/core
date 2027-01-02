@@ -6,15 +6,21 @@
     name: svc-stack
     tasks_from: consumer/back.yml
 
+- name: "🕸️ Pre-create the Prometheus network the indexer reaches the Alertmanager on"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/network/create.yml') }}"
+  vars:
+    network_role_id: web-app-prometheus
+  when: WAZUH_ALERTMANAGER_ENABLED | bool
+
 - name: "📁 Ensure {{ WAZUH_CERTS_DIR_HOST }} exists for the cert-generator bind mount"
   ansible.builtin.file:
     path: "{{ WAZUH_CERTS_DIR_HOST }}"
     state: directory
-    mode: "0755"
+    mode: "0750"
 
-- name: "📄 Render node topology for wazuh-certs-generator"
+- name: "📄 Render the list of the certs Wazuh holds"
   stack_host_template:
-    src: certs.yml.j2
+    src: certs.list.j2
     dest: "{{ WAZUH_CERTS_CONFIG_HOST }}"
     mode: "0644"
   notify: compose-up
@@ -83,11 +89,20 @@
         - manager-entrypoint.sh
       notify: compose-up
 
-- name: "🔐 Pre-generate the Wazuh certs before the swarm stack deploys"
-  include_tasks: certs/swarm.yml
-  when:
-    - IS_STACK_HOST | bool
-    - IS_SWARM_MODE
+- name: "🔐 Prepare the certs and the agent port of Wazuh"
+  when: IS_STACK_HOST | bool
+  block:
+    - name: "🔐 Issue the Wazuh certs before the stack starts"
+      include_tasks: certs/issue.yml
+
+    - name: "🧱 Prepare the host ruleset the agent port is filtered by"
+      include_role:
+        name: svc-net-firewall
+      vars:
+        FIREWALL_FRAGMENT_ROLE: ""
+
+    - name: "🛡️ Admit only the hosts of the inventory to the agent port"
+      include_tasks: agents/port.yml
 
 - name: "🔧 Set vm.max_map_count for the Wazuh indexer (OpenSearch requirement)"
   ansible.builtin.include_role:
@@ -98,6 +113,17 @@
 
 - name: "🔄 Flush compose-up before front-proxy can shadow application_id"
   ansible.builtin.meta: flush_handlers
+
+- name: "🔐 Settle the certs of the running stack"
+  when: IS_STACK_HOST | bool
+  block:
+    - name: "🔐 Record that the stack runs with the issued certs"
+      ansible.builtin.file:
+        path: "{{ [WAZUH_CERTS_DIR_HOST, 'restart-pending'] | path_join }}"
+        state: absent
+
+    - name: "⏰ Report every Wazuh cert that is about to end"
+      include_tasks: certs/report.yml
 
 - name: "📂 Include front proxy for {{ application_id }}"
   include_role:
@@ -115,8 +141,8 @@
   ansible.builtin.shell:
     cmd: >- # nocheck: container-exec-resolver  WAZUH_INDEXER_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
       container exec {{ WAZUH_INDEXER_LOCAL_CID | quote }}
-      {{ lookup('timeout', 30) | curl }} -k -o /dev/null -w '%{http_code}'
-      {{ (WAZUH_INDEXER_INTERNAL_API_URL ~ '/_cluster/health') | quote }}
+      {{ lookup('timeout', 30) | curl }} {{ WAZUH_INDEXER_VERIFY }} -o /dev/null -w '%{http_code}'
+      {{ (WAZUH_INDEXER_URL ~ '/_cluster/health') | quote }}
   register: wazuh_indexer_ready
   until: (wazuh_indexer_ready.stdout | trim) in ['200', '401']
   retries: 60
@@ -128,8 +154,8 @@
   ansible.builtin.shell:
     cmd: >-
       container exec -i {{ WAZUH_INDEXER_CONTAINER_ADDRESS }}
-      {{ lookup('timeout', 30) | curl }} -k -o /dev/null -w '%{http_code}' -K -
-      {{ (WAZUH_INDEXER_INTERNAL_API_URL ~ '/_plugins/_security/authinfo') | quote }}
+      {{ lookup('timeout', 30) | curl }} {{ WAZUH_INDEXER_VERIFY }} -o /dev/null -w '%{http_code}' -K -
+      {{ (WAZUH_INDEXER_URL ~ '/_plugins/_security/authinfo') | quote }}
     stdin: "user = {{ (item.username ~ ':' ~ item.password) | to_json(ensure_ascii=False) }}"
   loop:
     - username: "{{ WAZUH_INDEXER_MANAGER_USERNAME }}"
@@ -168,8 +194,8 @@
   ansible.builtin.shell:
     cmd: >- # nocheck: container-exec-resolver  WAZUH_INDEXER_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
       container exec -i {{ WAZUH_INDEXER_LOCAL_CID | quote }}
-      {{ lookup('timeout', 30) | curl }} -fS -k -H @-
-      {{ (WAZUH_INDEXER_INTERNAL_API_URL ~ '/_cluster/health') | quote }}
+      {{ lookup('timeout', 30) | curl }} -fS {{ WAZUH_INDEXER_VERIFY }} -H @-
+      {{ (WAZUH_INDEXER_URL ~ '/_cluster/health') | quote }}
     stdin: "Authorization: Basic {{ (WAZUH_INDEXER_ADMIN_USERNAME ~ ':' ~ WAZUH_INDEXER_ADMIN_PASSWORD) | b64encode }}"
   register: wazuh_indexer_health
   until: >-
@@ -235,6 +261,9 @@
 
 - name: "🔐 Map the platform role groups onto the Wazuh API roles"
   include_tasks: 03_api_administrators.yml
+
+- name: "📚 Bring the decoders and rules into the Content Manager"
+  include_tasks: 04_content.yml
 
 - name: "⏳ Wait for the Wazuh dashboard to finish its startup health checks"
   ansible.builtin.shell:

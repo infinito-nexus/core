@@ -157,3 +157,8 @@ jobs:
             /tmp/agents-scenarios/
             ${{ env.INFINITO_RESCUE_DIAGNOSTICS_BASE }}/host-metrics.log
           if-no-files-found: ignore
+
+      - name: ⏱️ Warn when the job nears its time limit
+        if: always()
+        continue-on-error: true
+        run: python3 -m utils.github.time_limit call-test-agents-local.yml

@@ -9,7 +9,9 @@ a bare template no loop resolves invokes every role its ``vars`` and
 ``defaults`` name in quotes.
 
 Conditions inside roles are ignored, so :func:`deploy_closure` returns every
-role a deploy may run, a superset of the roles it will run. The play's stage
+role a deploy may run, a superset of the roles it will run. It leaves out an
+include that delegates every task of a role: that role belongs to the host its
+tasks run on, not to the one that asks for them. The play's stage
 files are the one exception: a group-membership gate there
 (``'<role>' in group_names``, ``'<role>' | application_allowed(...)``) is
 decided against the host, because it is what selects the host's roles.
@@ -167,16 +169,37 @@ def task_invocations(
     return (invoked | included) & known, unresolved
 
 
-def file_invocations(path: Path, known: frozenset[str]) -> tuple[set[str], bool]:
+def _runs_elsewhere(task: dict[str, Any]) -> bool:
+    """
+    Args:
+        task: one task mapping.
+
+    Returns:
+        Whether it includes a role and delegates every task of it, as a role
+        does that needs an application on the host of that application.
+    """
+    return any(
+        isinstance(spec := task.get(key), dict)
+        and "delegate_to" in (spec.get("apply") or {})
+        for key in INCLUDE_ROLE_KEYS
+    )
+
+
+def file_invocations(
+    path: Path, known: frozenset[str], *, own_host: bool = False
+) -> tuple[set[str], bool]:
     """Return the roles one task file invokes, and whether a name stayed unresolved.
 
     Args:
         path: a task or handler file.
         known: every existing role name.
+        own_host: leave out the roles whose tasks the include delegates.
     """
     invoked: set[str] = set()
     unresolved = False
     for task in iter_tasks(load_yaml_any(str(path), default_if_missing=None)):
+        if own_host and _runs_elsewhere(task):
+            continue
         roles, open_name = task_invocations(task, known)
         invoked |= roles
         unresolved = unresolved or open_name
@@ -193,19 +216,22 @@ def _files(role_dir: Path, subdirs: Iterable[str]) -> list[Path]:
 
 
 @cache
-def role_invocations(roles_dir: str, role: str) -> frozenset[str]:
+def role_invocations(
+    roles_dir: str, role: str, *, own_host: bool = False
+) -> frozenset[str]:
     """Return every other role *role* may invoke.
 
     Args:
         roles_dir: directory holding the role folders.
         role: role name.
+        own_host: leave out the roles whose tasks the include delegates.
     """
     known = role_names(roles_dir)
     role_dir = Path(roles_dir) / role
     invoked: set[str] = set()
     unresolved = False
     for path in _files(role_dir, TASK_FILE_DIRS):
-        roles, open_name = file_invocations(path, known)
+        roles, open_name = file_invocations(path, known, own_host=own_host)
         invoked |= roles
         unresolved = unresolved or open_name
     if unresolved:
@@ -366,11 +392,15 @@ def deploy_closure(
     roots = set(seed_set)
     for path in stage_files(project_root, host_types):
         roots |= stage_invocations(path, known, seeds=seed_set, group_names=group_names)
-    return expand_roles(applications, roots, project_root=project_root)
+    return expand_roles(applications, roots, project_root=project_root, own_host=True)
 
 
 def expand_roles(
-    applications: dict[str, Any], roles: Iterable[str], *, project_root: Path
+    applications: dict[str, Any],
+    roles: Iterable[str],
+    *,
+    project_root: Path,
+    own_host: bool = False,
 ) -> set[str]:
     """Return *roles* plus every role they reach, transitively.
 
@@ -381,6 +411,7 @@ def expand_roles(
         applications: the merged applications map; empty for no service edges.
         roles: the roles to start from.
         project_root: repository root.
+        own_host: leave out the roles whose tasks the include delegates.
     """
     roles_dir = str(Path(project_root) / "roles")
     known = role_names(roles_dir)
@@ -400,6 +431,6 @@ def expand_roles(
         frontier = {
             invoked
             for role in expanded & known
-            for invoked in role_invocations(roles_dir, role)
+            for invoked in role_invocations(roles_dir, role, own_host=own_host)
         } - reached
     return reached

@@ -1,0 +1,11 @@
+[Unit]
+Description={{ SOFTWARE_NAME }} - Lines of the applications on their way to the Wazuh agent
+Before=wazuh-agent.service
+
+[Socket]
+ListenDatagram={{ WAZUH_AGENT_RELAY_SOCKET }}
+SocketMode=0600
+RemoveOnStop=true
+
+[Install]
+WantedBy=sockets.target

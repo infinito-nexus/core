@@ -1,0 +1,62 @@
+---
+- name: "🔍 Find out whether the host needs a new key"
+  ansible.builtin.include_tasks: key/decide.yml
+
+- name: "🧽 Redact what the agent sends"
+  ansible.builtin.include_tasks: utils/relay.yml
+
+- name: "🔧 Configure the agent"
+  ansible.builtin.include_tasks: utils/configure.yml
+
+- name: "🔍 Read with which settings the agent last reached its manager"
+  ansible.builtin.shell: "[ ! -e {{ WAZUH_AGENT_STARTED | quote }} ] || cat {{ WAZUH_AGENT_STARTED | quote }}"
+  register: wazuh_agent_started
+  changed_when: false
+  check_mode: false
+
+- name: "🎫 Fetch a token for one enrolment while the old agent still watches"
+  ansible.builtin.include_tasks: utils/manager.yml
+  vars:
+    wazuh_agent_manager_file: token.yml
+    wazuh_agents_address: "{{ WAZUH_AGENT_MANAGER_NAME }}"
+    wazuh_agents_token_ttl: "{{ WAZUH_AGENT_SETTINGS.token_ttl }}"
+  when: wazuh_agent_enrol_reason | length > 0
+
+- name: "🛑 Stop an agent that runs with what is no longer wanted"
+  ansible.builtin.systemd_service:
+    name: wazuh-agent
+    state: stopped
+    daemon_reload: "{{ wazuh_agent_package is changed }}"
+  when: >-
+    wazuh_agent_package is changed or wazuh_agent_enrol_reason | length > 0 or
+    wazuh_agent_files is changed or wazuh_agent_started.stdout != WAZUH_AGENT_WRITTEN
+
+- name: "🔑 Give the host a key of its own"
+  ansible.builtin.include_tasks: key/replace.yml
+  when: wazuh_agent_enrol_reason | length > 0
+
+- name: "⏱️ Read the clock of {{ inventory_hostname }} before its agent starts"
+  ansible.builtin.command:
+    argv: [date, "+%s.%N"]
+  register: wazuh_agent_clock
+  changed_when: false
+  check_mode: false
+
+- name: "🚀 Run the agent"
+  ansible.builtin.systemd_service:
+    name: wazuh-agent
+    enabled: true
+    state: started
+  register: wazuh_agent_run
+
+- name: "✅ Prove the agent of {{ inventory_hostname }}"
+  when: not ansible_check_mode
+  block:
+    - name: "✅ Prove that the agent reached its manager"
+      ansible.builtin.include_tasks: utils/active.yml
+
+    - name: "📝 Record with which settings the agent reached its manager"
+      ansible.builtin.copy:
+        content: "{{ WAZUH_AGENT_WRITTEN }}\n"
+        dest: "{{ WAZUH_AGENT_STARTED }}"
+        mode: "0600"

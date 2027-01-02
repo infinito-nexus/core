@@ -1,0 +1,10 @@
+---
+metadata:
+  title: "{{ service.name }}: The container {{ container.name }} ran out of memory"
+  description: The kernel ended a process of the container because it reached its memory limit
+level: medium
+tags: [attack.impact, attack.t1499]
+detection:
+  condition: ended
+  ended:
+    event.action: container-memory

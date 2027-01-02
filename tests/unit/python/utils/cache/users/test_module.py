@@ -30,6 +30,7 @@ from utils.cache.carrier import (
     merged_users_cache_key,
 )
 from utils.cache.reset import _reset_cache_for_tests
+from utils.cache.users import lazy as cache_lazy_users
 from utils.cache.users.accounts import holds_directory_only
 from utils.cache.yaml import dump_yaml_str
 from utils.domains.default_primary import default_domain_primary
@@ -753,9 +754,11 @@ class TestGetMergedUsersCarrierFact(unittest.TestCase):
     @staticmethod
     def _merged(roles: Path, variables: dict, templar=None) -> tuple:
         with mock.patch.object(
-            cache_users,
+            cache_lazy_users,
             "_render_with_templar",
-            side_effect=lambda value, **_: {"rendered": value},
+            side_effect=lambda value, **_: {
+                key: {"rendered": user} for key, user in value.items()
+            },
         ) as render:
             merged = cache_users.get_merged_users(
                 variables=variables,
@@ -795,7 +798,7 @@ class TestGetMergedUsersCarrierFact(unittest.TestCase):
             }
             merged, renders = self._merged(roles, variables)
             self.assertEqual(renders, 1)
-            self.assertEqual(merged["rendered"]["foo"]["email"], "foo@example.org")
+            self.assertEqual(merged["foo"]["rendered"]["email"], "foo@example.org")
 
     def test_another_hosts_carrier_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -805,7 +808,7 @@ class TestGetMergedUsersCarrierFact(unittest.TestCase):
             variables["inventory_hostname"] = "h2"
             merged, renders = self._merged(roles, variables)
             self.assertEqual(renders, 1)
-            self.assertNotIn("carried", merged["rendered"]["foo"])
+            self.assertNotIn("carried", merged["foo"]["rendered"])
 
     def test_a_rotated_store_token_rejects_the_carrier(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -818,7 +821,7 @@ class TestGetMergedUsersCarrierFact(unittest.TestCase):
             merged, renders = self._merged(roles, variables)
             self.assertEqual(renders, 1)
             self.assertEqual(
-                merged["rendered"]["foo"]["tokens"]["web-app-foo"], "rotated"
+                merged["foo"]["rendered"]["tokens"]["web-app-foo"], "rotated"
             )
 
     def _park_from_the_tokens_file(self, tmp: Path, token: str) -> tuple:
@@ -846,7 +849,7 @@ class TestGetMergedUsersCarrierFact(unittest.TestCase):
             merged, renders = self._merged(roles, variables)
             self.assertEqual(renders, 1)
             self.assertEqual(
-                merged["rendered"]["foo"]["tokens"]["web-app-foo"], "rotated-token"
+                merged["foo"]["rendered"]["tokens"]["web-app-foo"], "rotated-token"
             )
 
     def test_the_store_fact_with_the_file_tokens_keeps_the_carrier(self):
@@ -870,7 +873,7 @@ class TestGetMergedUsersCarrierFact(unittest.TestCase):
             variables["users"] = {"foo": {"password": "after"}}
             merged, renders = self._merged(roles, variables)
             self.assertEqual(renders, 1)
-            self.assertEqual(merged["rendered"]["foo"]["password"], "after")
+            self.assertEqual(merged["foo"]["rendered"]["password"], "after")
 
     def test_without_a_templar_the_carrier_is_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -900,7 +903,7 @@ class TestGetMergedUsersCarrierFact(unittest.TestCase):
                     merged, renders = self._merged(roles, variables)
                     self.assertEqual(renders, 1)
                     self.assertEqual(
-                        merged["rendered"]["foo"]["email"], "foo@example.org"
+                        merged["foo"]["rendered"]["email"], "foo@example.org"
                     )
 
     def test_a_carrier_parked_only_in_the_fact_cache_fails_loudly(self):

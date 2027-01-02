@@ -16,7 +16,7 @@ As an operator, I want the AI roles to run one LibreTranslate engine, consume th
 
 ### Role cleanup
 
-- [ ] Only `svc-ai-libretranslate-engine` runs a LibreTranslate container; `web-svc-libretranslate` starts none and `prefetch_models.py` exists once.
+- [x] Only `svc-ai-libretranslate-engine` runs a LibreTranslate container; `web-svc-libretranslate` starts none and `prefetch_models.py` exists once.
 - [ ] `web-app-mediawiki` consumes `web-svc-translate`, and translation through it works in a Playwright spec.
 - [x] `web-svc-translate` uses `libretranslate-engine` consistently in its README, `router.order` and consumer key.
 - [ ] `web-app-openwebui` enables tika, searxng and jupyter, and Playwright specs cover a RAG upload, a web search and a code execution.

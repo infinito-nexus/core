@@ -1,0 +1,20 @@
+---
+- name: "⏳ Wait for the connection of {{ inventory_hostname }}"
+  block:
+    - name: "⏳ Wait until the agent of {{ inventory_hostname }} says it is connected"
+      ansible.builtin.command:
+        argv: "{{ ['find', WAZUH_AGENT_STATE_FILE] + fresh + ['-exec', 'grep', '^status=', '{}', '+'] }}"
+      vars:
+        fresh: "{{ ['-newermt', '@' ~ wazuh_agent_clock.stdout] if wazuh_agent_run is changed else [] }}"
+      register: wazuh_agent_connection
+      changed_when: false
+      retries: "{{ WAZUH_AGENT_SETTINGS.wait.retries }}"
+      delay: "{{ WAZUH_AGENT_SETTINGS.wait.delay }}"
+      until: wazuh_agent_connection.stdout == "status='connected'"
+  rescue:
+    - name: "❌ Fail while the agent of {{ inventory_hostname }} is not connected" # nocheck: rescue-extra-diagnostics the wait ends without a word on the last state of the agent and its log, which no generic capture reads
+      ansible.builtin.fail:
+        msg: >-
+          {{ inventory_hostname }} has no active Wazuh agent: its connection to {{ WAZUH_AGENT_ENDPOINT }} reports
+          {{ wazuh_agent_connection.stdout or 'nothing' }} since its start. The reason stands in
+          {{ WAZUH_AGENT_HOME }}/logs/ossec.log on {{ inventory_hostname }}.

@@ -17,6 +17,13 @@ menu:
   mem_reservation: "32m"
   mem_limit: "64m"
   pids_limit: 64
+  monitoring:
+    tier: 1
+    log: proxy
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: its address only sends a browser on to web-svc-cdn, there are no accounts
   entries:
     home:
       order: 10

@@ -58,7 +58,7 @@ class LookupModule(LookupBase):
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=templar
-        ).run([], variables=variables, roles_dir=kwargs.get("roles_dir"))[0]
+        ).run([], variables=variables, roles_dir=kwargs.get("roles_dir"), lazy=True)[0]
 
         consumer = as_str(
             templar.template(kwargs["consumer"])

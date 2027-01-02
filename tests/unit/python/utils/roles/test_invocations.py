@@ -305,6 +305,35 @@ class TestClosure(_TreeMixin, unittest.TestCase):
             expand_roles({}, ["role-a"], project_root=self.root), {"role-a", "role-c"}
         )
 
+    def test_a_role_that_runs_on_another_host_is_no_part_of_the_deploy_closure(self):
+        self._write(
+            _role_file("role-a", ROLE_FILE_TASKS_MAIN),
+            [
+                {
+                    "ansible.builtin.include_role": {
+                        "name": "role-b",
+                        "apply": {"delegate_to": "{{ OWNER }}"},
+                    },
+                    "vars": {"application_id": "role-b"},
+                },
+                {"include_role": {"name": "role-c", "apply": {"tags": "always"}}},
+            ],
+        )
+        self.assertEqual(
+            deploy_closure(
+                {},
+                ["role-a"],
+                project_root=self.root,
+                host_types=[],
+                group_names=["role-a"],
+            ),
+            {"role-a", "role-c"},
+        )
+        self.assertEqual(
+            expand_roles({}, ["role-a"], project_root=self.root),
+            {"role-a", "role-b", "role-c"},
+        )
+
     def test_the_deploy_closure_adds_the_stage_roles(self):
         self._write(
             "tasks/stages/01_constructor.yml", [{"include_role": {"name": "role-c"}}]

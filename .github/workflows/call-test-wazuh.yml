@@ -1,0 +1,90 @@
+name: "🛡️ Test: Wazuh rules"
+
+on:
+  workflow_call:
+    inputs:
+      planned:
+        description: "Space-separated applications whose turn it was to prove their monitoring. Empty outside of the nightly rotation."
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  actions: read
+  contents: read
+  packages: read
+
+jobs:
+  rules:
+    name: 🛡️ Read the recorded lines
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    concurrency:
+      group: wazuh-proof-${{ github.repository }}-${{ github.ref }}
+      cancel-in-progress: false
+      queue: max
+    env:
+      WAZUH_PROOF_ARTIFACT: wazuh-proof
+      WAZUH_LEDGER: ${{ github.workspace }}/build/wazuh/earlier/ledger.json
+      WAZUH_LINES_DIR: ${{ github.workspace }}/build/wazuh/lines
+      WAZUH_OUT_DIR: ${{ github.workspace }}/build/wazuh/proof
+    steps:
+      - name: ⬇️ Checkout
+        uses: actions/checkout@v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: 📦 Install jq
+        run: ./scripts/install/apt.sh jq
+
+      - name: 🔧 Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: 📦 Install the project
+        run: PYTHON=python3 bash scripts/install/python.sh deploy
+
+      - name: 🔑 Login to GHCR
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/github/runner/pull_with_retry.sh --login
+
+      - name: 📥 Load the recorded lines of the deploys
+        uses: actions/download-artifact@v8
+        with:
+          pattern: wazuh-lines-*
+          path: ${{ env.WAZUH_LINES_DIR }}
+
+      - name: 📥 Load what earlier runs proved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAZUH_BASE_BRANCH: main
+        run: bash scripts/tests/wazuh/ledger.sh
+
+      - name: 🛡️ Let one Wazuh read every line
+        env:
+          WAZUH_PLANNED: ${{ inputs.planned }}
+          WAZUH_TEST_PORT: "9200"
+        run: bash scripts/tests/wazuh/rules.sh
+
+      - name: 📋 Show the proven tiers
+        if: ${{ !cancelled() }}
+        run: bash scripts/tests/wazuh/summary.sh
+
+      - name: ⬆️ Upload the proven tiers
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.WAZUH_PROOF_ARTIFACT }}
+          path: ${{ env.WAZUH_OUT_DIR }}
+          if-no-files-found: ignore
+          retention-days: 90
+
+      - name: ⏱️ Warn when the job nears its time limit
+        if: always()
+        continue-on-error: true
+        run: python3 -m utils.github.time_limit call-test-wazuh.yml

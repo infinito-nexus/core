@@ -111,7 +111,7 @@ class LookupModule(LookupBase):
         variables = variables or templar.available_variables
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=templar
-        ).run([], variables=variables)[0]
+        ).run([], variables=variables, lazy=True)[0]
 
         mem_limit = resource_filter(
             applications, application_id, "mem_limit", service_name, _UNDECLARED

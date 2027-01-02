@@ -1,0 +1,43 @@
+---
+# Param: wazuh_outside_dir  folder of the check from outside Wazuh
+# Param: wazuh_outside_watched  whether the host has an agent
+- name: "📁 Create the list of the watched hosts"
+  ansible.builtin.file:
+    path: "{{ wazuh_outside_hosts }}"
+    state: directory
+    mode: "0755"
+  vars:
+    wazuh_outside_hosts: "{{ [wazuh_outside_dir, 'hosts'] | path_join }}"
+
+- name: "📇 Put {{ inventory_hostname }} on the list"
+  ansible.builtin.copy:
+    content: ""
+    dest: "{{ [wazuh_outside_dir, 'hosts', inventory_hostname] | path_join }}"
+    mode: "0644"
+  when: wazuh_outside_watched | bool
+
+- name: "🔍 Read the list"
+  ansible.builtin.find:
+    paths: "{{ [wazuh_outside_dir, 'hosts'] | path_join }}"
+  register: wazuh_outside_listed
+
+- name: "🧹 Take off the list who is not watched any more"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ wazuh_outside_listed.files | map(attribute='path') | map('basename')
+       | difference(groups.all | difference([] if wazuh_outside_watched | bool else [inventory_hostname]))
+       | map('regex_replace', '^', wazuh_outside_dir ~ '/hosts/') | list }}
+
+- name: "📋 Tell the check how to ask the manager"
+  ansible.builtin.copy:
+    content: "{{ wazuh_outside_manager | to_nice_json(sort_keys=True) }}\n"
+    dest: "{{ [wazuh_outside_dir, 'manager.json'] | path_join }}"
+    mode: "0600"
+  vars:
+    wazuh_outside_manager:
+      pause_file: "{{ [WAZUH_INSTANCE_DIR, APP_CONTROL_STATE_FILE] | path_join }}"
+      hosts: "{{ [wazuh_outside_dir, 'hosts'] | path_join }}"
+      processes: "container exec {{ WAZUH_MANAGER_CONTAINER_ADDRESS }} {{ WAZUH_MANAGER_CONTROL }} status"
+      search: "{{ WAZUH_INDEXER_SECURITY_CURL }} -X POST -d @- {{ (WAZUH_INDEXER_URL ~ '/wazuh-events-v5-*/_search') | quote }}"

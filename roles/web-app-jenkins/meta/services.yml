@@ -86,6 +86,12 @@ jenkins:
     - web-app-keycloak
     - web-app-matomo
   lifecycle: beta
+  monitoring:
+    tier: 2
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   min_storage: 490MB
   cpus: "1.0"
   mem_reservation: 1g

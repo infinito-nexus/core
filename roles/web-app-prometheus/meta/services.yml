@@ -78,6 +78,7 @@ prometheus:
   pids_limit: 256
   alerting:
     telegram:
+      api_url: https://api.telegram.org
       chat_id: 0
   ports:
     local:
@@ -89,6 +90,12 @@ prometheus:
   run_after:
     - web-app-keycloak
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   min_storage: 307MB
 alertmanager:
   backup:
@@ -99,6 +106,18 @@ alertmanager:
   image: prom/alertmanager # nocheck: volumes-path-single-spot: the repository path of an image name, not a mount target
   version: v0.35.1
   name: prometheus-alertmanager
+  messages: # what a person is told about a finding of Wazuh
+    languages: # of each receiver, an ISO 639-1 code
+      mail: en
+      telegram: en
+    wait: 90s # how long equal findings are collected before the first message
+    deploy_minutes: 20 # how long after the last sign of a deploy nothing it causes by itself is told, longer than Wazuh counts the restarts of a container plus alerts.resolved
+  alerts: # of Prometheus, and what holds for every alert
+    wait: 30s # how long alerts of one group are collected before the first message
+    interval: 5m # pause before a group with a new alert is told again
+    repeat: 4h # pause before an alert that lasts is told again
+    repeat_critical: 1h # the same for one of the severity critical
+    resolved: 5m # an alert nobody reports for this long is over
   cpus: "0.25"
   mem_reservation: 64m
   mem_limit: 128m

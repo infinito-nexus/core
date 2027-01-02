@@ -1,0 +1,12 @@
+---
+- name: "⏯️ Ask whether the manager of {{ inventory_hostname }} is paused"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/manager.yml"
+  vars:
+    wazuh_agent_manager_file: paused.yml
+
+- name: "⚠️ {{ inventory_hostname }} waits for its paused manager"
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: Wazuh does not watch {{ inventory_hostname }}. The operator paused the manager on
+      {{ WAZUH_AGENT_MANAGER_HOST }}, deploy again once it is resumed.
+  when: WAZUH_AGENT_PAUSED | bool

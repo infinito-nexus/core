@@ -28,6 +28,14 @@ ollama:
   preload_models: "{{ AI_LOCAL_MODELS }}"
   keep_alive: "-1"
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: false
+    reasons:
+      profile: its lines may quote what people ask a model
+      login_probe: only other services of the platform call it, without an account
 
 # nocheck: playwright-service-flag, dynamic-flag infrastructure backup consumer
 container_backup: # nocheck: bond-baseline backup host joins outside the variant topology

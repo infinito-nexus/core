@@ -6,6 +6,19 @@ svc-compose:
   prune:
     free_floor_mib: 30720 # Free MiB on the Docker data root at or above which the storage-constrained prune handler leaves Docker data alone, unless / is another, fuller filesystem with less than repeat_below_percent of it
     repeat_below_percent: 50 # Percent applied twice: a below-floor prune of this run that kept at least this share of the floor lets later prunes skip while free space stays above this share of what it kept; a smaller record never skips
+  diagnose:
+    journal_lines: 50 # Journal lines a failed deploy prints per service and node
+    task_rows: 20 # Newest swarm tasks a failed deploy prints per service
+    call_timeout: 15 # Seconds one docker or journal call of the diagnosis and of the compose look may take
+  steady:
+    seconds: 10 # Seconds a restarted container has to stay up before it counts as steady; at most 59, because docker words a longer run of a swarm task in minutes
+    retries: 90 # Looks at a failing compose container before the deploy gives up; none is spent while no container fails
+    delay: 2 # Seconds between two looks
+    repaired_later: # Roles whose own tasks end a crash loop after the start; the look leaves their containers to them unless `compose up` itself failed
+      - svc-prx-openresty
+      - web-app-bigbluebutton
+      - web-app-matrix
+      - web-app-peertube
   required_by:
     compose:
       categories: [web]

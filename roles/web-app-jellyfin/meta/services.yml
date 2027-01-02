@@ -85,6 +85,12 @@ jellyfin:
     - web-app-keycloak
     - svc-db-openldap
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   login:
     method:
       sso:

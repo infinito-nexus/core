@@ -16,6 +16,15 @@ nfs-client:
   # nocheck: unwatched-version  Reason: the NFS protocol generation the client mounts with, not a release of a product
   nfs_version: 4
   lifecycle: beta
+  monitoring:
+    tier: none
+    log: none
+    profile: full
+    login_probe: false
+    reasons:
+      tier: the kernel mounts the storage, the role leaves no process of its own
+      log: the messages of a mount belong to the host, not to this role
+      login_probe: there is nothing to sign in to
   min_storage: "50MB"
   cpus: "0.1"
   mem_reservation: "32m"

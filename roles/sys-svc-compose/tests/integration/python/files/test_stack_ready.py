@@ -2,10 +2,9 @@
 
 ``stack_ready.sh`` decides whether a swarm deploy is done. It is driven by an
 Ansible ``until`` loop that keeps polling on rc 1 and gives up at once on rc 2,
-so both its verdict and how much it prints on a failing poll matter. Exercised
-here against a stub docker: a fully replicated stack passes, a short one keeps
-the caller waiting, a completed one-shot counts as done, and every task row
-reaches the caller.
+so its verdict matters. Exercised here against a stub docker: a fully replicated
+stack passes, a short one keeps the caller waiting and a completed one-shot
+counts as done.
 
 The two terminal verdicts are split by the task's current state, because that is
 what says whether docker ever ran the container. A task rejected or left
@@ -27,11 +26,14 @@ service still ``updating`` keeps the caller waiting instead, and so does a
 service whose desired replicas are only met by old-spec tasks that have not been
 replaced yet - docker's own replica column counts those as running, so the gate
 counts the tasks carrying desired-state=running rather than reading that column.
+A slot that runs again keeps the caller waiting as well: a crash loop is judged
+while it is down.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -49,31 +51,7 @@ GATE = (
     / "swarm"
     / "stack_ready.sh"
 )
-STUB = """#!/usr/bin/env bash
-case "$1 $2" in
-"stack services") printf '%s' "${STACK_SERVICES}" ;;
-"service inspect")
-	case "$4" in
-	*UpdatedAt*) printf '%s' "${SERVICE_UPDATED_AT}" ;;
-	*StartedAt*)
-		[ -n "${INSPECT_STARTEDAT_FAILS}" ] && exit 1
-		printf '%s' "${SERVICE_INSPECT}"
-		;;
-	*) printf '%s' "${SERVICE_INSPECT_PLAIN:-${SERVICE_INSPECT}}" ;;
-	esac
-	;;
-"service ps")
-	case "$*" in
-	*'desired-state=running'*)
-		printf '%s' "${SERVICE_RUNNING}" | awk -F'|' -v s="$3" '$1 == s { print $2 }'
-		;;
-	*'{{.Name}}|{{.CurrentState}}|{{.Error}}'*) printf '%s' "${SERVICE_ERRORS}" ;;
-	*) printf '%s' "${SERVICE_PS}" ;;
-	esac
-	;;
-esac
-exit 0
-"""
+HELPERS = Path(__file__).parent / "fixtures" / "stack_ready"
 WEB_THREE_RUNNING = (
     "demo_web|Running 2 minutes ago\n"
     "demo_web|Running 2 minutes ago\n"
@@ -81,12 +59,24 @@ WEB_THREE_RUNNING = (
 )
 
 
+def _named(proc: subprocess.CompletedProcess) -> list[str]:
+    return re.findall(r"label=com\.docker\.swarm\.service\.name=(\S+)", proc.stderr)
+
+
+def _stub_bin(tmp: str) -> Path:
+    stub_bin = Path(tmp) / "bin"
+    stub_bin.mkdir()
+    for tool in ("docker", "timeout"):
+        (stub_bin / tool).symlink_to(HELPERS / f"{tool}.sh")
+    return stub_bin
+
+
 class TestStackReady(unittest.TestCase):
     def _run(
         self,
         services: str,
         service_ps: str = "",
-        service_errors: str = "",
+        service_errors: str | None = "",
         service_inspect: str = "",
         service_running: str = "",
         churning: int = 0,
@@ -101,7 +91,7 @@ class TestStackReady(unittest.TestCase):
         Args:
             services: ``docker stack services`` table the stub returns.
             service_ps: verbose ``docker service ps`` table for the report.
-            service_errors: ``name|current state|error`` rows, newest first.
+            service_errors: ``name|current state|error`` rows, newest first; None fails.
             service_inspect: ``name update-state`` rows for the latched check.
             service_running: ``service|current state`` rows carrying
                 desired-state=running, one per task of the current spec.
@@ -117,22 +107,16 @@ class TestStackReady(unittest.TestCase):
         if updated_at is None:
             updated_at = str(int(time.time()) - churning)
         with tempfile.TemporaryDirectory() as tmp:
-            stub_bin = Path(tmp) / "bin"
-            stub_bin.mkdir()
-            docker = stub_bin / "docker"
-            docker.write_text(STUB)
-            docker.chmod(0o755)
-            timeout = stub_bin / "timeout"
-            timeout.write_text('#!/usr/bin/env bash\nshift\nexec "$@"\n')
-            timeout.chmod(0o755)
-
+            stub_bin = _stub_bin(tmp)
             env = dict(os.environ)
             env.update(
                 STACK="demo",
                 FATAL_GRACE="180",
+                STEADY_SECONDS="10",
                 STACK_SERVICES=services,
                 SERVICE_PS=service_ps,
-                SERVICE_ERRORS=service_errors,
+                SERVICE_ERRORS=service_errors or "",
+                ERRORS_UNREADABLE="1" if service_errors is None else "",
                 SERVICE_INSPECT=service_inspect,
                 SERVICE_RUNNING=service_running,
                 SERVICE_UPDATED_AT=updated_at,
@@ -169,6 +153,7 @@ class TestStackReady(unittest.TestCase):
         self.assertEqual(proc.returncode, 1)
         self.assertIn("demo_web(updating)", proc.stderr)
         self.assertIn("rolling update still in flight", proc.stderr)
+        self.assertEqual(_named(proc), ["demo_web"])
 
     def test_the_previous_rounds_completed_update_does_not_count_as_converged(
         self,
@@ -272,6 +257,7 @@ class TestStackReady(unittest.TestCase):
                 self.assertEqual(proc.returncode, 2)
                 self.assertIn(f"demo_web({latched})", proc.stderr)
                 self.assertIn("without another stack deploy", proc.stderr)
+                self.assertEqual(_named(proc), ["demo_web"])
 
     def test_a_rolled_back_update_fails_even_though_replicas_are_full(self) -> None:
         """A revert leaves N/N of the PREVIOUS spec, so the replica check alone
@@ -290,6 +276,78 @@ class TestStackReady(unittest.TestCase):
             service_running=WEB_THREE_RUNNING + "demo_db|Running 4 minutes ago\n",
         )
         self.assertEqual(proc.returncode, 0)
+
+    def _full(self, age: str, failures: int, **options) -> subprocess.CompletedProcess:
+        """
+        Args:
+            age: how long the running task is up, as docker words it.
+            failures: attempts of the same slot that failed before it.
+            options: passed on to ``_run``.
+        """
+        failed = "demo_flap.1|Failed 9 seconds ago|task: non-zero exit (3)\n"
+        return self._run(
+            "demo_flap 1/1\n",
+            service_errors=f"demo_flap.1|Running {age} ago|\n" + failed * failures,
+            service_running=f"demo_flap|Running {age} ago\n",
+            **options,
+        )
+
+    def test_a_crash_loop_does_not_converge_while_it_happens_to_run(self) -> None:
+        for age in ("less than a second", "1 second", "9 seconds"):
+            with self.subTest(age=age):
+                proc = self._full(age, failures=1)
+                self.assertEqual(proc.returncode, 1)
+                self.assertEqual(_named(proc), ["demo_flap"])
+
+    def test_a_replacement_that_stays_up_converges(self) -> None:
+        for age in ("10 seconds", "about a minute", "3 minutes"):
+            with self.subTest(age=age):
+                self.assertEqual(self._full(age, failures=4).returncode, 0)
+
+    def test_a_first_task_converges_as_soon_as_it_runs(self) -> None:
+        self.assertEqual(self._full("less than a second", failures=0).returncode, 0)
+
+    def test_a_service_that_just_recovered_waits_even_past_the_grace(self) -> None:
+        proc = self._full("2 seconds", failures=3, churning=600)
+        self.assertEqual(proc.returncode, 1)
+        self.assertNotIn("stuck:", proc.stderr)
+        self.assertEqual(_named(proc), ["demo_flap"])
+
+    def test_a_slot_that_recovers_between_two_reads_waits(self) -> None:
+        proc = self._run(
+            "demo_flap 0/1\n",
+            service_errors="demo_flap.1|Running 1 second ago|\n"
+            + "demo_flap.1|Failed 9 seconds ago|task: non-zero exit (3)\n" * 3,
+            churning=600,
+        )
+        self.assertEqual(proc.returncode, 1)
+        self.assertNotIn("stuck:", proc.stderr)
+
+    def test_a_recovering_service_does_not_hide_one_that_is_stuck(self) -> None:
+        failed = "Failed 9 seconds ago|task: non-zero exit (3)\n"
+        proc = self._run(
+            "demo_flap 1/1\ndemo_down 0/1\n",
+            service_errors=(
+                "demo_flap.1|Running 2 seconds ago|\n"
+                + f"demo_flap.1|{failed}" * 3
+                + "demo_down.1|Ready 1 second ago|\n"
+                + f"demo_down.1|{failed}" * 3
+            ),
+            service_running="demo_flap|Running 2 seconds ago\n",
+            churning=600,
+        )
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("stuck: demo_down", proc.stderr)
+        self.assertNotIn("stuck: demo_flap", proc.stderr)
+        self.assertCountEqual(_named(proc), ["demo_flap", "demo_down"])
+
+    def test_unreadable_attempts_keep_the_caller_waiting(self) -> None:
+        proc = self._run(
+            "demo_web 3/3\n",
+            service_errors=None,
+            service_running=WEB_THREE_RUNNING,
+        )
+        self.assertEqual(proc.returncode, 1)
 
     def test_a_short_service_does_not_converge(self) -> None:
         proc = self._run("demo_web 2/3\n")
@@ -311,8 +369,9 @@ class TestStackReady(unittest.TestCase):
             "demo_reg.1|Rejected 3 seconds ago|No such image: reg/nope\n",
         )
         self.assertEqual(proc.returncode, 2)
-        self.assertIn("No such image", proc.stderr)
+        self.assertNotIn("No such image", proc.stdout + proc.stderr)
         self.assertIn("stuck: demo_reg", proc.stderr)
+        self.assertEqual(_named(proc), ["demo_reg"])
 
     def test_a_rejection_that_never_reached_the_registry_waits_for_the_grace(
         self,
@@ -378,15 +437,15 @@ class TestStackReady(unittest.TestCase):
         self.assertEqual(proc.returncode, 1)
         self.assertNotIn("stuck:", proc.stderr)
 
-    def test_error_free_task_rows_are_echoed_and_keep_the_caller_waiting(self) -> None:
+    def test_every_service_that_is_not_running_is_named(self) -> None:
         proc = self._run(
-            "demo_slow 0/1\n",
+            "demo_slow 0/1\ndemo_web 3/3\ndemo_late 0/1\n",
             "demo_slow.1 desired=Running current=Preparing error=\n",
             "demo_slow.1|Preparing 2 seconds ago|\n",
+            service_running=WEB_THREE_RUNNING,
         )
         self.assertEqual(proc.returncode, 1)
-        self.assertIn("demo_slow.1", proc.stderr)
-        self.assertIn("current=Preparing", proc.stderr)
+        self.assertEqual(_named(proc), ["demo_slow", "demo_late"])
 
     def test_a_fresh_attempt_after_two_failures_still_waits(self) -> None:
         proc = self._run(
@@ -447,13 +506,6 @@ class TestStackReady(unittest.TestCase):
             updated_at="<no value>",
         )
         self.assertEqual(proc.returncode, 1)
-
-    def test_a_missing_task_state_dump_is_not_echoed_as_a_blank_line(self) -> None:
-        proc = self._run(
-            "demo_slow 0/1\n",
-            "demo_slow.1 desired=Running current=Preparing error=\n",
-        )
-        self.assertNotIn("\n    \n", proc.stderr)
 
 
 if __name__ == "__main__":

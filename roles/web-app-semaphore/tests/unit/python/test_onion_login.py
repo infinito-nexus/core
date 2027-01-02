@@ -126,7 +126,7 @@ def resolve(names, *, siblings, domain, canonical=CLEAR, sso=True) -> dict:
         "template": lambda _path: EMAIL_CLAIM,
         "ansible.builtin.template": _rendered_location,
         "domains": lambda: {ROLE: siblings},
-        "applications": lambda: {ROLE: {}},
+        "applications": lambda **_: {ROLE: {}},
     }
     real_get = lookup_loader.get
 

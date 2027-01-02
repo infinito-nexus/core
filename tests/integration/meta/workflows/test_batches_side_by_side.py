@@ -144,7 +144,11 @@ class TestWithoutTheGate(Batches):
         together = self.play(**OPEN)
         in_line = self.play(rows=PLACES + 1, **OPEN)
         begun = self.batches(together)["0"].start
-        self.assertEqual(together.ends["done"], begun + 270 + OTHER_MINUTES)
+        after_the_batches = ("test-wazuh", "done")
+        self.assertEqual(
+            together.ends["done"],
+            begun + 270 + len(after_the_batches) * OTHER_MINUTES,
+        )
         self.assertEqual(
             in_line.ends["done"] - together.ends["done"],
             200 + (self.blocks - 2) * OTHER_MINUTES,

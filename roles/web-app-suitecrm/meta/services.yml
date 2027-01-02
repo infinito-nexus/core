@@ -103,6 +103,13 @@ suitecrm:
     - web-app-email
     - web-app-matomo
   lifecycle: beta
+  monitoring:
+    tier: 2
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines can hold data of customers
   upload:
     max_size: 100M
   signin_log:

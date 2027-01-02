@@ -214,6 +214,24 @@ class TestIterProjectFiles(_ProjectRootFixture, unittest.TestCase):
             narrowed, [str(self.root / f"roles/web-app-foo/{ROLE_FILE_META_SERVICES}")]
         )
 
+    def test_globs_select_every_path_their_expression_matches(self) -> None:
+        root = f"{self.root}/"
+        paths = [path.removeprefix(root) for path in iter_project_files()]
+        for glob in (
+            "docs/readme.md",
+            "docs/readme.md/**",
+            "docs/r?adme.md",
+            "docs/**",
+            "**/*.yml",
+            "roles/*/**",
+            "roles/web-*/meta/*",
+        ):
+            with self.subTest(glob=glob):
+                expected = [path for path in paths if glob_regex(glob).match(path)]
+                self.assertTrue(expected)
+                found = iter_project_files(globs=(glob,))
+                self.assertEqual(expected, [path.removeprefix(root) for path in found])
+
     def test_the_walk_is_announced_and_ended_even_when_left_early(self) -> None:
         events: list[tuple[object, ...]] = []
         audit = SimpleNamespace(audit=lambda *args: events.append(args))

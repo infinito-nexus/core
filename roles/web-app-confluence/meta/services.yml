@@ -62,6 +62,12 @@ confluence:
   run_after:
     - web-app-matomo
   lifecycle: eol
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
 design:
   bond: 1
   enabled: "{{ 'web-svc-design' in group_names }}"

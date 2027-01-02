@@ -88,6 +88,11 @@ on:
         required: false
         type: string
         default: ""
+      beside:
+        description: "🛡️ Role ids deployed together with every Docker Compose row, such as web-app-wazuh. Empty: the row alone. Unlike a priority or whitelist entry it adds no row of its own."
+        required: false
+        type: string
+        default: ""
       vulnerability_db_built:
         description: "true when the caller already uploaded this run's vulnerability-db-<engine> artifacts (call-vulnerability-db.yml); false builds them here."
         required: false
@@ -327,6 +332,11 @@ jobs:
           passed="$(printf '%s' "${PASSED_DISABLE}" | tr -d ':%\r\n')"
           echo "::warning title=disable can orphan covered rows::disable=${passed} is added to every row, but the plan cut its covered rows without it; a covered row whose coverer's deploy this disable prunes runs in no job of this run."
 
+      - name: ⏱️ Warn when the job nears its time limit
+        if: always()
+        continue-on-error: true
+        run: python3 -m utils.github.time_limit call-test-deploy.yml
+
   vulnerability-db:
     if: ${{ !inputs.vulnerability_db_built }}
     uses: ./.github/workflows/call-vulnerability-db.yml
@@ -546,6 +556,7 @@ jobs:
           network: ${{ matrix.network }}
           INFINITO_SWARM_VPN: ${{ matrix.vpn }}
           INFINITO_SWARM_MESHES: ${{ inputs.meshes }}
+          WAZUH_JOB_ID: ${{ job.check_run_id }}
         run: |
           tail -n 1 -F "${RUNNER_TEMP}/host-metrics-live.log" 2>/dev/null &
           trap 'kill $! 2>/dev/null || true' EXIT
@@ -560,6 +571,8 @@ jobs:
           variant: ${{ matrix.variant }}
           disable: ${{ format('{0} {1}', matrix.disable, inputs.disable) }}
           network: ${{ matrix.network }}
+          DEPLOY_BESIDE: ${{ inputs.beside }}
+          WAZUH_JOB_ID: ${{ job.check_run_id }}
           ANSIBLE_LOG_PATH: /tmp/ansible-${{ matrix.apps }}.log
         run: |
           tail -n 1 -F "${RUNNER_TEMP}/host-metrics-live.log" 2>/dev/null &
@@ -597,6 +610,14 @@ jobs:
         with:
           name: role-runtimes-${{ matrix.artifact }}
           path: /tmp/role-runtimes-${{ matrix.apps }}.csv
+          if-no-files-found: ignore
+
+      - name: "⬆️ Upload the recorded log lines"
+        if: ${{ always() && !env.ACT && !inputs.custom_roles }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: wazuh-lines-${{ matrix.artifact }}
+          path: /tmp/wazuh-lines/
           if-no-files-found: ignore
 
       - name: 🩺 Dump runner state (on failure)
@@ -656,3 +677,7 @@ jobs:
         timeout-minutes: 15
         run: scripts/tests/deploy/swarm/utils/clean/teardown.sh
 
+      - name: ⏱️ Warn when the job nears its time limit
+        if: always()
+        continue-on-error: true
+        run: python3 -m utils.github.time_limit call-test-deploy.yml

@@ -127,9 +127,8 @@ def _applications_for_active_variants(
     overrides = _active_variant_map(variants)
     if not overrides:
         return base_applications
-    return with_variants(
-        base_applications, get_variants(roles_dir=str(_ROLES_DIR)), overrides
-    )
+    available = get_variants(roles_dir=str(_ROLES_DIR), readonly=True)
+    return with_variants(base_applications, available, overrides)
 
 
 def _force_shared_db_view(applications: dict[str, Any]) -> dict[str, Any]:
@@ -172,7 +171,8 @@ def applications_for_round(
             to ``INFINITO_APP_VARIANTS``.
 
     Returns:
-        Application id to its config for this round.
+        Application id to its config for this round, to read only: the
+        configs are the cached ones.
     """
     return _applications_for_active_variants(
         get_merged_applications(roles_dir=str(_ROLES_DIR)), variants

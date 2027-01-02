@@ -47,6 +47,14 @@ s1:
     internal:
       http: 8000
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: false
+    reasons:
+      profile: its lines may quote what people ask a model
+      login_probe: a program shows an API key, nobody signs in here with a password
 
 docs:
   bond: 0.5

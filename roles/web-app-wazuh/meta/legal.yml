@@ -4,6 +4,7 @@ processing:
     data:
       - technical
       - device
+      - identity
     basis: legitimate_interests
     retention: operator
     recipients: []

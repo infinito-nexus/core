@@ -1,4 +1,4 @@
-"""A block between two marker lines that the docs build renders and git never holds."""
+"""A block between two marker lines of a document that a generator renders."""
 
 from __future__ import annotations
 

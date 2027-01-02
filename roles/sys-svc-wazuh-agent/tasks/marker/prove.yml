@@ -1,0 +1,40 @@
+---
+- name: "📍 Begin a new marker for {{ inventory_hostname }}"
+  ansible.builtin.set_fact:
+    wazuh_marker: "infinito-marker-{{ ((inventory_hostname ~ (999999999999 | random)) | hash('sha256'))[:32] }}"
+    wazuh_marker_found: []
+    wazuh_marker_stations: {}
+    wazuh_marker_targets: "{{ WAZUH_AGENT_MARKED }}"
+
+- name: "📍 Write and look for the marker of every application"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/marker/round.yml"
+  loop: "{{ range(WAZUH_AGENT_SETTINGS.marker.rounds | int) | list }}"
+  loop_control:
+    loop_var: wazuh_marker_round
+
+- name: "🧭 Follow the markers Wazuh does not show"
+  when: wazuh_marker_targets | rejectattr('application', 'in', wazuh_marker_found) | list | length > 0
+  block:
+    - name: "🧭 Find the last station of each marker"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/marker/ask.yml"
+      vars:
+        wazuh_marker_action: trace
+        wazuh_marker_sent: "{{ wazuh_marker_stations }}"
+
+    - name: "📥 Keep the last station of each marker"
+      ansible.builtin.set_fact:
+        wazuh_marker_stations: "{{ wazuh_marker_stations | combine(wazuh_marker_answer.stdout | from_json) }}"
+
+- name: "📥 Keep which applications are at home on {{ inventory_hostname }}"
+  ansible.builtin.set_fact:
+    wazuh_marker_here: "{{ wazuh_marker_stations | dict2items | rejectattr('value.station', 'eq', 'elsewhere') | map(attribute='key') | list }}"
+
+- name: "📢 Name every application Wazuh does not see"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/marker/report.yml"
+  vars:
+    wazuh_marker_unseen: "{{ wazuh_marker_stations | dict2items | rejectattr('key', 'in', wazuh_marker_found) | list }}"
+    wazuh_marker_silent: >-
+      {{ (wazuh_marker_unseen | rejectattr('value.station', 'in', ['paused', 'elsewhere']) | list)
+         + (wazuh_marker_unseen | selectattr('value.station', 'eq', 'elsewhere')
+            | rejectattr('key', 'in', WAZUH_AGENT_MARKED_ELSEWHERE) | list if WAZUH_AGENT_NAMES_THE_MISSING else []) }}
+  when: wazuh_marker_silent | length > 0

@@ -16,7 +16,7 @@ The `users` lookup is the ONLY supported runtime entry point for merged user con
 | Form | Returns |
 |---|---|
 | `lookup('users')` | Full merged mapping keyed by the canonical user key. |
-| `lookup('users', '<canonical_user_key>')` | Merged entry for that user. Raises when missing. |
+| `lookup('users', '<canonical_user_key>')` | Merged entry for that user. Raises when missing. Renders this user only, so the render errors of other users stay unseen. |
 | `lookup('users', '<canonical_user_key>', default_value)` | Merged entry, or `default_value` when the entry is missing. |
 | `lookup('users', carrier=True)` | `{"key": [...], "users": {...}}`: the full mapping plus the cache key it is valid under. Reserved for the `applications_carrier` action (see below). |
 

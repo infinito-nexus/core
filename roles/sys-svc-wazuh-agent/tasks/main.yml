@@ -1,0 +1,6 @@
+---
+- name: "🛰️ Join {{ inventory_hostname }} to its Wazuh manager"
+  ansible.builtin.include_tasks: 00_core.yml
+  when:
+    - run_once_sys_svc_wazuh_agent is not defined
+    - WAZUH_AGENT_MANAGER_HOSTS | length > 0

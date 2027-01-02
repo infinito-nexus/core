@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from ansible.errors import AnsibleError
@@ -296,7 +297,7 @@ def resolve_term(
             pass
 
         apps = applications or {}
-        if not isinstance(apps, dict):
+        if not isinstance(apps, Mapping):
             raise AnsibleError(
                 f"{err_prefix}: applications must be dict when resolving domain terms"
             )

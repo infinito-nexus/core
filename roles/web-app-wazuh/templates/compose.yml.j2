@@ -1,5 +1,4 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
-{# Exception: swarm ignores depends_on, so in swarm tasks/certs/swarm.yml generates the certs before the stack deploys. #}
 {% set certs_generator_dependency = {'certs_generator': {'condition': 'service_completed_successfully'}} if IS_COMPOSE_MODE else {} %}
   {% if IS_COMPOSE_MODE %}
   {% set service_name = 'certs_generator' %}
@@ -10,6 +9,7 @@
     {{ lookup('container_image', application_id, 'certs_generator') }}
     {{ lookup('compose_only', 'container_name', WAZUH_CERTS_GENERATOR_CONTAINER) }}
     entrypoint: ["{{ WAZUH_CERTS_ENTRYPOINT_TARGET }}"]
+    command: {{ WAZUH_CERTS_ENTRYPOINT_ARGS | map('string') | list | tojson }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
 
   {% endif %}
@@ -26,6 +26,7 @@
       nofile:
         soft: {{ lookup('config', application_id, 'services.manager.nofile') }}
         hard: {{ lookup('config', application_id, 'services.manager.nofile') }}
+    {{ lookup('container_ports', {'service': 'wazuh', 'protocol': 'api', 'mode': 'host'}) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
     {{ lookup('container_depends_on', application_id, extra=dict(certs_generator_dependency, indexer={'condition': 'service_healthy'})) | indent(4) }}
@@ -61,6 +62,9 @@
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
+      {% if WAZUH_ALERTMANAGER_ENABLED | bool %}
+      {{ WAZUH_ALERTMANAGER_NETWORK }}:
+      {% endif %}
     {{ lookup('container_depends_on', application_id, extra=certs_generator_dependency) | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
 
@@ -88,3 +92,7 @@
 {{ lookup('compose_volumes') }}
 
 {{ lookup('compose_networks') }}
+  {% if WAZUH_ALERTMANAGER_ENABLED | bool %}
+  {{ WAZUH_ALERTMANAGER_NETWORK }}:
+    external: true
+  {% endif %}

@@ -35,6 +35,13 @@ html:
   shared: true
   enabled: false
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: proxy
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: everybody can read the pages, there are no accounts
   min_storage: "1GB"
   cpus: "0.5"
   mem_reservation: 64m

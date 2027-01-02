@@ -1,0 +1,35 @@
+---
+- name: "🔍 Read the id and name the host is enrolled with"
+  ansible.builtin.shell: "[ ! -e {{ WAZUH_AGENT_KEYS | quote }} ] || cut -d ' ' -f 1,2 {{ WAZUH_AGENT_KEYS | quote }}"
+  register: wazuh_agent_held
+  changed_when: false
+  check_mode: false
+
+- name: "🔍 Read how the host was enrolled"
+  ansible.builtin.shell: "[ ! -e {{ WAZUH_AGENT_STAMP | quote }} ] || cat {{ WAZUH_AGENT_STAMP | quote }}"
+  register: wazuh_agent_stamp
+  changed_when: false
+  check_mode: false
+
+- name: "🔍 Read the authority the manager is signed by"
+  ansible.builtin.include_tasks: utils/manager.yml
+  vars:
+    wazuh_agent_manager_file: authority.yml
+
+- name: "📇 Read what the manager knows of the host"
+  ansible.builtin.include_tasks: utils/manager.yml
+  vars:
+    wazuh_agent_manager_file: ask.yml
+    wazuh_agents_action: list
+
+- name: "🧮 Decide whether the host needs a new key"
+  ansible.builtin.set_fact:
+    wazuh_agent_wanted: "{{ wanted }}"
+    wazuh_agent_enrol_reason: >-
+      {{ wazuh_agent_held.stdout
+         | wazuh_enrolment_reason(wazuh_agent_stamp.stdout, wanted, wazuh_agents.stdout | from_json) }}
+  vars:
+    wanted:
+      manager: "{{ WAZUH_AGENT_ENDPOINT }}"
+      authority: "{{ wazuh_agents_authority.stdout }}"
+      revision: "{{ WAZUH_AGENT_SETTINGS.key_revision }}"

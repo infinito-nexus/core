@@ -1,0 +1,10 @@
+---
+metadata:
+  title: "{{ service.name }}: Cross-site scripting attempt"
+  description: The front proxy found a script in a request to the application
+level: medium
+tags: [attack.initial-access, attack.t1190]
+detection:
+  condition: attack
+  attack:
+    event.action: xss

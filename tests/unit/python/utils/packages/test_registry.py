@@ -64,7 +64,7 @@ class TestRegistry(unittest.TestCase):
                     "RedHat": ["nfs-ganesha"],
                     "centos": {
                         "names": ["nfs-ganesha"],
-                        "repo": {"baseurl": "https://sig.example/repo/"},
+                        "repo": {"bootstrap_package": "centos-release-sig"},
                     },
                 }
             },
@@ -72,7 +72,8 @@ class TestRegistry(unittest.TestCase):
         declaration = self._declaration("nfs-ganesha")
         self.assertIsNone(resolve(declaration, "fedora").repo)
         self.assertEqual(
-            resolve(declaration, "centos").repo["baseurl"], "https://sig.example/repo/"
+            resolve(declaration, "centos").repo,
+            {"bootstrap_package": "centos-release-sig"},
         )
 
     def test_ubuntu_resolves_through_debian_family(self):

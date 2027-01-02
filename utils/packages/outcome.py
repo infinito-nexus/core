@@ -11,17 +11,14 @@ from typing import Any
 PACMAN_MISSING_FILES = "failed to retrieve some files"
 
 
-def failure_message(result: dict[str, Any]) -> str:
-    """Describe one failed module call.
-
-    Args:
-        result: the module's own return dict, tagged with the module that
-            produced it. A module that dies on an unhandled exception never
-            carries ``msg`` -- the AnsiballZ wrapper returns only ``failed``
-            and ``exception``, whose event holds the sole account of what
-            went wrong.
+def failure_reason(result: dict[str, Any]) -> str:
     """
-    module = result["module"]
+    Args:
+        result: the module's own return dict. A module that dies on an
+            unhandled exception never carries ``msg`` -- the AnsiballZ wrapper
+            returns only ``failed`` and ``exception``, whose event holds the
+            sole account of what went wrong.
+    """
     exception = result.get("exception")
     event_msg = getattr(getattr(exception, "event", None), "msg", None)
     for value in (
@@ -32,8 +29,18 @@ def failure_message(result: dict[str, Any]) -> str:
         result.get("stderr"),
     ):
         if value:
-            return f"{module}: {str(value).strip()}"
-    return f"{module}: failed without reporting anything"
+            return str(value).strip()
+    return "failed without reporting anything"
+
+
+def failure_message(result: dict[str, Any]) -> str:
+    """Describe one failed module call.
+
+    Args:
+        result: the module's own return dict, tagged with the module that
+            produced it.
+    """
+    return f"{result['module']}: {failure_reason(result)}"
 
 
 def index_is_stale(result: dict[str, Any]) -> bool:

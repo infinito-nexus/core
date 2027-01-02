@@ -1,0 +1,40 @@
+[Unit]
+Description={{ SOFTWARE_NAME }} - Redaction of the lines the Wazuh agent sends
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart={{ ansible_python_interpreter }} {{ [WAZUH_AGENT_RELAY_DIR, 'relay.py'] | path_join }} {{ WAZUH_AGENT_RELAY_SETTINGS }}
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+Restart=always
+RestartSec={{ WAZUH_AGENT_SETTINGS.relay.pause_seconds }}
+TimeoutStopSec=10
+User={{ WAZUH_AGENT_ACCOUNT }}
+Group={{ WAZUH_AGENT_ACCOUNT }}
+Environment=PYTHONDONTWRITEBYTECODE=1
+RuntimeDirectory={{ WAZUH_AGENT_RELAY_RUNTIME | basename }}
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0027
+CapabilityBoundingSet=
+LockPersonality=true
+MemoryDenyWriteExecute=true
+NoNewPrivileges=true
+PrivateDevices=true
+PrivateNetwork=true
+PrivateTmp=true
+ProtectClock=true
+ProtectControlGroups=true
+ProtectHome=true
+ProtectHostname=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

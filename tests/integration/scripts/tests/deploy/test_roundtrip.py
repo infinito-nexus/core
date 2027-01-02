@@ -31,6 +31,9 @@ MAKE_STUB = FIXTURES / "roundtrip" / "make.sh"
 PRINTING_MAKE_STUB = FIXTURES / "roundtrip" / "make_printing.sh"
 ASSERT_STATE_STUB = FIXTURES / "roundtrip" / "assert" / "state.sh"
 ASSERT_PROXY_PAGE_STUB = FIXTURES / "roundtrip" / "assert" / "proxy_page.sh"
+RECORD_STUB = FIXTURES / "roundtrip" / "assert" / "record.sh"
+RECORD = Path("scripts/tests/deploy/utils/wazuh/record.sh")
+HOSTS = {"MGR": "manager", "WRK1": "worker-1", "WRK2": "worker-2"}
 DRILL_TAIL = FIXTURES / "roundtrip" / "drill_tail.sh"
 
 
@@ -212,11 +215,14 @@ def pinned_variant(call: str) -> str:
     return found.group(1) if found else ""
 
 
-def drill_tail(assert_rc: int, page_rc: int) -> subprocess.CompletedProcess:
+def drill_tail(
+    assert_rc: int, page_rc: int, record_rc: int
+) -> subprocess.CompletedProcess:
     """
     Args:
         assert_rc: the exit status of the stubbed state assertion.
         page_rc: the exit status of the stubbed proxy page assertion.
+        record_rc: the exit status of the stubbed recorder of the logged lines.
 
     Returns:
         The run of the drill from its state assertion to its end.
@@ -230,15 +236,21 @@ def drill_tail(assert_rc: int, page_rc: int) -> subprocess.CompletedProcess:
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "07_assert_state.sh").symlink_to(ASSERT_STATE_STUB)
         (Path(tmp) / "08_assert_proxy_page.sh").symlink_to(ASSERT_PROXY_PAGE_STUB)
+        (Path(tmp) / RECORD).parent.mkdir(parents=True)
+        (Path(tmp) / RECORD).symlink_to(RECORD_STUB)
         return subprocess.run(
             ["bash", str(DRILL_TAIL), str(DRILL), str(start + 1)],
             env={
                 "PATH": os.environ["PATH"],
                 "SCRIPT_DIR": tmp,
+                "REPO_ROOT": tmp,
+                "INFINITO_NODE_SRC_DIR": "/src",
+                **HOSTS,
                 "APP_ID": APP,
                 "INFINITO_DISTRO": "arch",
                 "STUB_ASSERT_RC": str(assert_rc),
                 "STUB_PAGE_RC": str(page_rc),
+                "STUB_RECORD_RC": str(record_rc),
             },
             capture_output=True,
             text=True,
@@ -247,25 +259,30 @@ def drill_tail(assert_rc: int, page_rc: int) -> subprocess.CompletedProcess:
 
 
 class TestRoundtripMarker(unittest.TestCase):
-    def test_the_drill_completes_with_the_marker_after_both_assertions(
+    def test_the_drill_completes_with_the_marker_after_its_last_steps(
         self,
     ) -> None:
-        done = drill_tail(0, 0)
+        done = drill_tail(0, 0, 0)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(
             done.stdout.splitlines(),
-            ["asserted", "page asserted", f"{MARKER}{APP} distro=arch"],
+            [
+                "asserted",
+                "page asserted",
+                f"recorded {APP} /src {' '.join(HOSTS.values())}",
+                f"{MARKER}{APP} distro=arch",
+            ],
         )
 
-    def test_a_failed_assertion_emits_no_marker(self) -> None:
-        for state, page in ((1, 0), (0, 1)):
-            with self.subTest(state=state, page=page):
-                done = drill_tail(state, page)
+    def test_a_failed_last_step_emits_no_marker(self) -> None:
+        for failed in ((1, 0, 0), (0, 1, 0), (0, 0, 1)):
+            with self.subTest(failed=failed):
+                done = drill_tail(*failed)
                 self.assertEqual(done.returncode, 1)
                 self.assertNotIn(MARKER, done.stdout)
 
     def test_the_gate_passes_only_on_what_the_drill_emits(self) -> None:
-        for printed, code in ((drill_tail(0, 0).stdout, 0), ("asserted\n", 1)):
+        for printed, code in ((drill_tail(0, 0, 0).stdout, 0), ("asserted\n", 1)):
             with (
                 self.subTest(printed=printed),
                 unittest.mock.patch.object(

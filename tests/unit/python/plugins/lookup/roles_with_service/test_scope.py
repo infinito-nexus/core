@@ -1,6 +1,8 @@
 # covers: ansible.cfg meta/categories.yml plugins/lookup/roles_with_service.py roles/** utils/cache/__init__.py utils/cache/yaml.py utils/domains/__init__.py utils/domains/primary_domain.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/dashboard.py utils/roles/applications/mcp.py utils/roles/categories.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py
 import unittest
 
+from tests.utils.recording_applications import RecordingApplications
+
 from ._harness import RolesWithServiceHarness
 
 
@@ -99,6 +101,47 @@ class RolesWithServiceScopeTests(RolesWithServiceHarness, unittest.TestCase):
         }
         result = self._run(["logout"], applications)[0]
         self.assertEqual([r["id"] for r in result], ["web-app-bar", "web-app-foo"])
+
+
+class RolesWithServiceReadTests(RolesWithServiceHarness, unittest.TestCase):
+    @staticmethod
+    def _applications() -> RecordingApplications:
+        return RecordingApplications(
+            {
+                f"web-app-{name}": {
+                    "services": {service: {"enabled": True, "shared": True}},
+                    "domains": {"canonical": [f"{name}.example.com"]},
+                }
+                for name, service in (
+                    ("foo", "logout"),
+                    ("bar", "logout"),
+                    ("other", "matomo"),
+                )
+            }
+        )
+
+    def test_the_host_scope_reads_the_deployed_roles_only(self):
+        applications = self._applications()
+        result = self._run(
+            ["logout"], applications, vars_={"group_names": ["web-app-foo"]}
+        )[0]
+        self.assertEqual(["web-app-foo"], [entry["id"] for entry in result])
+        self.assertEqual({"web-app-foo"}, set(applications.read))
+        self.assertEqual([], applications.viewed)
+
+    def test_the_whole_scope_reads_the_consumers_only(self):
+        applications = self._applications()
+        result = self._run(["logout"], applications, scope="all")[0]
+        self.assertEqual(
+            ["web-app-bar", "web-app-foo"], [entry["id"] for entry in result]
+        )
+        self.assertEqual({"web-app-bar", "web-app-foo"}, set(applications.read))
+        self.assertEqual([(("services", "logout"),)], applications.viewed)
+
+    def test_a_direction_reads_the_services_of_every_role(self):
+        applications = self._applications()
+        self._run(["mcp"], applications, topic="mcp", direction="server", scope="all")
+        self.assertEqual([(("services",),), (("mcp",),)], applications.viewed)
 
 
 if __name__ == "__main__":

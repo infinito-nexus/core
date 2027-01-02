@@ -44,6 +44,13 @@ postgres:
     internal:
       postgres: 5432
   lifecycle: beta
+  monitoring:
+    tier: 2
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: it quotes a statement that fails, with what somebody wrote in any role that uses it
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
 tor:
   bond: 0.5

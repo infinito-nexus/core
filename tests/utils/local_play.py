@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
 PLAYBOOK = Path(sys.executable).with_name("ansible-playbook")
+FEW_ROLES = Path(__file__).parent / "fixtures" / "_few_roles.py"
 
 
 def by_group(hosts: Mapping[str, Iterable[str]]) -> dict[str, list[str]]:
@@ -59,6 +60,26 @@ def write_inventory(
             }
         },
     )
+
+
+def only_roles(work: Path, *names: str) -> dict[str, str]:
+    """
+    Args:
+        work: the folder the play runs in.
+        names: the roles whose settings the play reads.
+
+    Returns:
+        The environment in which a play renders the settings of these roles
+        and of no other.
+    """
+    roles, callbacks = work / "few" / "roles", work / "few" / "callbacks"
+    roles.mkdir(parents=True)
+    callbacks.mkdir()
+    (callbacks / "few_roles.py").symlink_to(FEW_ROLES)
+    for name in names:
+        (roles / name).symlink_to(PROJECT_ROOT / "roles" / name)
+    plugins = f"{callbacks}:{PROJECT_ROOT / 'plugins/callback'}"
+    return {"ANSIBLE_CALLBACK_PLUGINS": plugins, "FAKE_ROLES": str(roles)}
 
 
 def run_plays(

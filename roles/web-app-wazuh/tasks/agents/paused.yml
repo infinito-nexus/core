@@ -1,0 +1,8 @@
+---
+- name: "⏯️ Read whether the operator paused {{ application_id }}"
+  ansible.builtin.shell: "[ ! -e {{ marker | quote }} ] || cat {{ marker | quote }}"
+  vars:
+    marker: "{{ [WAZUH_INSTANCE_DIR, APP_CONTROL_STATE_FILE] | path_join }}"
+  register: wazuh_agents_pause
+  changed_when: false
+  check_mode: false

@@ -1,0 +1,18 @@
+---
+- name: sign-in-guessing
+  title: Many failed sign-ins from one address
+  severity: high
+  count: 10
+  minutes: 10
+  where:
+    event.action: sign-in
+    event.outcome: failure
+  per: [service.name, source.address]
+- name: restart-loop
+  title: A container ends again and again
+  severity: high
+  count: 5
+  minutes: 10
+  where:
+    event.action: container-exit
+  per: [service.name, container.name]

@@ -1,4 +1,5 @@
 {% set design = lookup('design', application_id) %}
+"use strict";
 {% if design.title is string %}
 (function () {
   var title = {{ design.title | to_json }};

@@ -10,6 +10,7 @@ from pathlib import Path
 from ansible.errors import AnsibleError
 
 from plugins.lookup import design
+from tests.utils.recording_applications import RecordingApplications
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 from utils.design.branding import resolve_branding
@@ -74,19 +75,25 @@ def checkout(root: Path, pulled: bool, design_services: str | None = None) -> No
         _role(roles, PROVIDER, "cosmos:\n  enabled: true\n  shared: true\n")
 
 
-def lookup(root: Path, application_id: str) -> dict:
+def lookup(
+    root: Path,
+    application_id: str,
+    applications: RecordingApplications | None = None,
+) -> dict:
     """
     Args:
         root: the playbook directory :func:`checkout` filled.
         application_id: the designed role to resolve.
+        applications: the payload of the ``applications`` lookup, the
+            declarations below ``root`` when absent.
 
     Returns:
         The one entry ``lookup('design', application_id)`` returns.
     """
-    applications = load_applications_from_roles_dir(root / "roles")
+    declared = load_applications_from_roles_dir(root / "roles")
     tree = {"img": f"/cdn/roles/{application_id}/latest/img"}
     answers = {
-        "applications": applications,
+        "applications": applications or declared,
         "cdn": {
             "role": {"release": tree},
             "urls": {"role": {"release": tree}},
@@ -95,7 +102,7 @@ def lookup(root: Path, application_id: str) -> dict:
         "domain": f"{application_id}.example",
     }
 
-    def sub(_self, name, _terms, _variables):
+    def sub(_self, name, _terms, _variables, **_options):
         return answers[name]
 
     with (
@@ -185,6 +192,26 @@ class TestTheDesignLookupExposesTheFlavorBesideTheProvider(unittest.TestCase):
         ):
             lookup(self.root, INVALID)
         self.assertEqual(sky(self.root, SILENT), (PROVIDER, FLAVOR_FULL, True))
+
+
+class TestTheDesignLookupReadsTwoApplications(unittest.TestCase):
+    def _lookup(self, **configs) -> list[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkout(root, pulled=True)
+            declared = load_applications_from_roles_dir(root / "roles")
+            applications = RecordingApplications({**declared, **configs})
+            lookup(root, SILENT, applications)
+        return applications.read
+
+    def test_only_the_design_role_and_the_designed_role_are_read(self) -> None:
+        self.assertEqual([DESIGN, SILENT], self._lookup())
+
+    def test_an_error_of_the_render_stays_that_error(self) -> None:
+        failure = KeyError("a variable of the render")
+        with self.assertRaises(KeyError) as raised:
+            self._lookup(**{SILENT: failure})
+        self.assertIs(failure, raised.exception)
 
 
 class _OwnLogoTemplar:

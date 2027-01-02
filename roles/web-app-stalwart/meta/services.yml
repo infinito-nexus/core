@@ -113,6 +113,13 @@ stalwart:
   run_after:
     - web-app-matomo
   lifecycle: beta
+  monitoring:
+    tier: 2
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines say who writes mail to whom
   garbage_collector:
     type: files
     days: 90

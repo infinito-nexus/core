@@ -86,7 +86,7 @@ class LookupModule(LookupBase):
         vars_ = variables or self._templar.available_variables
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)
-        ).run([], variables=vars_)[0]
+        ).run([], variables=vars_, lazy=True)[0]
 
         resolved = get_sso_config(
             self._rendered_sso(applications, application_id, vars_), application_id

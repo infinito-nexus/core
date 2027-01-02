@@ -91,6 +91,13 @@ litellm:
     - svc-db-postgres
     - svc-ai-freellmapi
   lifecycle: beta
+  monitoring:
+    tier: 2
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines may quote what people ask a model
 
 postgres:
   bond: 1

@@ -6,6 +6,14 @@ node:
       enabled: true
   name: swarm
   lifecycle: beta
+  monitoring:
+    tier: 0
+    log: unit:docker.service
+    profile: full
+    login_probe: false
+    reasons:
+      tier: none of the staged attacks fits, because the role has no web address, no sign-in and no container
+      login_probe: hosts join with a token, there are no accounts
   bond: 1
   enabled: true
   shared: true

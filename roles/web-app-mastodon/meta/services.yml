@@ -87,6 +87,12 @@ mastodon:
   run_after:
     - web-app-keycloak
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   garbage_collector:
     type: script
     days:

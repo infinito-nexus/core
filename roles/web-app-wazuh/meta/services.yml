@@ -1,9 +1,10 @@
 ---
 # nocheck: garbage-collector-required  no app-specific leftovers known; not yet audited for native housekeeping
-# nocheck: email, dynamic-flag, playwright-service-flag
+# nocheck: playwright-service-flag  the message of a finding is proven by the shared rule job, no page of the dashboard shows it
 email:
-  enabled: false
-  shared: false
+  bond: 1
+  enabled: "{{ 'web-app-email' in group_names }}"
+  shared: "{{ 'web-app-email' in group_names }}"
 sso: # nocheck: login-methods  Reason: each mode offers one entry only; with sso the dashboard runs opensearch_security.auth.type openid, a pure redirect, without it the basicauth form of the internal accounts, and the ldap service is authorization only, so the native default of an LDAP mode would drop the platform administrator
   bond: 1
   enabled: "{{ 'web-app-keycloak' in group_names }}"
@@ -69,9 +70,25 @@ wazuh:
   mem_limit: 1g
   pids_limit: 256
   run_after:
+    - web-app-email
     - web-app-keycloak
     - svc-db-openldap
   lifecycle: beta
+  monitoring:
+    tier: none
+    log: none
+    profile: full
+    login_probe: true
+    reasons:
+      tier: Wazuh is the collector and does not collect itself
+      log: its own lines would come back to it as new events
+  ports:
+    internal:
+      api: 1517
+    public:
+      api: 8607
+    onion:
+      api: false # nocheck: onion-flag  the agent port answers the hosts of the inventory only
   backend_roles:
     admin_group: "/{{ lookup('rbac_group_path', application_id='web-app-wazuh', role='administrator') }}"
     analyst_group: "/{{ lookup('rbac_group_path', application_id='web-app-wazuh', role='security-analyst') }}"
@@ -86,6 +103,12 @@ certs_generator:
   image: wazuh/wazuh-certs-generator
   version: "0.0.5"
   name: wazuh-certs-generator
+  valid_days: 825
+  renewal_days: 60
+  authority_days: 3650
+  report:
+    days: 30
+    on_calendar: "*-*-* 05:00:00"
   cpus: "0.2"
   mem_reservation: 64m
   mem_limit: 256m
@@ -101,13 +124,62 @@ manager:
   mem_limit: 4g
   pids_limit: 1024
   nofile: 655360
+  content:
+    author: Infinito.Nexus # marks the content the deploy may change and remove
+    root_decoder: decoder/infinito-application/0
+    timeout: 120 # seconds one answer of the Content Manager may take
+    minutes: 1 # pause between two looks of a detector or monitor at the stored lines
+    pages: https://github.com/infinito-nexus/core/blob/main # where a finding links the page that says what to do
+    limits: # what the content of all roles together may hold, checked by a lint
+      monitors: 16 # plugins.alerting.monitor.max_monitors, 10 without it
+      shared_rules: 50 # rules of the integration infinito-applications
+      rules: 25 # rules of every other integration
+    shares: # monitors each integration may bring; the one that is left sends the messages about findings
+      infinito-applications: 5
+      infinito-base: 2
+      infinito-code: 2
+      infinito-collaboration: 2
+      infinito-knowledge: 2
+      infinito-business: 2
+  messages: # what a person is told about a finding of level high or critical
+    language: en # of the mails Wazuh sends itself when web-app-prometheus is not on the host
+    minutes: 15 # how long a finding is told after it was stored
+    named: 3 # how many hosts and how many sources a message names, the most frequent first
+    account: infinito-mail # name under which the indexer holds the password of the mail server
+    page: "/app/discover#/?_g=(time:(from:now-7d,to:now))&_a=(index:%27{index}%27,query:(language:kuery,query:%27{query}%27))" # where a message links the finding
+    expected: [restart-loop] # findings a deploy raises by itself, no message while it runs
+    exceptions: [] # findings of one application that send no message, each with rule, application, reason, owner and until (the last day, YYYY-MM-DD)
+    test: # a harmless attack on the address of Wazuh, sent once a day; when its finding is missing, sys-ctl-alm-* tells
+      path: "/?file=/etc/passwd" # of level medium, so nobody gets a message about it
+      seconds: 900 # how long Wazuh may take
+      pause: 15 # seconds between two looks
+    denied: # networks a message may not reach, as the indexer has them by default; the deploy opens the address of the Alertmanager alone
+      - 127.0.0.0/8
+      - 169.254.0.0/16
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+      - 0.0.0.0/8
+      - 100.64.0.0/10
+      - 192.0.0.0/24
+      - 192.0.2.0/24
+      - 198.18.0.0/15
+      - 192.88.99.0/24
+      - 198.51.100.0/24
+      - 203.0.113.0/24
+      - 224.0.0.0/4
+      - 240.0.0.0/4
+      - 255.255.255.255/32
+      - "::1/128"
+      - "fe80::/10"
+      - "fc00::/7"
+      - "::/128"
+      - "2001:db8::/32"
+      - "ff00::/8"
   backup:
     stop_required: true
   ports:
     internal:
-      agent_events: 1514
-      agent_registration: 1515
-      agent_https: 1517
       api: 55000
 indexer:
   healthcheck:

@@ -93,6 +93,12 @@ fusiondirectory:
     - web-app-email
     - svc-db-openldap
   lifecycle: eol
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   min_storage: 379MB
   cpus: "0.5"
   mem_reservation: 256m

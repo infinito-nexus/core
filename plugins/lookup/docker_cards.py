@@ -53,7 +53,7 @@ class LookupModule(LookupBase):
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)
-        ).run([], variables=variables, roles_dir=roles_dir)[0]
+        ).run([], variables=variables, roles_dir=roles_dir, lazy=True)[0]
 
         pattern = str(Path(roles_dir) / f"{CARD_ROLE_PREFIX}*")
         for role_path in glob.glob(pattern):

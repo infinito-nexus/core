@@ -1,0 +1,31 @@
+---
+# Param: swarm_deploy_result  - registered result of the `docker stack deploy` this look follows
+- name: "⏳ swarm: wait until stack tasks converge"
+  ansible.builtin.script: "{{ lookup('path_absolute', 'roles/sys-svc-compose/files/shell/swarm/stack_ready.sh') }}"
+  environment:
+    STACK: "{{ application_id | entity_name }}"
+    FATAL_GRACE: "{{ swarm_stack_fatal_grace }}"
+    STEADY_SECONDS: "{{ lookup('config', 'sys-svc-compose', 'services.svc-compose.steady.seconds') }}"
+    DEPLOY_SINCE: "{{ swarm_deploy_result.stdout_lines | default([]) | first | default('') }}"
+    DEPLOYED_SERVICES: "{{ swarm_deploy_result | swarm_deployed_services | join(' ') }}"
+  register: _swarm_stack_ready
+  retries: "{{ swarm_stack_converge_retries }}"
+  delay: 2
+  changed_when: false
+  until: _swarm_stack_ready.rc in [0, 2]
+  failed_when: _swarm_stack_ready.rc != 0
+  ignore_errors: true
+  run_once: true
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🩺 swarm: diagnose the services that did not converge"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/startup/diagnose.yml') }}"
+    apply:
+      run_once: true
+  vars:
+    diagnose_subject: "the swarm stack '{{ application_id | entity_name }}' of {{ application_id }}"
+    diagnose_gate: "{{ _swarm_stack_ready }}"
+    diagnose_targets: "{{ _swarm_stack_ready | diagnose_targets }}"
+    diagnose_nodes: "{{ query('node_hosts') }}"
+  when: _swarm_stack_ready is failed

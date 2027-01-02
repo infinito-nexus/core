@@ -11,6 +11,15 @@ manager:
       enabled: true
   name: swarm-manager
   lifecycle: beta
+  monitoring:
+    tier: none
+    log: none
+    profile: full
+    login_probe: false
+    reasons:
+      tier: it only marks the host that leads the swarm and runs no step
+      log: the swarm is set up by svc-swarm-node, which declares where its lines are
+      login_probe: there is nothing to sign in to
   min_storage: "1MB"
   cpus: "0.01"
   mem_reservation: "8m"

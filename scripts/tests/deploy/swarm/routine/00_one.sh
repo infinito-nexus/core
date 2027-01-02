@@ -213,5 +213,7 @@ bash "${SCRIPT_DIR}/05_seed_content.sh"
 bash "${SCRIPT_DIR}/06_drain_worker.sh"
 bash "${SCRIPT_DIR}/07_assert_state.sh"
 bash "${SCRIPT_DIR}/08_assert_proxy_page.sh"
+WAZUH_APPS="${APP_ID}" bash "${REPO_ROOT}/scripts/tests/deploy/utils/wazuh/record.sh" \
+	"${INFINITO_NODE_SRC_DIR:?INFINITO_NODE_SRC_DIR is not set}" "${MGR}" "${WRK1}" "${WRK2}"
 
 echo "==> swarm drill complete: app=${APP_ID} distro=${INFINITO_DISTRO}"

@@ -34,6 +34,13 @@ freellmapi:
       http: 3001
   startup_config: {}
   lifecycle: pre-alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its lines may quote what people ask a model
 
 # nocheck: playwright-service-flag, dynamic-flag, variants-coverage  own CI-only container, not a shared provider; only the variant 0 matrix round switches it on so production never routes to it
 mock:

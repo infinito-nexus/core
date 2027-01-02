@@ -195,11 +195,20 @@ class TestPrepare(unittest.TestCase):
                     "version": TAG,
                     "path": "web-app-cst-b",
                 },
+                "web-app-cst-c": {
+                    "url": "https://github.com/First-Owner/alpha-role",  # nocheck: url - fixture repository, never fetched
+                    "version": TAG,
+                    "path": "web-app-cst-c",
+                },
             }
         )
         with self.assertRaises(DeclarationError) as caught:
             prepare(text, self.base / "inv", self.roles, OWN_OWNER)
-        self.assertIn("spans more than one GitHub owner", str(caught.exception))
+        message = str(caught.exception)
+        self.assertIn("spans more than one GitHub owner", message)
+        self.assertIn("web-app-cst-a, web-app-cst-c / web-app-cst-b", message)
+        for hidden in ("second-owner", "beta-role", TAG):
+            self.assertNotIn(hidden, message)
 
     def test_one_owner_spelled_in_two_cases_is_one_owner(self):
         text = declaration(

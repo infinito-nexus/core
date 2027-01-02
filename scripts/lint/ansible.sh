@@ -29,6 +29,21 @@ source "${SCRIPT_DIR}/diff/files.sh"
 # shellcheck source=scripts/lint/ansible/stamp.sh
 source "${SCRIPT_DIR}/ansible/stamp.sh"
 
+# Param: $@ arguments for ansible-lint
+run_ansible_lint() {
+	local lint shebang
+	local -a interpreter=()
+	lint="$(command -v ansible-lint)"
+	IFS= read -r shebang <"${lint}" || [[ -n "${shebang}" ]]
+	read -r -a interpreter <<<"${shebang#\#!}"
+	if [[ "${shebang}" != '#!'*python* ]] || ! "${interpreter[@]}" -c 'import utils.lint.ansible_lint' 2>/dev/null; then
+		echo "ansible-lint: started without utils/lint/ansible_lint.py, so with its original, slower file scans"
+		ansible-lint "$@"
+		return
+	fi
+	"${interpreter[@]}" -m utils.lint.ansible_lint "${lint}" "$@"
+}
+
 yaml_files=()
 scope="all"
 if lint_diff_active ansible; then
@@ -50,12 +65,12 @@ if ansible_lint_stamp_matches "${current}"; then
 fi
 
 if [[ "${scope}" == "diff" ]]; then
-	ansible-lint "${yaml_files[@]}"
+	run_ansible_lint "${yaml_files[@]}"
 else
-	ansible-lint
+	run_ansible_lint
 	mapfile -t custom_roles < <(lint_custom_roles)
 	if [[ "${#custom_roles[@]}" -gt 0 ]]; then
-		ansible-lint "${custom_roles[@]}"
+		run_ansible_lint "${custom_roles[@]}"
 	fi
 fi
 

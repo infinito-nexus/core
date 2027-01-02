@@ -18,6 +18,13 @@ asset:
   run_after:
     - web-svc-file
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: proxy
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: its address only sends a browser on to web-svc-file, there are no accounts
 # nocheck: dynamic-flag — the assets are copied into web-svc-file's webroot and the asset domain redirects onto its domain, so the provider is mandatory rather than group-conditional
 file:
   bond: 1

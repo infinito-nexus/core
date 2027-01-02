@@ -1,0 +1,11 @@
+---
+metadata:
+  title: "{{ service.name }}: The Pixelfed code cannot go on"
+  description: Laravel wrote a line with the level CRITICAL, ALERT or EMERGENCY
+level: medium
+tags: [attack.impact, attack.t1499]
+detection:
+  condition: reported
+  reported:
+    service.name: web-app-pixelfed
+    log.level: [CRITICAL, ALERT, EMERGENCY]

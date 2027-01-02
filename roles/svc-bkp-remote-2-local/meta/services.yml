@@ -7,6 +7,15 @@ remote-2-local:
   min_storage: 0GB
   backup_providers: []
   lifecycle: beta
+  monitoring:
+    tier: 0
+    log: unit:svc-bkp-remote-2-local
+    profile: events
+    login_probe: false
+    reasons:
+      tier: none of the staged attacks fits, because the role has no web address, no sign-in and no container
+      profile: its lines name files of every role, and a file name can say what is in the file
+      login_probe: the host starts it as a job, nobody signs in to it
   cpus: "0.5"
   mem_reservation: "256m"
   mem_limit: "512m"

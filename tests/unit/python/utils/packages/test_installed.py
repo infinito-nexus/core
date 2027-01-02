@@ -85,9 +85,19 @@ class TestQueryArgv(unittest.TestCase):
     def test_a_call_with_further_arguments_is_not_queried(self):
         call = ModuleCall(
             GENERIC_PACKAGE,
+            {"name": ["git"], "state": "present", "enablerepo": "crb"},
+        )
+        self.assertIsNone(query_argv(call, "dnf"))
+
+    def test_a_cache_update_does_not_hide_that_nothing_is_left_to_do(self):
+        call = ModuleCall(
+            GENERIC_PACKAGE,
             {"name": ["git"], "state": "present", "update_cache": True},
         )
-        self.assertIsNone(query_argv(call, "apt"))
+        self.assertEqual(
+            query_argv(call, "apt"),
+            query_argv(package_call(["git"], STATE_PRESENT), "apt"),
+        )
 
     def test_an_empty_name_list_is_not_queried(self):
         self.assertIsNone(query_argv(package_call([], STATE_PRESENT), "apt"))

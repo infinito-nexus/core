@@ -1,0 +1,45 @@
+<ossec_config>
+  <agent>
+    <manager>
+      <endpoint>{{ WAZUH_AGENT_ENDPOINT }}</endpoint>
+    </manager>
+    <ssl>
+      <verification_mode>full</verification_mode>
+    </ssl>
+    <enrollment>
+      <enabled>yes</enabled>
+      <agent_name>{{ inventory_hostname }}</agent_name>
+    </enrollment>
+  </agent>
+
+  <active-response>
+    <disabled>yes</disabled>
+  </active-response>
+
+  <agent-upgrade>
+    <enabled>no</enabled>
+  </agent-upgrade>
+
+  <syscheck>
+    <disabled>yes</disabled>
+  </syscheck>
+
+  <rootcheck>
+    <disabled>yes</disabled>
+  </rootcheck>
+
+  <socket>
+    <name>relay</name>
+    <location>{{ WAZUH_AGENT_RELAY_SOCKET }}</location>
+    <mode>udp</mode>
+  </socket>
+
+  <localfile>
+    <log_format>journald</log_format>
+    <location>journald</location>
+    <filter field="{{ DOCKER_LOG_JOURNAL_FIELD }}">^(?!{{ WAZUH_AGENT_APPLICATION }}$)</filter>
+    <filter field="CONTAINER_PARTIAL_ORDINAL" ignore_if_missing="yes">^1$</filter>
+    <only-future-events>no</only-future-events>
+    <target>relay</target>
+  </localfile>
+</ossec_config>

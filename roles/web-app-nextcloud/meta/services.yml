@@ -133,6 +133,13 @@ nextcloud:
     - web-app-openproject
     - web-app-zammad
   lifecycle: beta
+  monitoring:
+    tier: 2
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines can name private files and who shares them
   garbage_collector:
     type: script
     setting: "the cron service in templates/compose.yml.j2 runs the background jobs that auto-expire trash and versions and drop orphaned previews; vars/system.yml

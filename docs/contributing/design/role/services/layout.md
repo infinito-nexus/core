@@ -408,6 +408,85 @@ incus:
 - The declaration does not replace the role's own refusal.
   A role that cannot run without the device still asserts it at deploy time, so a deploy outside the development runner stops with the role's message.
 
+## Security Monitoring: `monitoring` 🔭
+
+Every `web-*` and `svc-*` role MUST declare on its primary entity in `meta/services.yml` how far Wazuh is meant to watch it:
+
+```yaml
+gitea:
+  monitoring:
+    tier: 2
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
+```
+
+1. Add the key to the role.
+2. Delete the role from [monitoring-open.txt](../../../../../tests/lint/ansible/roles/meta/monitoring-open.txt), when it stands there.
+3. Run `make monitoring-table` and commit [monitoring.md](../../../../security/monitoring.md) with it.
+
+The lint [test_monitoring.py](../../../../../tests/lint/ansible/roles/meta/test_monitoring.py) fails until all three steps are done.
+It also refuses a list longer than `OPEN_LIST_CEILING`.
+Lower that number by the roles that left the list, so that no new role can take a free place.
+
+The keys mean:
+
+| Key           | Value |
+|---------------|-------|
+| `tier`        | The target: `none`, `0`, `1` or `2`, see below. |
+| `log`         | Where the log lines of the role come from: `stdout` for a role with a container, `unit:<systemd unit>` for a role without one, `proxy` for a role whose only lines are those of the front proxy, or `none` for a role without a container that leaves no lines. A role with a `flavor` MAY hold a mapping from each flavor to its source. |
+| `profile`     | `full`, or `events` for a role that sends only sign-in and administration lines. |
+| `login_probe` | `true` when the role has a sign-in, its own or through Keycloak. |
+| `reasons`     | One text for each key that lowers the coverage, see below. |
+
+The tiers mean:
+
+| Tier   | Meaning |
+|--------|---------|
+| `none` | The role has no process, no virtual host and no sign-in of its own. |
+| `0`    | The log lines of the role arrive at Wazuh. |
+| `1`    | Common attacks are seen. |
+| `2`    | The role's own events are seen. |
+
+A probe is a staged event that Wazuh has to notice.
+It applies to a role by what the role has:
+
+| Probe                  | Applies to a role with |
+|------------------------|------------------------|
+| attack request         | a virtual host, declared as `openresty` with `enabled: true` and `shared: true` or as `log: proxy` |
+| wrong password         | `login_probe: true` |
+| shell in the container | a container, which means a compose template |
+| known vulnerability    | a container image, its own or the `image` of an entry that is not both `enabled: false` and `shared: false` |
+
+- `reasons` MUST hold a text for `tier: none`, `tier: 0`, `log: none`, `profile: events` and `login_probe: false`, each under the name of the key, such as `login_probe: the site signs nobody in`.
+  It MUST NOT hold a text for a key that lowers nothing.
+- `reasons.until` MUST hold a day as `YYYY-MM-DD` for `tier: 0` when a probe applies.
+  It is the last day on which the role may stay at that tier, and the lint fails from the day after.
+- A role to which no probe applies MUST NOT declare a tier above `0`.
+  A role to which one applies MUST NOT declare `tier: none`.
+- `web-app-wazuh` does not collect itself, so no probe applies to it, and it MUST declare `tier: none` and `log: none`.
+- A domain that `web-opt-rdr-domains` redirects is no virtual host of the role that owns the domain.
+  `web-opt-rdr-domains` renders these hosts and MUST declare `log: proxy`.
+- `unit:` MUST name a unit of the role as the role hands it to `lookup('unit_name', …)`, because the deploy adds the version, the software domain and the suffix.
+  A unit that a package installs stands there in full, such as `unit:docker.service`.
+- A role with a container MUST NOT declare `unit:<systemd unit>`, `proxy` or `none`, because its containers write lines, among them the refused sign-ins.
+  `web-app-wazuh` is the only exception, and `tier: none` comes with `log: none`.
+- A service that several roles share MUST declare `profile: events` when its log can hold content of a role that declares it, such as a statement, a search or the name of a file.
+- A role whose files name `roles/sys-svc-container/templates/logging.yml.j2` MUST have a container and `log: stdout`.
+- The metadata of a role MUST NOT hold the number of a Wazuh rule.
+  The lint finds a number from 100000 to 120000 next to the word `rule`, and any rule number next to the words `monitoring` or `wazuh`.
+- Every role needs the key, whatever its lifecycle, and so does a pulled role.
+- A new role MUST NOT join `monitoring-open.txt`, which only shrinks.
+  It may name a pulled role that your checkout lacks.
+  The pull request that moves the pin of such a role to a version with the key deletes it from the file.
+- The key `security` of the same entry holds the accepted CVEs and is no part of this contract.
+
+[monitoring.py](../../../../../utils/roles/applications/wazuh/monitoring.py) reads and checks the key.
+
+The tier is a target. To reach `tier: 2`, a role needs its own decoders, rules, monitors, pages and sample lines in `files/wazuh/`.
+The files are described under "Rules, monitors and pages" in the [README of web-app-wazuh](../../../../../roles/web-app-wazuh/README.md), and the lint [test_wazuh_rulebook.py](../../../../../tests/lint/ansible/roles/meta/test_wazuh_rulebook.py) checks them.
+
 ## Descriptive Role-Level Metadata: `meta/info.yml` 📝
 
 Project-internal descriptive metadata (icon, upstream homepage, demo video) lives in an OPTIONAL `meta/info.yml`, not nested inside `galaxy_info:`.

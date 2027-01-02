@@ -198,6 +198,12 @@ openproject:
   run_after:
     - web-app-keycloak
   lifecycle: beta
+  monitoring:
+    tier: 2
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   min_storage: 10GB
   cpus: "1.0"
   mem_reservation: 1g

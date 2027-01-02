@@ -9,21 +9,59 @@
   delay: 2
   changed_when: false
   until: (_app_db_health.stdout | trim) == 'healthy'
+  ignore_errors: true
   when:
     - (compose_mode_force | default('') or DEPLOYMENT_MODE) == 'compose'
     - lookup('database', application_id, 'enabled') | bool
 
+- name: "🩺 Diagnose the database container of '{{ application_id }}'"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/startup/diagnose.yml') }}"
+    apply:
+      run_once: true
+  vars:
+    diagnose_subject: "the database container of {{ application_id }}"
+    diagnose_gate: "{{ _app_db_health }}"
+    diagnose_targets: ["name=^/?{{ lookup('database', application_id, 'container') }}$"]
+    diagnose_nodes: "{{ [STACK_HOST] }}"
+  when: _app_db_health is failed
+
 - name: "🔑 For '{{ application_id }}': realign a dedicated postgres"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-rdbms/tasks/utils/realign_dedicated_db.yml') }}"
+
+- name: "⏳ Fail with a diagnosis when a compose container of '{{ application_id }}' fails"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/startup/steady.yml') }}"
+    apply:
+      run_once: true
+  vars:
+    steady_node: "{{ STACK_HOST }}"
+    steady_up_failed: false
+    steady_in_handler: false
+  when: (compose_mode_force | default('') or DEPLOYMENT_MODE) == 'compose'
 
 - name: "⏳ Wait until swarm tasks of '{{ application_id | entity_name }}' are running"
   ansible.builtin.script: "{{ lookup('path_absolute', 'roles/sys-svc-compose/files/shell/swarm/stack_ready.sh') }}"
   environment:
     STACK: "{{ application_id | entity_name }}"
     FATAL_GRACE: "{{ swarm_stack_fatal_grace }}"
+    STEADY_SECONDS: "{{ lookup('config', 'sys-svc-compose', 'services.svc-compose.steady.seconds') }}"
   register: _swarm_tasks_ready
   retries: "{{ swarm_stack_converge_retries }}"
   delay: 2
   changed_when: false
   until: _swarm_tasks_ready.rc in [0, 2]
+  ignore_errors: true
   when: (compose_mode_force | default('') or DEPLOYMENT_MODE) == 'swarm'
+
+- name: "🩺 Diagnose the swarm services of '{{ application_id | entity_name }}'"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/startup/diagnose.yml') }}"
+    apply:
+      run_once: true
+  vars:
+    diagnose_subject: "the swarm stack '{{ application_id | entity_name }}' of {{ application_id }}"
+    diagnose_gate: "{{ _swarm_tasks_ready }}"
+    diagnose_targets: "{{ _swarm_tasks_ready | diagnose_targets }}"
+    diagnose_nodes: "{{ query('node_hosts') }}"
+  when: _swarm_tasks_ready is failed

@@ -1,6 +1,7 @@
 ---
 test-e2e-cli:
   lifecycle: alpha
+  late: false
   required_by:
     switch: DEPLOY_RUNS_CLI_TESTS
     runtimes: [dev, act, github]
