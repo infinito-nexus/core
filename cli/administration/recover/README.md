@@ -83,6 +83,10 @@ recovers anything; run `full` on the target with `localhost` instead. Every
 step builds its command before the first one runs, and every step runs even
 after another failed; the run exits with the first failure's code.
 
+A generation is whole when it carries the stamp `directory_stemp.json`.
+When the newest one of a repo carries none and an older one does, `full` still recovers the newest, names both on stderr and ends with 2.
+What the newest one lacks is then recovered from the older one with `volume` or `database`.
+
 ## Safety
 
 Each recover mirrors a snapshot with `rsync -aHAX --delete` and first runs the

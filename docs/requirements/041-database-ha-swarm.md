@@ -7,7 +7,7 @@ As a platform administrator running Infinito.Nexus on Docker Swarm, I want the c
 - for the **durable tier** (Postgres, MariaDB) loses no acknowledged write and stops writes for at most 90 seconds;
 - for the **best-effort tier** (Redis, OpenLDAP) stops writes for at most 90 seconds and targets losing at most 10 seconds of acknowledged writes, a target the failover suite measures but the engines do not guarantee.
 
-Losing a second node stops writes and never loses them on the durable tier. Surviving two node losses is not a goal of this requirement.
+Losing a second node stops writes and never loses them on the durable tier, with one exception: when the MariaDB writer and the replica that confirmed its last writes fail at the same moment, about the last second of writes may be lost. Surviving two node losses is not a goal of this requirement.
 
 ## Context
 
@@ -67,7 +67,7 @@ This requirement covers:
   | Engine | Tier | One node lost | Two nodes lost | Isolated old primary or writer |
   |---|---|---|---|---|
   | Postgres | durable | 0 acknowledged writes lost | writes stop, nothing lost | cannot commit: no synchronous standby acknowledges |
-  | MariaDB | durable | 0 acknowledged writes lost | writes stop, nothing lost when the disks come back | cannot commit: semi-sync waits for a replica forever; set read-only on losing the lease |
+  | MariaDB | durable | 0 acknowledged writes lost | writes stop, nothing lost when the disks come back; about the last second of writes may be lost when the writer and the replica that confirmed them fail at the same moment | cannot commit: semi-sync waits for a replica forever; set read-only on losing the lease |
   | Redis | best-effort | target: lost acknowledged writes reach back ≤ 10 s (not guaranteed) | writes stop | stops writing after `min-replicas-max-lag` 10 s |
   | OpenLDAP | best-effort | target: ≤ 10 s of writes merged last-writer-wins by `entryCSN` (not guaranteed) | writes stop | read-only at the renew deadline, 10 s |
 
@@ -123,7 +123,7 @@ This requirement covers:
   - one user per consumer, restricted to its key prefix (Patroni `/service/`, the MariaDB elector `/infinito/mariadb/`, the OpenLDAP elector `/infinito/openldap/`), with one etcd user per engine elector;
   - its own encrypted overlay network, which only the database stacks join;
   - the root and every consumer password (Patroni and each engine elector) declared once in `roles/svc-dcs-etcd/meta/secrets.yml` `credentials:`, the single owner; the engine roles read their consumer password from there and deliver it as a `type: secret` entry in their own `meta/volumes.yml`.
-- [x] etcd is not backed up: it holds no source data. Ansible re-applies Patroni's configuration on every run, and leader keys rebuild themselves. The disaster-recovery runbook is "bootstrap an empty etcd, re-run".
+- [x] etcd is not backed up: it holds no source data. Ansible re-applies Patroni's configuration on every run, and leader keys rebuild themselves. The disaster-recovery runbook is "bootstrap an empty etcd, re-run", and it holds only while every PostgreSQL instance keeps running.
 - [x] When etcd loses quorum, Patroni keeps its primary through `failsafe_mode` where it can still reach every member, and the writer elector fails closed (MariaDB `read_only=1`, OpenLDAP `olcReadOnly: TRUE`).
 - [x] The forget-node target removes the dead host's etcd member; the following re-run adds the replacement's member.
 - [x] The role README states that etcd is Swarm-only infrastructure the project owns.
@@ -297,7 +297,7 @@ This requirement covers:
 ### Backups
 
 - [x] Postgres and MariaDB backups stay baudolo SQL dumps (per-database restore, `databases.csv`, the existing pull chain and the DR drill). OpenLDAP is never SQL-dumped: baudolo copies its volume as files, as today.
-- [x] The backup unit is installed on every instance host. When it fires, it asks the local instance whether it is the primary or writer; only that host dumps, the others exit cleanly. A failover moves the dump with the primary.
+- [x] The backup unit is installed on every instance host. When it fires, it asks the local instance whether it is the primary or writer; only that host dumps, the others exit cleanly. A failover moves the dump with the primary. When a local instance cannot be asked, the unit leaves its volume out, backs up everything else and then fails.
 - [x] HA instance names keep the engine word, enforced by a lint, because baudolo matches containers by it.
 - [x] The backup unit fails loudly when an expected SQL dump is missing; it never falls back to a file copy of a database volume.
 - [x] Postgres and MariaDB data volumes are excluded from file-level backups in HA form.
@@ -435,7 +435,7 @@ Primary-source research could not settle these, and this effort was planned with
 - **The MariaDB elector:** choosing the most advanced replica by GTID, waiting for the relay log, and following a new writer behave correctly in every scenario, including a cold start of all three instances.
 - **HAProxy endpoint mode:** VIP or `dnsrr`, given the reported 900 s idle-connection drop on Swarm's load balancer, and whether a service keeps its VIP when its task is re-created.
 - **Exec provisioning** through the primary resolver for every engine.
-- **etcd disaster recovery:** an empty etcd plus a re-run recovers Patroni with no data loss.
+- **etcd disaster recovery:** an empty etcd plus a re-run recovers Patroni with no data loss, as long as every PostgreSQL instance keeps running meanwhile.
 - **Adoption at migration:** Patroni adopting an existing data directory, MariaDB enabling binary logging with one restart, Redis keeping its data in place.
 - **MariaDB 13.0 community end of life** (Q4 2026): the role's rolling pin must move on in time.
 - **Semi-sync guarantees** with the maximal timeout, including the both-replicas-down stall.

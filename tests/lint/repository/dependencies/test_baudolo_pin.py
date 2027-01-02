@@ -106,6 +106,11 @@ class TestBaudoloPin(unittest.TestCase):
         self.assertEqual(layout.MANIFEST_FILE, generation.MANIFEST_FILE)
         self.assertEqual(layout.MANIFEST_SCHEMA, generation.MANIFEST_SCHEMA)
 
+    def test_the_stamp_name_matches_the_tool_that_writes_it(self) -> None:
+        from dirval.core import STAMP_FILENAME
+
+        self.assertEqual(layout.STAMP_FILE, STAMP_FILENAME)
+
     def test_the_layout_literals_match_baudolo(self) -> None:
         from baudolo import generation
         from baudolo.restore.paths import BackupPaths

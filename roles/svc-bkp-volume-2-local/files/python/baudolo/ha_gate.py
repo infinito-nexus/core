@@ -5,19 +5,21 @@ Usage:
     baudolo-ha-gate --config FILE --backups-dir DIR --repo-name NAME -- CMD...
 
 Exit codes: baudolo's own code when it fails, 3 when an expected dump is
-missing, 4 when a local instance could not be probed, 64 on bad usage,
-0 otherwise.
+missing, 4 when a local instance could not be probed and everything else is
+backed up, 64 on bad usage, 0 otherwise.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 
 PRIMARY = "primary"
@@ -26,6 +28,7 @@ UNKNOWN = "unknown"
 ABSENT = "absent"
 EXCLUDE_FLAG = "--volumes-no-backup-required"
 MANIFEST_FILE = "manifest.json"
+STAMP_FILE = "directory_stemp.json"
 FILES_DIR = "files"
 MISSING_DUMP = 3
 USAGE = 64
@@ -167,6 +170,37 @@ def missing_dumps(generation: Path | None, volumes: Sequence[str]) -> list[str]:
     return [v for v in volumes if not state.get(v, {}).get("dumped")]
 
 
+@contextlib.contextmanager
+def held(directory: Path) -> Iterator[Path | None]:
+    """Hold a directory open so that nobody can swap it for a link meanwhile.
+
+    Args:
+        directory: an absolute path without links.
+
+    Returns:
+        A path to the open directory, or None when it is missing. Also None,
+        and reported, when it cannot be opened or a link leads elsewhere.
+    """
+    try:
+        handle = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    except FileNotFoundError:
+        yield None
+        return
+    except OSError as exc:
+        report(f"cannot open {directory}, deleted nothing in it: {exc.strerror}")
+        yield None
+        return
+    try:
+        opened = Path(f"/proc/self/fd/{handle}")
+        if opened.readlink() == directory:
+            yield opened
+        else:
+            report(f"a link leads from {directory} elsewhere, deleted nothing there")
+            yield None
+    finally:
+        os.close(handle)
+
+
 def purge_file_copies(generation: Path | None, volumes: Sequence[str]) -> None:
     """Remove the file-level fallback baudolo wrote for undumped volumes."""
     if generation is None:
@@ -184,7 +218,107 @@ def purge_file_copies(generation: Path | None, volumes: Sequence[str]) -> None:
     ):
         files_dir = FILES_DIR
     for volume in volumes:
-        shutil.rmtree(generation / volume / files_dir, ignore_errors=True)
+        with held(generation / volume) as inside:
+            if inside is not None:
+                shutil.rmtree(inside / files_dir, ignore_errors=True)
+
+
+def withdraw_stamp(generation: Path | None) -> None:
+    """Remove the stamp that vouches for a generation which is not whole.
+
+    Args:
+        generation: newest generation directory, or None when none exists.
+    """
+    if generation is None:
+        return
+    with held(generation) as inside:
+        if inside is not None:
+            (inside / STAMP_FILE).unlink(missing_ok=True)
+
+
+def every_dump_written(generation: Path | None, volumes: Sequence[str]) -> bool:
+    """Check the dumps; a missing one costs its file copy and the stamp.
+
+    Args:
+        generation: newest generation directory, or None when none exists.
+        volumes: data volumes of local primaries.
+
+    Returns:
+        Whether the generation holds an SQL dump of every volume.
+    """
+    missing = missing_dumps(generation, volumes)
+    if not missing:
+        return True
+    purge_file_copies(generation, missing)
+    withdraw_stamp(generation)
+    report(
+        "no SQL dump for primary volume(s) "
+        + ", ".join(missing)
+        + "; refusing the file copy. Check the consumer rows in databases.csv."
+    )
+    return False
+
+
+def ask_all(
+    instances: Sequence[dict], runner: Runner
+) -> tuple[dict[str, str], list[str]]:
+    """Ask every local instance for its role and report the answers.
+
+    Args:
+        instances: local instances from the gate config.
+        runner: executes an argv and returns the completed process.
+
+    Returns:
+        The role by service name, and the services that could not be asked.
+    """
+    roles = {i["service"]: probe_role(i, runner) for i in instances}
+    for service, role in sorted(roles.items()):
+        report(f"{service} is {role}")
+    unknown = sorted(s for s, role in roles.items() if role == UNKNOWN)
+    if unknown:
+        report(
+            "cannot tell primary and replica apart for "
+            + ", ".join(unknown)
+            + "; backing up everything else, then failing."
+        )
+    return roles, unknown
+
+
+def back_up(
+    options: argparse.Namespace,
+    command: Sequence[str],
+    instances: Sequence[dict],
+    runner: Runner,
+) -> int:
+    """Run the backup command for what this host has to back up.
+
+    Args:
+        options: the parsed options of the gate.
+        command: the argv of the backup command.
+        instances: local instances from the gate config.
+        runner: executes the probe of an instance.
+
+    Returns:
+        The exit code of the gate.
+    """
+    roles, unknown = ask_all(instances, runner)
+    dump, skip = plan(instances, roles)
+    backups_dir = Path(options.backups_dir).resolve()
+    machine = machine_hash(Path(options.machine_id_file))
+    before = newest_generation(backups_dir, machine, options.repo_name)
+    result = subprocess.run(with_excluded(command, skip), check=False)
+    generation = newest_generation(backups_dir, machine, options.repo_name)
+    if unknown and generation != before:
+        withdraw_stamp(generation)
+    if result.returncode != 0:
+        report(f"the backup command exited {result.returncode}")
+        return result.returncode
+    if not every_dump_written(generation, dump):
+        return MISSING_DUMP
+    if unknown:
+        report("this generation holds no backup of " + ", ".join(unknown))
+        return PROBE_FAILED
+    return 0
 
 
 def main(argv: Sequence[str] | None = None, runner: Runner = _run) -> int:
@@ -210,39 +344,7 @@ def main(argv: Sequence[str] | None = None, runner: Runner = _run) -> int:
     instances = []
     if config_path.is_file():
         instances = json.loads(config_path.read_text("utf-8")).get("instances", [])
-    roles = {i["service"]: probe_role(i, runner) for i in instances}
-    for service, role in sorted(roles.items()):
-        report(f"{service} is {role}")
-    unknown = sorted(s for s, role in roles.items() if role == UNKNOWN)
-    if unknown:
-        report(
-            "cannot tell primary and replica apart for "
-            + ", ".join(unknown)
-            + "; refusing to run so no primary goes unbacked."
-        )
-        return PROBE_FAILED
-    dump, skip = plan(instances, roles)
-
-    result = subprocess.run(with_excluded(command, skip), check=False)
-    if result.returncode != 0:
-        report(f"the backup command exited {result.returncode}")
-        return result.returncode
-
-    generation = newest_generation(
-        Path(options.backups_dir),
-        machine_hash(Path(options.machine_id_file)),
-        options.repo_name,
-    )
-    missing = missing_dumps(generation, dump)
-    if missing:
-        purge_file_copies(generation, missing)
-        report(
-            "no SQL dump for primary volume(s) "
-            + ", ".join(missing)
-            + "; refusing the file copy. Check the consumer rows in databases.csv."
-        )
-        return MISSING_DUMP
-    return 0
+    return back_up(options, command, instances, runner)
 
 
 if __name__ == "__main__":  # pragma: no cover

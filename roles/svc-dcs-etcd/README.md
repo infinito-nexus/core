@@ -58,7 +58,7 @@ etcd is not backed up: it holds no source data. Ansible re-applies Patroni's con
 1. remove the etcd stack and its member volumes (`etcd_data`, `etcd_data_<host-id>`);
 2. re-run the deploy; it bootstraps an empty cluster and re-creates users, roles and authentication.
 
-Do this only while every PostgreSQL instance keeps running, as the runbook **etcd disaster** of [`svc-db-postgres`](../svc-db-postgres/README.md#runbooks) says. The store also held which instance has the newest data. An instance that was restarted and finds an empty store may lead before the others have registered, and the confirmed writes it lacks are then lost.
+You MUST NOT do this unless every PostgreSQL instance keeps running meanwhile, as the runbook **etcd disaster** of [`svc-db-postgres`](../svc-db-postgres/README.md#runbooks) says. The store also held which instance has the newest data. An instance that was restarted and finds an empty store may lead before the others have registered, and the confirmed writes it lacks are then lost.
 
 When etcd loses quorum, Patroni keeps its primary only through `failsafe_mode` while it reaches every member, and the writer elector fails closed (MariaDB `read_only=1`, OpenLDAP `olcReadOnly: TRUE`).
 

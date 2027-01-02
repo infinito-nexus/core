@@ -4,12 +4,17 @@ import io
 import itertools
 import os
 import runpy
+import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
+
+from utils.recovery import layout
 
 from . import PROJECT_ROOT
 
@@ -177,12 +182,50 @@ class TestSysCtlClnBkpsScript(unittest.TestCase):
                 time_source=itertools.count(0, 100),
             )
 
-        self.assertIn("contains the last version of the backup. Skipped.", out)
+        self.assertIn(f"{versions_path}/20260810012433 contains the last version", out)
         self.assertIn("No deletable backup version", out)
         self.assertIn("Cleaning up finished.", out)
         self.assertIn("Delete Iteration: 1", out)
         self.assertNotIn("Delete Iteration: 2", out)
         rmtree_mock.assert_not_called()
+
+
+class TestKeptVersions(unittest.TestCase):
+    """The clean-up on a disk that stays full, until it finds nothing to delete."""
+
+    def _left_over(self, versions: dict[str, bool]) -> list[str]:
+        """Run the script over one application and name what it leaves.
+
+        Args:
+            versions: whether each version carries the stamp of a whole backup.
+        """
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        application = root / "host1" / "app1"
+        for version, whole in versions.items():
+            (application / version).mkdir(parents=True)
+            if whole:
+                (application / version / layout.STAMP_FILE).touch()
+        argv = ["script.py", "--maximum-backup-size-percent", "75"]
+        unused = subprocess.CompletedProcess([], 1)
+        with (
+            patch.dict(sys.modules, {"psutil": _fake_psutil(90)}),
+            patch.object(sys, "argv", [*argv, "--backups-folder-path", str(root)]),
+            patch("subprocess.run", return_value=unused),
+            redirect_stdout(io.StringIO()),
+        ):
+            runpy.run_path(str(SCRIPT_PATH), run_name="__main__")
+        return sorted(path.name for path in application.iterdir())
+
+    def test_the_last_whole_backup_survives_newer_ones_that_are_not(self) -> None:
+        versions = {"1": True, "2": True, "3": False, "4": False, "5": False}
+        self.assertEqual(self._left_over(versions), ["2", "5"])
+
+    def test_only_the_newest_stays_when_it_is_whole(self) -> None:
+        self.assertEqual(self._left_over({"1": True, "2": False, "3": True}), ["3"])
+
+    def test_only_the_newest_stays_when_none_is_whole(self) -> None:
+        self.assertEqual(self._left_over({"1": False, "2": False}), ["2"])
 
 
 if __name__ == "__main__":

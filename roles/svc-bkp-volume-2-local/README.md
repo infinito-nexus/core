@@ -214,6 +214,7 @@ When a database engine lists more than one host in its inventory group, every ho
 - It asks each local Postgres instance (Patroni `GET /primary`) and each local MariaDB or OpenLDAP instance (elector `GET /writer`) whether it is the primary or writer.
 - The data volume of every local instance that is not is passed to `--volumes-no-backup-required`, so replicas are neither dumped nor copied. A failover moves the backup with the primary.
 - When a Postgres or MariaDB primary's volume carries no SQL dump in the new generation, the unit fails and the file copy baudolo fell back to is deleted. A live file copy of a database volume is not a backup. OpenLDAP has no baudolo dump, so its writer's volume is copied as files, as in the standalone form.
+- When an instance cannot be asked, its volume is left out, everything else on the host is backed up, and the unit still fails and names the instance. That generation holds no backup of it and loses its stamp `directory_stemp.json`, so the [clean-up](../sys-ctl-cln-bkps/README.md) keeps the last whole generation and `recover full` names it.
 - Redis and etcd are not backed up.
 
 `svc-bkp-remote-2-local` pulls from every instance host in addition to its configured `backup_providers`.

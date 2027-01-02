@@ -41,6 +41,7 @@ Listing three hosts in the `svc-db-mariadb` inventory group under Swarm renders 
 |---|---|---|
 | One node lost | none lost | resume once the next writer holds the lease |
 | Both replicas lost | none lost when the disks come back | stall until a replica returns |
+| The writer and the replica that confirmed its last writes fail at the same moment | about the last second may be lost | stall until two instances run |
 
 Trade-off: no acknowledged write is lost when one node is lost, because a commit returns only after a replica has the transaction (semi-sync `AFTER_SYNC` with a maximal timeout). The price is that losing both replicas stops writes instead of silently continuing asynchronously and losing them later.
 

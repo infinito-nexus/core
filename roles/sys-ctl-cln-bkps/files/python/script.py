@@ -7,6 +7,8 @@ from pathlib import Path
 
 import psutil
 
+STAMP_FILE = "directory_stemp.json"
+
 parser = argparse.ArgumentParser()
 parser.add_argument(
     "--maximum-backup-size-percent",
@@ -42,11 +44,28 @@ def is_larger_than_maximum_backup_size(maximum_backup_size_percent, backup_dir):
     return current_disc_usage_percent > maximum_backup_size_percent
 
 
-def is_directory_deletable(version, versions, version_path):
+def kept_versions(versions_directory, versions):
+    """Return the versions of one application that are never deleted.
+
+    Returns:
+        The newest version, and the newest one that carries the stamp of a
+        whole backup when a later one does not.
+    """
+    newest_first = sorted(versions, reverse=True)
+    whole = [
+        version
+        for version in newest_first
+        if (Path(versions_directory) / version / STAMP_FILE).is_file()
+    ]
+    return {*newest_first[:1], *whole[:1]}
+
+
+def is_directory_deletable(version, kept, version_path):
     print(f"Checking directory {version_path} ...")
-    if version == versions[-1]:
+    if version in kept:
         print(
-            f"Directory {version_path} contains the last version of the backup. Skipped."
+            f"Directory {version_path} contains the last version of the backup "
+            "or the last whole one. Skipped."
         )
         return False
 
@@ -134,7 +153,8 @@ def delete_iteration(backup_dir, average_version_directories_per_application):
             )
 
             versions = os.listdir(versions_directory)
-            versions.sort(reverse=False)
+            kept = kept_versions(versions_directory, versions)
+            versions.sort(key=lambda version: (version in kept, version))
             version_iteration = 0
             while version_iteration < get_amount_of_iteration(
                 versions, average_version_directories_per_application
@@ -142,7 +162,7 @@ def delete_iteration(backup_dir, average_version_directories_per_application):
                 print_used_disc_space(backup_dir)
                 version = versions[version_iteration]
                 version_path = str(Path(versions_directory) / version)
-                if is_directory_deletable(version, versions, version_path):
+                if is_directory_deletable(version, kept, version_path):
                     delete_version(version_path, backup_dir)
                     deleted += 1
                 version_iteration += 1
@@ -207,7 +227,7 @@ while is_larger_than_maximum_backup_size(maximum_backup_size_percent, backup_dir
     if delete_iteration(backup_dir, average_version_directories) == 0:
         print(
             "No deletable backup version left; every remaining version is the last "
-            "of its application. Exiting."
+            "or the last whole one of its application. Exiting."
         )
         break
     itteration_counter += 1

@@ -21,6 +21,7 @@ The primary purpose of this role is to maintain optimal backup storage by automa
 
 - **Automated Cleanup:** Executes a Python script to delete old backups.
 - **Threshold-Based Deletion:** Removes backups based on disk usage percentage.
+- **Last Whole Backup Kept:** Never deletes the newest version of a backup, nor the newest one that carries the stamp of a whole backup, `directory_stemp.json`.
 - **Systemd Integration:** Configures a systemd service to run cleanup tasks.
 - **Dependency Integration:** Works in conjunction with related roles for comprehensive backup management.
 
