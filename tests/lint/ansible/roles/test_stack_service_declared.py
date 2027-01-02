@@ -31,6 +31,7 @@ LEGACY_NAME_RE = re.compile(r"sys[-_]stk[-_](?:full|backend|front[-_]proxy)")
 LEGACY_NAME_EXEMPT = (
     "locale/",
     "CHANGELOG.md",
+    "docs/changelog/",
     "packaging/debian/changelog",
     "packaging/fedora/infinito-nexus.spec",
     "docs/requirements/",
@@ -127,8 +128,8 @@ def legacy_stack_mentions(exempt: tuple[str, ...] = LEGACY_NAME_EXEMPT) -> list[
     """Args:
         exempt: repository paths, a trailing slash marking a directory, whose
             lines may keep naming a removed stack role: locale/ holds the
-            gettext catalogs that i18n-extract regenerates, CHANGELOG.md and
-            the two packaging changelogs record past releases,
+            gettext catalogs that i18n-extract regenerates, CHANGELOG.md,
+            docs/changelog/ and the two packaging changelogs record past releases,
             docs/requirements/ records past requirements, this lint carries
             the names in its patterns, and test_called.py feeds a removed
             role's task header to the verifier.

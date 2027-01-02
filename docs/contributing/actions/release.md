@@ -27,7 +27,8 @@ A higher count is fine for short bursts of releases, but the active changelog SH
 ## Cutting a Release ✂️
 
 1. Update [CHANGELOG.md](../../../CHANGELOG.md): prepend a new `## [<version>] - <YYYY-MM-DD>` section with the change set, written in the same style as the existing entries.
-   Its list `Version jumps` names every pin that changed since the last release tag, with the role and the new version. [test_changelog_version_jumps.py](../../../tests/lint/repository/documentation/test_changelog_version_jumps.py) compares every entry with the pins and prints the lines that are missing.
+   The entry MUST open with one sentence and MUST NOT show more than 25 points, because `pkgmgr` refuses to tag a longer one; the full list then goes to `docs/changelog/details/<version>.md`, which the entry MUST link.
+   Its list `Changed` MUST name every pin that changed since the last release tag, with the role and the new version. [test_changelog_version_jumps.py](../../../tests/lint/repository/documentation/test_changelog_version_jumps.py) compares every entry with the pins and prints the lines that are missing.
    When the release ships package metadata, also update [packaging/debian/changelog](../../../packaging/debian/changelog) and the `%changelog` section of [packaging/fedora/infinito-nexus.spec](../../../packaging/fedora/infinito-nexus.spec) with the corresponding entries.
 2. Trim [CHANGELOG.md](../../../CHANGELOG.md) and mirror its kept entries into the package changelogs:
 

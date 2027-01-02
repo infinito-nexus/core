@@ -39,7 +39,7 @@ class TestChangelogVersionJumps(unittest.TestCase):
                         missing,
                         f"the changelog entry of {release.version} leaves out "
                         f"version jumps since {release.base}; add these lines "
-                        f"to its list 'Version jumps':\n" + "\n".join(missing),
+                        f"to its list 'Changed':\n" + "\n".join(missing),
                     )
 
 

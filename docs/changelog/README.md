@@ -12,6 +12,9 @@ Contributors who need the full version history past the active changelog window,
 Every archive file is named `<padded-semver>-<release-date>.md`, where each numeric component of the semver is zero-padded to three digits and the date is the `YYYY-MM-DD` value parsed from the original entry's header.
 Padded names sort lexicographically in the same order as the underlying versions, so a directory listing is already in chronological order.
 
+The folder `details/` holds one page per release whose entry shows only its main points.
+Such a page is named `<version>.md` and lists every change of that release.
+
 ## Maintenance 🛠️
 
 Archive files are produced and the index in [CHANGELOG.md](../../CHANGELOG.md) is rebuilt by [the changelog archive CLI](../contributing/actions/release.md).

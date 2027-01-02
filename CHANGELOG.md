@@ -2,7 +2,7 @@
 
 ## [18.2.0] - 2027-01-02
 
-A long database upgrade no longer stops a deploy, and a check names first what an inventory lacks.
+A long database upgrade no longer stops a deploy, a check names first what an inventory lacks, and the list of every change is in [18.2.0.md](https://github.com/infinito-nexus/core/blob/main/docs/changelog/details/18.2.0.md).
 
 ⚠️ Breaking:
 
@@ -19,64 +19,30 @@ A long database upgrade no longer stops a deploy, and a check names first what a
 - Inventory: *validate* names each broken setting and each missing secret
 - Open WebUI: *restricted_sign_in: true* admits only its role groups
 - WordPress: a network moves along when its first address changes
-- Cookie window: asks about comfort settings, such as the last searches
-- Cookie settings: reachable on sites outside the main domain as well
 - Jitsi: *peer_to_peer: true* lets two people talk directly again
-- MariaDB: *upgrade.switch_seconds* sets how long an upgrade may take
-- Swarm: *heartbeat_seconds* sets how often a node has to report
-- Deploy: the log names the free space before and after a clean-up
-- Roles: *per_network: false* for a start page with one fixed address
-- Agents: *infinito agents skills* counts what each skill costs in tokens
-- Agents: a cloud session answers its permission prompts by itself
 
 🔧 Changed:
 
 - MariaDB: the deploy waits up to an hour for an upgrade, not two minutes
-- MariaDB: a stop in the middle of an upgrade can take a whole hour
-- MariaDB: an app's own database counts as ready only after its upgrade
-- Keycloak: the shared client signs people in by code and secret only
-- Hermes: signs people in through a client of its own
-- Odoo: the server itself fetches the sign-in from Keycloak, with a secret
-- n8n: takes an identity only together with a secret of the front proxy
 - Jitsi: a call of two runs over your own server, like a larger one
-- Moodle: its own sign-in form no longer remembers the user name
-- Legal pages: name the storage and the AI providers the apps really have
-- Legal pages: more apps show the legal links on their own pages
-- Menu: shows the account only where the dashboard signs people in
-- Swarm: a busy node has more time before its containers move elsewhere
-- Roles: a failed fetch from an own repository is tried three times
-- Images: a build asks the fastest Ubuntu package server first
 - Licence: says what public schools may run and what their visitors may do
-- Charter: moved to *CHARTER.md* in the main folder, its rules stay
-
-🐛 Fixed:
-
-- Jellyfin: gets the new directory password before its first sign-in
-- Joomla: the first update script waits until the installation has ended
-- Matomo: plugins work again after a move to a newer MariaDB
-- Moodle: a site older than release 17 gets its missing administrator
-- Nextcloud: drops the Tor proxy when it leaves the onion network
-- PeerTube: takes a large upload while it arrives, not afterwards
-- Branding: a path to an own logo may hold a template
-- Menu: shows a change at once, browsers keep no old copy
-- Cookie window: all buttons of an app stay within reach while it is open
-
-📦 Version jumps (net since 18.1.0):
-
 - *svc-ai-litellm*: LiteLLM v1.106.6 to v1.108.36
 - *web-app-erpnext*: v16.64.0 to v16.64.1
 - *web-app-n8n*: 3.7.4 to 3.7.6
 
+🐛 Fixed:
+
+- Jellyfin: gets the new directory password before its first sign-in
+- Matomo: plugins work again after a move to a newer MariaDB
+- PeerTube: takes a large upload while it arrives, not afterwards
+
 ⬆️ Upgrade notes:
 
 - Inventory: run *infinito administration inventory provision* first
-- Inventory: this adds the new secrets of Hermes and n8n
 - Inventory: then run *infinito administration inventory validate*
 - LiteLLM: make a backup before its first start, it changes its database
 - MariaDB: let a long first start work, do not stop its container
 - WordPress: make a backup before you change the address of a network
-- Keycloak: update Keycloak, Hermes and Odoo in one deploy
-- Privacy: each visitor sees the cookie window once more
 
 👥 Contributors:
 
