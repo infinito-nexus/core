@@ -49,6 +49,7 @@ PARTS = (FIRST, SECOND)
 BROWSER_PARTS = ("fourth", "fifth", "sixth")
 ALL_PARTS = (*PARTS, THIRD, *BROWSER_PARTS)
 WHOLE = ("",)
+LAB = "lab"
 PART_GLYPH_WORDS = {f"{part}_job": part for part in ALL_PARTS}
 SSO_SERVICE = "sso"
 
@@ -219,14 +220,15 @@ def ends_after_first(app: str, variant: str, part: str) -> bool:
     """Args:
         app: the role id.
         variant: the row's variant index.
-        part: the job of the row, empty for a whole row.
+        part: the job of the row, empty for a whole row, :data:`LAB` for
+            the lab of another suite.
 
     Returns:
-        whether that job ends with the tests of the first deploy.
+        whether that job ends with the first deploy.
     """
     if part in BROWSER_PARTS:
         return browser_jobs(app, variant)[part]["after"] == FIRST
-    return part == FIRST
+    return part in (FIRST, LAB)
 
 
 def without_lone_parts(

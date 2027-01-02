@@ -32,12 +32,13 @@ def _pod(server: str, kind: str = "StatefulSet") -> dict:
 
 class TestData(unittest.TestCase):
     def _run(
-        self, part: str, codes: dict[str, int], app_id: str = ENGINE
+        self, part: str, codes: dict[str, int | list[int]], app_id: str = ENGINE
     ) -> tuple[int, list[tuple]]:
         """
         Args:
             part: the part of the test.
-            codes: the exit status of each step that fails, by its label.
+            codes: the exit status of each step that fails, by its label, or one
+                for each time it is tried.
             app_id: the role of the engine.
 
         Returns:
@@ -47,7 +48,8 @@ class TestData(unittest.TestCase):
 
         def step(cmd: list[str], *, env: dict[str, str], label: str) -> int:
             seen.append((label, cmd, env))
-            return codes.get(label, 0)
+            code = codes.get(label, 0)
+            return code.pop(0) if isinstance(code, list) else code
 
         owner = "Cluster" if app_id == data.CLOUDNATIVEPG else "StatefulSet"
         found = [_pod(SERVERS[0], owner), _pod(SERVERS[2], owner)]
@@ -57,8 +59,12 @@ class TestData(unittest.TestCase):
             mock.patch.dict(data.os.environ, {**ENV, "APP_ID": app_id}),
             mock.patch.object(data, "run_step", side_effect=step),
             mock.patch.object(data.subprocess, "run") as asked,
+            mock.patch.object(data, "time") as clock,
         ):
             asked.return_value.stdout = json.dumps(pods)
+            clock.monotonic.side_effect = lambda: sum(
+                wait.args[0] for wait in clock.sleep.call_args_list
+            )
             rc = data.main(["--part", part, "--results", folder])
         return rc, seen
 
@@ -118,6 +124,14 @@ class TestData(unittest.TestCase):
                 self.assertEqual((0, [SERVERS[2]]), (rc, lost))
                 rc, seen = self._run(data.SERVERS, {"forget it": 2}, app_id)
                 self.assertEqual((1, "forget it"), (rc, seen[-1][0]))
+
+    def test_a_server_is_forgotten_once_the_writer_has_moved(self) -> None:
+        plan = [label for label, *_ in self._run(data.SERVERS, {})[1]]
+        answers = [2, 2, 0]
+        rc, seen = self._run(data.SERVERS, {data.FORGET: answers})
+        self.assertFalse(rc)
+        self.assertFalse(answers)
+        self.assertEqual(plan, list(dict.fromkeys(label for label, *_ in seen)))
 
     def test_an_engine_without_steps_for_a_restore_deploys_nothing(self) -> None:
         for app_id in sorted({*data.APPS} - {*data.RESTORED}):

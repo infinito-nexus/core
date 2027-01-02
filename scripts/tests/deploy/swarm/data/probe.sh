@@ -89,7 +89,7 @@ marker_read() {
 		;;
 	openldap)
 		ldapsearch -x -H "ldap://${HOST}:${PORT}" -D "${USER}" -y "${LDAP_PASSWORD_FILE}" \
-			-LLL -s base -b "cn=marker-${ARG},ou=failover-check,${BASE_DN}" dn | grep -q '^dn:'
+			-LLL -b "${BASE_DN}" "(&(objectClass=device)(cn=marker-${ARG}))" dn | grep -q '^dn:'
 		;;
 	esac
 }

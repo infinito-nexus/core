@@ -10,7 +10,7 @@ The form is selected only by the number of hosts in the engine's inventory group
 | Hosts in the group | Form | What renders |
 |---|---|---|
 | 1 | standalone | One service under the engine's name, no failover tool, no proxy, no etcd. |
-| 2 | standalone | Allowed, with a warning: there is no drain safety. |
+| 2 | HA | Allowed, with a warning: there is no drain safety, and losing either host stops writes. |
 | 3 or more (odd) | HA | One instance per host, one failover tool per engine, one HAProxy write endpoint, the shared etcd. |
 
 Every engine role's `compose.yml.j2` branches on `lookup('db_instances').form`, so no role keeps a separate HA template.

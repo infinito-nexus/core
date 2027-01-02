@@ -9,6 +9,7 @@ from utils import PROJECT_ROOT
 from utils.github.variant.parts import (
     BROWSER_PARTS,
     FIRST,
+    LAB,
     SECOND,
     THIRD,
     WHOLE,
@@ -107,13 +108,15 @@ def first_tested_by(
         The extra vars of the first deploy of *part*: ``first`` skips the
         browser suites that jobs of their own run after this deploy, such a job
         runs nothing else, and a job that goes on to the second deploy runs no
-        test here (:func:`untested`).
+        test here (:func:`untested`), nor does the lab of another suite.
     """
     row = str(variant)
     if part in WHOLE:
         return ()
     if part == FIRST:
         return _without_moved(app, row, FIRST)
+    if part == LAB:
+        return untested(())
     if ends_after_first(app, row, part):
         return _moved_to(app, row, part, apps)
     floor = prune_floor(app, row)

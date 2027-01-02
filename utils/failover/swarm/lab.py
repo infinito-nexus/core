@@ -188,27 +188,23 @@ class SwarmLabBase:
         )
 
     def is_writer(self, service: str) -> bool | None:
-        location = self._locate(service)
+        """Ask an instance whether it is the primary or writer.
+
+        Returns:
+            Its answer, asked where the fault found it once Swarm names no
+            node for its task; None when no container of it is known or it
+            could not be asked.
+        """
+        location = self._locate(service) or self._faulted_at.get(service)
         if location is None:
             return None
         node, _cid = location
-        return (
-            shell.execute(
-                primary_probe_argv(self.engine, node=node, service=service)
-            ).returncode
-            == 0
+        asked = shell.execute(
+            primary_probe_argv(self.engine, node=node, service=service)
         )
-
-    def _primary(self) -> tuple[str, str]:
-        for service in self._instances():
-            location = self._locate(service)
-            if location is None:
-                continue
-            node, cid = location
-            probe = primary_probe_argv(self.engine, node=node, service=service)
-            if shell.execute(probe).returncode == 0:
-                return node, cid
-        raise RuntimeError(f"no {self.engine} instance reports itself primary")
+        if "Error response from daemon" in asked.stderr:
+            return None
+        return {0: True, 1: False}.get(asked.returncode)
 
     def primary_instance(self) -> str:
         for service in self._instances():
@@ -263,8 +259,7 @@ class SwarmLabBase:
         if injection == "leader":
             self._fault("node", self.managers[0])
             return
-        node, container = self._primary()
-        self._fault(injection, node, container)
+        self.inject_at(injection, self.primary_instance())
 
     def _fault(self, injection: str, node: str, container: str | None = None) -> None:
         if injection != "kill":
@@ -314,6 +309,7 @@ class SwarmLabBase:
     def heal(self, injection: str) -> None:
         node = self._faulted
         if node is None:
+            self._faulted_at = {}
             return
         argv = heal_argv(
             injection, node=node, network=self.network, ip=self.node_ips.get(node)

@@ -6,6 +6,7 @@ import unittest
 from utils.failover.procedures import PROCEDURES
 from utils.failover.scenarios import (
     ENGINES,
+    PARTS,
     SCENARIOS,
     get_scenario,
     scenarios_for,
@@ -62,13 +63,8 @@ class TestScenarioRegistry(unittest.TestCase):
     def test_parts_split_every_case_exactly_once(self):
         for engine in ENGINES:
             with self.subTest(engine):
-                in_place = scenarios_for(engine, "in-place")
-                rebuild = scenarios_for(engine, "rebuild")
-                self.assertEqual(in_place + rebuild, scenarios_for(engine))
-        self.assertEqual(
-            [s.name for s in scenarios_for("postgres", "rebuild")],
-            ["etcd-dr", "forget-reclone", "standalone", "migration"],
-        )
+                cases = [s for part in PARTS for s in scenarios_for(engine, part)]
+                self.assertEqual(tuple(cases), scenarios_for(engine))
         with self.assertRaises(KeyError):
             scenarios_for("postgres", "everything")
 
@@ -76,6 +72,17 @@ class TestScenarioRegistry(unittest.TestCase):
         names = [s.name for s in SCENARIOS]
         self.assertEqual(names[-2:], ["standalone", "migration"])
         self.assertLess(names.index("etcd-dr"), names.index("forget-reclone"))
+
+    def test_standalone_and_migration_share_one_lab(self):
+        for engine in ENGINES:
+            with self.subTest(engine):
+                with_marker = {get_scenario("standalone"), get_scenario("migration")}
+                holding = [
+                    part
+                    for part in PARTS
+                    if with_marker & {*scenarios_for(engine, part)}
+                ]
+                self.assertEqual(len(holding), 1)
 
     def test_every_case_is_either_plain_or_scripted(self):
         for scenario in SCENARIOS:

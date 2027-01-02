@@ -26,7 +26,7 @@ jobs:
       fail-fast: false
       matrix:
         engine: ${{ fromJSON((inputs.engine == 'all' || inputs.engine == '') && '["postgres","mariadb","redis","openldap"]' || format('[{0}]', toJSON(inputs.engine))) }}
-        part: [in-place, rebuild]
+        part: [in-place, rebuild, resize]
 
     env:
       FAILOVER_ENGINE: ${{ matrix.engine }}

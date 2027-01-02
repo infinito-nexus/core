@@ -43,6 +43,8 @@ teardown() {
 			bash "${REPO_ROOT}/scripts/tests/deploy/swarm/utils/collect/kubernetes.sh" || true # nocheck: shell-or-true -- best-effort diagnostics in the EXIT trap
 	fi
 	bash "${REPO_ROOT}/scripts/tests/deploy/swarm/utils/clean/teardown.sh" || true # nocheck: shell-or-true -- best-effort teardown in the EXIT trap
+	chmod -R a+rX "${KUBERNETES_DATA_RESULTS}" ||
+		echo "the upload cannot read all of ${KUBERNETES_DATA_RESULTS}" >&2
 	return "${rc}"
 }
 trap teardown EXIT

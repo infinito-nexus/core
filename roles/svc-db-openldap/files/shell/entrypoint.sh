@@ -27,6 +27,10 @@ has_mdb_files() {
   [ -f "${DB_DIR}/data.mdb" ] || [ -f "${DB_DIR}/data.mdb.lock" ]
 }
 
+has_entries() {
+  [ -n "$(slapcat -F "${SLAPD_D_DIR}" -b "${LDAP_SUFFIX}" | head -c 1)" ]
+}
+
 detect_module_path() {
   if [ -d /usr/lib/ldap ]; then
     echo "/usr/lib/ldap"
@@ -208,7 +212,12 @@ run_ha() {
   render_ha_cn_config
   stage_ha_credentials
   if [ "${OPENLDAP_HA_SEED:-false}" = "true" ]; then
-    if ! has_mdb_files && ! /may_found.sh "${HA_SECRET_DIR}/peer-bind-pw"; then
+    if has_mdb_files; then
+      if has_entries; then
+        log "HA: building the indexes of cn=config; a directory of the standalone form has none"
+        slapindex -F "${SLAPD_D_DIR}" -b "${LDAP_SUFFIX}"
+      fi
+    elif ! /may_found.sh "${HA_SECRET_DIR}/peer-bind-pw"; then
       log "HA: a peer already serves ${LDAP_SUFFIX}; replicating instead of seeding"
     else
       init_mdb_files_if_needed

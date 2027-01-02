@@ -16,7 +16,7 @@ import tempfile
 import time
 from pathlib import Path
 
-MANIFEST = "manifest.json"
+SIGNS = ("manifest.json", "directory_stemp.json")
 SSH_OPTS = (
     "-o BatchMode=yes -o ConnectTimeout=30 "
     "-o ServerAliveInterval=15 -o ServerAliveCountMax=4"
@@ -90,9 +90,9 @@ def fetch(source: str, destination: str, previous: str) -> int:
     Args:
         source: the generation at the provider, with a trailing slash. It is
             refused as soon as the provider has a newer one.
-        destination: its folder on this host. It gets the manifest, the sign of
-            a complete generation, only after all the data, and keeps one that
-            an earlier whole fetch put there.
+        destination: its folder on this host. It gets the manifest and the stamp,
+            the signs of a complete generation, only after all the data, and
+            keeps those that an earlier whole fetch put there.
         previous: the newest generation on this host, or nothing.
 
     Returns:
@@ -103,15 +103,14 @@ def fetch(source: str, destination: str, previous: str) -> int:
         f"{rsync} --info=stats2 --timeout=300 "
         f'-e "ssh {SSH_OPTS}" --rsync-path="sudo rsync"'
     )
+    only_signs = " ".join(f'--exclude="/{sign}/" --include="/{sign}"' for sign in SIGNS)
+    no_signs = " ".join(f'--exclude="/{sign}"' for sign in SIGNS)
     with tempfile.TemporaryDirectory() as folder:
         waiting = f"{folder}/generation/"
         for command in (
+            f'{remote} {only_signs} --exclude="*" "{source}" "{waiting}"',
             (
-                f'{remote} --exclude="/{MANIFEST}/" --include="/{MANIFEST}" '
-                f'--exclude="*" "{source}" "{waiting}"'
-            ),
-            (
-                f'{remote} --partial --delete --exclude="/{MANIFEST}" '
+                f"{remote} --partial --delete {no_signs} "
                 f'--link-dest="{previous}" "{source}" "{destination}"'
             ),
             f'{rsync} "{waiting}" "{destination}"',

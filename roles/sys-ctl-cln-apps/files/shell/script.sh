@@ -18,7 +18,7 @@
 #
 # Exit codes:
 #   0   every application collected, or skipped because none of its containers runs on this node;
-#       a service without any running container is skipped with a warning
+#       a service that is gone or has no running container is skipped with a warning
 #   1   at least one application failed; each one is named on stderr
 #   64  unknown mode or a GARBAGE_COLLECTOR_APP_TIMEOUT that is no positive number of seconds
 set -uo pipefail
@@ -87,8 +87,8 @@ collect() {
 			echo "skipped: no running container on this node (exit ${rc})"
 			exit 0
 			;;
-		65)
-			echo "warning: skipped, the service has no running container at all (exit 65)" >&2
+		65 | 67)
+			echo "warning: skipped, the service has no running container at all or is gone (exit ${rc})" >&2
 			exit 0
 			;;
 		*)

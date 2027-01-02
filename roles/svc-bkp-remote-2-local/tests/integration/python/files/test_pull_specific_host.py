@@ -13,6 +13,7 @@ from unittest.mock import patch
 from jinja2 import Template, select_autoescape
 
 from utils.cache.files import PROJECT_ROOT, read_text
+from utils.recovery.layout import STAMP_FILE
 
 ROLES = PROJECT_ROOT / "roles"
 PROGRAM = ROLES / "svc-bkp-remote-2-local/files/python/pull_specific_host.py"
@@ -25,6 +26,7 @@ BREAKS_AFTER = 50_000
 TRIES = 12
 FILES = {
     MANIFEST: b"complete",
+    STAMP_FILE: b"whole",
     f"{VOLUME}/{MANIFEST}": b"of the app",
     f"{VOLUME}/upload": os.urandom(2 * TRIES * BREAKS_AFTER),
 }
@@ -33,7 +35,7 @@ system = os.system
 
 
 @unittest.skipUnless(shutil.which("rsync"), "it copies with the real rsync")
-class TestTheManifestArrivesLast(unittest.TestCase):
+class TestTheSignsArriveLast(unittest.TestCase):
     def setUp(self) -> None:
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         machine_id, name_of_host = root / "machine-id", b"provider\n"
@@ -91,11 +93,13 @@ class TestTheManifestArrivesLast(unittest.TestCase):
         ):
             runpy.run_path(str(PROGRAM))["pull_backups"]("provider", str(self.here))
 
-    def test_a_line_that_breaks_leaves_no_manifest(self) -> None:
+    def test_a_line_that_breaks_leaves_no_sign(self) -> None:
         with self.assertRaises(RuntimeError):
             self.pull(LINE=str(BREAKS_AFTER))
         self.assertTrue((self.fetched / VOLUME / MANIFEST).exists())
-        self.assertFalse((self.fetched / MANIFEST).exists())
+        for sign in (MANIFEST, STAMP_FILE):
+            with self.subTest(sign=sign):
+                self.assertFalse((self.fetched / sign).exists())
 
     def test_a_later_fetch_never_takes_the_manifest_away(self) -> None:
         there = []

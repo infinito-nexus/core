@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from utils.cache.files import read_text
+from utils.recovery.layout import STAMP_FILE
 
 from . import PROJECT_ROOT
 
@@ -256,7 +257,9 @@ class PullSpecificHostTests(unittest.TestCase):
 
 
 MANIFEST = "manifest.json"
-VOLUME = tuple(f"files/shop/data/{name}" for name in ("a", MANIFEST, "z"))
+SIGNS = (MANIFEST, STAMP_FILE)
+VOLUME = tuple(f"files/shop/data/{name}" for name in ("a", *SIGNS, "z"))
+EVERY = (*SIGNS, *VOLUME)
 
 
 class FetchedGenerationTests(unittest.TestCase):
@@ -267,7 +270,7 @@ class FetchedGenerationTests(unittest.TestCase):
         self.machine, self.backup_type = "a" * 64, "backup-kubernetes-to-local"
         version = f"{self.machine}/{self.backup_type}/20250202000000"
         self.fetched, self.saved = self.here / version, self.there / version
-        for name in (MANIFEST, *VOLUME):
+        for name in EVERY:
             self.write(self.saved / name)
         self.lost = None
 
@@ -276,9 +279,7 @@ class FetchedGenerationTests(unittest.TestCase):
         path.touch()
 
     def names(self, generation):
-        return tuple(
-            name for name in (MANIFEST, *VOLUME) if (generation / name).exists()
-        )
+        return tuple(name for name in EVERY if (generation / name).exists())
 
     def answer(self, command, **options):
         """
@@ -303,7 +304,7 @@ class FetchedGenerationTests(unittest.TestCase):
     def rsync(self, command):
         """
         Args:
-            command: what the program copies with. The file at the top goes first.
+            command: what the program copies with. The files at the top go first.
 
         Returns:
             The wait status, not 0 where the file is reached that gets lost.
@@ -312,11 +313,9 @@ class FetchedGenerationTests(unittest.TestCase):
         start = Path(source)
         if ":" in source:
             start = self.there / Path(source.split(":")[1]).relative_to(self.here)
-        asked = (MANIFEST, *VOLUME)
-        if f"--exclude=/{MANIFEST}" in options:
-            asked = VOLUME
+        asked = [name for name in EVERY if f"--exclude=/{name}" not in options]
         if "--exclude=*" in options:
-            asked = (MANIFEST,)
+            asked = [name for name in EVERY if f"--include=/{name}" in options]
         for name in asked:
             if name == self.lost:
                 return 12 << 8
@@ -332,7 +331,7 @@ class FetchedGenerationTests(unittest.TestCase):
         ):
             self.mod.pull_backups("provider", str(self.here))
 
-    def test_a_fetch_that_breaks_off_leaves_no_manifest(self):
+    def test_a_fetch_that_breaks_off_leaves_no_sign(self):
         *arrive, self.lost = VOLUME
         with self.assertRaises(RuntimeError):
             self.pull()
@@ -340,20 +339,20 @@ class FetchedGenerationTests(unittest.TestCase):
 
     def test_a_whole_generation_stays_whole_when_a_later_fetch_breaks(self):
         self.pull()
-        for self.lost in (MANIFEST, VOLUME[-1]):
+        for self.lost in (*SIGNS, VOLUME[-1]):
             with self.subTest(lost=self.lost):
                 with self.assertRaises(RuntimeError):
                     self.pull()
-                self.assertEqual(self.names(self.fetched), (MANIFEST, *VOLUME))
+                self.assertEqual(self.names(self.fetched), EVERY)
 
-    def test_a_whole_fetch_leaves_the_manifest(self):
+    def test_a_whole_fetch_leaves_the_signs(self):
         self.pull()
-        self.assertEqual(self.names(self.fetched), (MANIFEST, *VOLUME))
+        self.assertEqual(self.names(self.fetched), EVERY)
 
     def test_a_generation_without_a_manifest_is_fetched_as_well(self):
         (self.saved / MANIFEST).unlink()
         self.pull()
-        self.assertEqual(self.names(self.fetched), VOLUME)
+        self.assertEqual(self.names(self.fetched), (STAMP_FILE, *VOLUME))
 
 
 if __name__ == "__main__":

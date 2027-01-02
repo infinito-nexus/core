@@ -8,4 +8,4 @@ playwright:
     - web-svc-logout
 swarm:
   spans_deploys: true
-  two_jobs: [3, 4, 5, 7, 8, 10, 11, 12, 16, 17]
+  two_jobs: [0, 3, 4, 5, 7, 8, 10, 11, 12, 16, 17]

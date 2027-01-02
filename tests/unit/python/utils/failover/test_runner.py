@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import unittest
+import unittest.mock as mock
 
 from utils.failover import procedures, runner
 from utils.failover.checker import parse_checker_output
-from utils.failover.sampling import Round
+from utils.failover.sampling import Round, epoch_ms
 from utils.failover.scenarios import get_scenario
 
 _GOOD = "start r 0\nack 1 200\nack 2 400\npresent 1\npresent 2\ndone\n"
@@ -119,6 +120,27 @@ class TestRunScenario(unittest.TestCase):
         _, result = self._run(log, "node-crash", "redis")
         self.assertEqual(len(result.failures), 1)
         self.assertIn("60.0s", result.failures[0])
+
+    def test_a_fault_of_an_elector_engine_counts_only_when_somebody_answered(self):
+        later = epoch_ms() + 3_600_000
+        for name, rounds, failures in (
+            ("answered", [Round(at_ms=later, writers={"a": None, "b": True})], 0),
+            ("no sample", [], 1),
+            ("only before the fault", [Round(at_ms=0, writers={"a": True})], 1),
+            ("unreachable", [Round(at_ms=later, writers={"a": None})], 1),
+        ):
+            with self.subTest(name):
+                sampler = mock.Mock()
+                sampler.stop.return_value = rounds
+                result = runner.run_plain(
+                    _FakeLab(_GOOD),
+                    "mariadb",
+                    get_scenario("node-partition"),
+                    duration_s=1,
+                    sleep=lambda _s: None,
+                    start_sampler=mock.Mock(return_value=sampler),
+                )
+                self.assertEqual(len(result.failures), failures)
 
     def test_unfinished_checker_fails(self):
         _, result = self._run("start r 0\nack 1 100\n")

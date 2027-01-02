@@ -28,7 +28,7 @@ jenkins:
   securityRealm:
     ldap:
       configurations:
-        - server: "ldap://{{ lookup('config', 'svc-db-openldap', 'services.openldap.name') }}:{{ lookup('config', 'svc-db-openldap', 'services.openldap.ports.local.ldap') }}"
+        - server: "{{ LDAP.SERVER.URI }}"
           rootDN: "{{ LDAP.DN.ROOT }}"
           userSearchBase: "{{ LDAP.OU.USERS }}"
           userSearch: "{{ LDAP.USER.ATTRIBUTES.ID }}={0}"

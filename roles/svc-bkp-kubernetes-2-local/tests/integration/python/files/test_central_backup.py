@@ -90,7 +90,7 @@ class TestCentralBackup(EngineCase, unittest.TestCase):
 
     def test_the_new_writer_is_asked_when_the_old_one_is_lost(self) -> None:
         self.change(self.ENGINE, lost="instance-2")
-        volumes = manifest.read(self.generation())["volumes"]
+        volumes = manifest.read(self.generation(start_seconds=60))["volumes"]
         self.assertIn(f"{BOARD}/{self.KEY}_board", volumes)
         self.assertIn(f"{NOTES}/{self.KEY}_notes", volumes)
 

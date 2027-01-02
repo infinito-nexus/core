@@ -29,6 +29,7 @@ from utils.failover.procedure_kit import (
 )
 from utils.failover.runner import FAULT_HOLD_S, run_plain, unfinished
 from utils.failover.sampling import (
+    answered,
     dual_writer_detail,
     dual_writer_windows,
     first_new_writer,
@@ -60,12 +61,15 @@ def consumer_ddl(lab, engine: str, env: Env, result: CaseResult) -> None:
 def two_writers(lab, engine: str, env: Env, result: CaseResult) -> None:
     writer = lab.primary_instance()
     sampler = env.start_sampler(lab.writer_round)
+    cut: dict[str, int] = {}
 
     def action() -> None:
         lab.inject_at("partition", writer)
+        cut["after_ms"] = env.now_ms()
         try:
             env.sleep(FAULT_HOLD_S)
         finally:
+            cut["before_ms"] = env.now_ms()
             lab.heal("partition")
         env.sleep(SETTLE_S)
 
@@ -78,6 +82,8 @@ def two_writers(lab, engine: str, env: Env, result: CaseResult) -> None:
     absorb(result, overlap)
     if overlap.failures:
         result.notes.append(dual_writer_detail(rounds))
+    if not answered(rounds, name=writer, **cut):
+        result.failures.append(f"{writer} was never sampled while it was cut off")
     result.notes.append(f"{len(rounds)} writer sampling rounds")
 
 

@@ -138,6 +138,7 @@ def ldap_layout() -> dict[str, Any]:
             "OBJECTS": {"STRUCTURAL": _walk(data["LDAP"], "USER.OBJECTS.STRUCTURAL")},
         },
         "BIND_CREDENTIAL": STUB,
+        "SERVER": {"URI": STUB},
     }
 
 

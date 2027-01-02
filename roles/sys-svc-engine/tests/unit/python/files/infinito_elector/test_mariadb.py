@@ -4,6 +4,7 @@ import os
 import tempfile
 import time
 import unittest
+from pathlib import Path
 
 from infinito_elector_src.mariadb import BOOTSTRAP_SECONDS, GtidPosition, MariaDBRole
 from infinito_elector_src.roles import (
@@ -263,6 +264,20 @@ class TestTransitions(unittest.TestCase):
             self.assertFalse(any(s.startswith("CHANGE") for _, s in run.calls))
             role.follow("m2")
             self.assertTrue(any(s.startswith("CHANGE") for _, s in run.calls))
+
+    def test_a_writer_of_a_new_term_restarts_before_it_follows(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            role, run = _role({"local": {}})
+            marker = Path(scratch) / ".infinito-ha-recovered"
+            role._recovered_marker = str(marker)
+            marker.touch()
+            role.become_writer()
+            with self.assertRaises(RestartRequired):
+                role.follow("m2")
+            self.assertNotIn(
+                self.SEMI_SYNC_OFF,
+                [s for _, s in run.calls],
+            )
 
     def test_a_lease_holder_outside_the_peers_is_refused(self) -> None:
         role, run = _role({"local": {}})

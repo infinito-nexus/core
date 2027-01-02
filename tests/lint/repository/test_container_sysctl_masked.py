@@ -5,7 +5,12 @@ A privileged container mounts /proc/sys read-write, so the systemd-sysctl it
 boots applies the image's vendor sysctl.d files to the host kernel, among them
 Debian's `kernel.core_pattern=core`. The infinito image masks the unit in the
 root Dockerfile, the swarm node and the infra runner inherit it from that
-image, and the target image masks it in its init script."""
+image, and the target image masks it in its init script.
+
+The target image lets one service make its SSH host keys, so its init script
+masks the generators of the distributions too. One that runs beside that
+service can leave a public key that does not belong to the private one, and
+then a deploy fails only now and then."""
 
 import unittest
 
@@ -16,9 +21,14 @@ from utils.cache.yaml import load_yaml_any
 from . import dockerfile_commands, dockerfile_instructions, shell_commands
 
 UNIT = "systemd-sysctl.service"
+HOST_KEY_GENERATORS = (
+    "sshd-keygen.service",
+    "sshd-keygen.target",
+    "sshdgenkeys.service",
+)
 MASKERS = {
-    "Dockerfile": dockerfile_commands,
-    "compose/target/init.sh": shell_commands,
+    "Dockerfile": (dockerfile_commands, (UNIT,)),
+    "compose/target/init.sh": (shell_commands, (UNIT, *HOST_KEY_GENERATORS)),
 }
 INHERITOR = "compose/swarm/Dockerfile"
 INFINITO_IMAGE = "${INFINITO_IMAGE}"
@@ -30,16 +40,21 @@ COMPOSE_FILES = (
 MASKED_BUILD_CONTEXTS = {".", "compose/target"}
 
 
-def _masks(commands):
+def _unmasked(commands, units):
     """Args:
         commands: the argv of every command an image build or init runs.
+        units: the systemd units that must not start.
 
     Returns:
-        Whether one of the commands is a ``systemctl mask`` of systemd-sysctl.
+        The units no ``systemctl mask`` among the commands names.
     """
-    return any(
-        argv[:2] == ["systemctl", "mask"] and UNIT in argv[2:] for argv in commands
-    )
+    masked = {
+        unit
+        for argv in commands
+        if argv[:2] == ["systemctl", "mask"]
+        for unit in argv[2:]
+    }
+    return [unit for unit in units if unit not in masked]
 
 
 def _base_image(text):
@@ -70,10 +85,11 @@ def _unmasked_privileged(services):
 
 
 class TestContainerSysctlMasked(unittest.TestCase):
-    def test_images_mask_systemd_sysctl(self):  # nocheck: test.text-presence -- tokenizes the file into commands or directives; the rule taints tokenizer output  # fmt: skip
-        for path, commands in MASKERS.items():
+    def test_images_mask_their_units(self):  # nocheck: test.text-presence -- tokenizes the file into commands or directives; the rule taints tokenizer output  # fmt: skip
+        for path, (commands, units) in MASKERS.items():
             with self.subTest(path=path):
-                self.assertTrue(_masks(commands(read_text(str(PROJECT_ROOT / path)))))
+                script = read_text(str(PROJECT_ROOT / path))
+                self.assertEqual(_unmasked(commands(script), units), [])
 
     def test_derived_images_inherit_the_mask(self):
         self.assertEqual(
@@ -88,27 +104,30 @@ class TestContainerSysctlMasked(unittest.TestCase):
                 self.assertEqual(_unmasked_privileged(services), [])
 
     def test_negative_control_a_dropped_mask_is_flagged(self):
-        self.assertFalse(
-            _masks(
-                dockerfile_commands(
-                    "RUN systemctl mask getty.target \\\n    tmp.mount\n"
+        for script, missing in (
+            ("RUN systemctl mask getty.target \\\n    tmp.mount\n", [UNIT]),
+            ("RUN systemctl mask getty.target \\\n    systemd-sysctl.service\n", []),
+            ("RUN systemctl unmask systemd-sysctl.service.d\n", [UNIT]),
+        ):
+            with self.subTest(script=script):
+                self.assertEqual(
+                    _unmasked(dockerfile_commands(script), (UNIT,)), missing
                 )
-            )
+        self.assertEqual(
+            _unmasked(
+                shell_commands("# systemctl mask systemd-sysctl.service\n"), (UNIT,)
+            ),
+            [UNIT],
         )
-        self.assertTrue(
-            _masks(
-                dockerfile_commands(
-                    "RUN systemctl mask getty.target \\\n    systemd-sysctl.service\n"
-                )
-            )
+
+    def test_negative_control_an_unmasked_key_generator_is_named(self):
+        script = (
+            "systemctl mask sshd-keygen.service sshdgenkeys.service\n"
+            "systemctl enable sshd-keygen.target\n"
         )
-        self.assertFalse(
-            _masks(
-                dockerfile_commands("RUN systemctl unmask systemd-sysctl.service.d\n")
-            )
-        )
-        self.assertFalse(
-            _masks(shell_commands("# systemctl mask systemd-sysctl.service\n"))
+        self.assertEqual(
+            _unmasked(shell_commands(script), HOST_KEY_GENERATORS),
+            ["sshd-keygen.target"],
         )
 
     def test_negative_control_a_foreign_base_image_is_flagged(self):

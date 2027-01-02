@@ -468,7 +468,7 @@ It reads `position // 4` because the mode rotation puts every swarm row of a swe
 The HA database stack has its own gate, `call-test-swarm-data.yml`, which injects real faults (primary container kill, node crash, node hang, node partition) into each engine's HA form and checks the write gap and acknowledged-write loss against the failover budget.
 The orchestrator runs it on every pull request, push and manual sweep when the `INFINITO_CI_SWARM_DATA` repository variable is `true`, so it inherits the entry's draft gating, job budget and superseded-run cancellation.
 A manual run starts it without that variable: its `failover` input names one engine or `all`.
-It is off by default because it runs two jobs per engine, an `in-place` and a `rebuild` part, and each holds a runner for three to four hours.
+It is off by default because it runs three jobs per engine, an `in-place`, a `rebuild` and a `resize` part, and each holds a runner for hours.
 `cron-test-swarm-data.yml` runs the same suite nightly on the default branch when `INFINITO_CI_SWARM_DATA_NIGHTLY` is `true`, and on manual dispatch.
 The central engines on Kubernetes have a gate of their own, `call-test-kubernetes-data.yml`, which deploys one engine and one app onto the k3s lab and then causes each fault of [utils/roles/db/faults](../../utils/roles/db/faults/setting.py).
 The orchestrator runs it when the `INFINITO_CI_KUBERNETES_DATA` repository variable is `true`.

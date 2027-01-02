@@ -273,7 +273,9 @@ class MariaDBRole(Role):
 
         An IO thread reconnect can leave the relay log empty while
         ``Gtid_IO_Pos`` still reports the received position, and promoting
-        then would discard acknowledged writes a peer still holds.
+        then would discard acknowledged writes a peer still holds. The
+        recovery of an earlier stop says nothing about the writes of this
+        term, so its marker goes before the first of them.
         """
         self._wait_relay_log()
         applied = self._applied()
@@ -287,6 +289,7 @@ class MariaDBRole(Role):
         self._sql("RESET SLAVE ALL")
         self._following = None
         self._sql("SET GLOBAL rpl_semi_sync_master_enabled = 1")
+        Path(self._recovered_marker).unlink(missing_ok=True)
         self._sql("SET GLOBAL read_only = 0")
 
     def follow(self, writer: str | None) -> None:

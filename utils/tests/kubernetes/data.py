@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -47,6 +48,9 @@ AFTERWARDS = ("pod",)
 NODE_FAULT = ("python3", "-m", "utils.tests.kubernetes.node_fault")
 SECONDS_TO_REPLACE = 900
 SECONDS_TO_ROLL = 600
+SECONDS_TO_FORGET = 300
+SECONDS_BETWEEN = 15
+FORGET = "forget it"
 CLOUDNATIVEPG = "svc-db-postgres"
 CLOUDNATIVEPG_KIND = "clusters.postgresql.cnpg.io"
 OWNERS = ("Cluster", "StatefulSet")
@@ -144,6 +148,24 @@ def whole(app_id: str) -> list[str]:
     ]
 
 
+def forget(call: list[str], env: Mapping[str, str]) -> int:
+    """
+    Args:
+        call: the tool that takes the lost server out of the cluster.
+        env: the environment of the lab.
+
+    Returns:
+        Its last exit status. It refuses while the engine has no writer on another
+        server, so it is asked again until the writer had time to move.
+    """
+    end = time.monotonic() + SECONDS_TO_FORGET
+    while rc := run_step(call, env=dict(env), label=FORGET):
+        if time.monotonic() >= end:
+            break
+        time.sleep(SECONDS_BETWEEN)
+    return rc
+
+
 def replace(app_id: str, results: Path, env: Mapping[str, str]) -> int:
     """
     Args:
@@ -164,7 +186,7 @@ def replace(app_id: str, results: Path, env: Mapping[str, str]) -> int:
             *(KUBECTL, "wait", "node", server, waited),
             "--for=condition=Ready=Unknown",
         ],
-        "forget it": [
+        FORGET: [
             *("make", "k3s-forget-server", f"host={server}"),
             f"args=--kubectl {KUBECTL}",
         ],
@@ -176,7 +198,11 @@ def replace(app_id: str, results: Path, env: Mapping[str, str]) -> int:
         ),
     }
     for label, call in calls.items():
-        rc = run_step(call, env=dict(env), label=label)
+        rc = (
+            forget(call, env)
+            if label == FORGET
+            else run_step(call, env=dict(env), label=label)
+        )
         if rc:
             return rc
     return 0

@@ -21,6 +21,7 @@ from unittest.mock import patch
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
+from utils.recovery.layout import STAMP_FILE
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
@@ -441,6 +442,18 @@ class TestWhatIsKept(unittest.TestCase):
             with self.subTest(manifest=(manifest or "")[:20]):
                 self.add(str(number), dict.fromkeys(("1", "2", "3"), manifest))
                 self.assertEqual(self.clean_up(room=1, held="")[str(number)], ["3"])
+
+    def test_a_stamp_makes_a_version_without_the_field_complete(self) -> None:
+        for number, (stamped, left) in enumerate(
+            (("12", ["2", "5"]), ("13", ["3", "5"]), ("125", ["5"]), ("", ["5"]))
+        ):
+            with self.subTest(stamped=stamped):
+                repository = f"docker{number}"
+                self.add(repository, dict.fromkeys("12345", DOCKER))
+                for version in stamped:
+                    path = self.root / "host" / repository / version / STAMP_FILE
+                    path.touch()
+                self.assertEqual(self.clean_up(room=1, held="")[repository], left)
 
     def test_a_manifest_that_never_ends_is_not_read(self) -> None:
         self.add("app", dict.fromkeys(("1", "2"), None))

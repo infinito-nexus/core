@@ -14,7 +14,7 @@ from utils.cache.files import PROJECT_ROOT, read_text
 
 ROLE = PROJECT_ROOT / "roles" / "svc-db-openldap"
 SCRIPT = ROLE / "files" / "shell" / "healthcheck.sh"
-STUB = Path(__file__).with_name("fixtures") / "slapd_port_stub.sh"
+STUB = Path(__file__).with_name("fixtures") / "slapd" / "port_stub.sh"
 
 
 def _env_file() -> dict[str, str]:

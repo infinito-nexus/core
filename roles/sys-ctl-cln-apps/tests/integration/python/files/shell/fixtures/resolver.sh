@@ -5,5 +5,6 @@ local) echo "cid-$1" ;;
 worker) exit 64 ;;
 down) exit 65 ;;
 remote) exit 66 ;;
+gone) exit 67 ;;
 *) exit 2 ;;
 esac

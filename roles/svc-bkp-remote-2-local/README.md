@@ -30,7 +30,7 @@ flowchart TD
 - **Knows the cluster:** in a Kubernetes inventory it also asks every host of [svc-bkp-kubernetes-2-local](../svc-bkp-kubernetes-2-local/), without an entry in `backup_providers`.
 - **Pull-only trust model:** the local host owns the SSH session; provider hosts never gain credentials on this side.
 - **Retry-with-backoff:** transient SSH/rsync failures retry up to twelve times across a long window before surfacing as a hard failure.
-- **A broken fetch never looks complete:** the `manifest.json` of a generation is put in place only after all its data, and a later fetch of the same generation that breaks leaves it there. A provider serves its newest generation only, so the file is read first and waits outside of the backups.
+- **A broken fetch never looks complete:** the `manifest.json` and the stamp `directory_stemp.json` of a generation are put in place only after all its data, and a later fetch of the same generation that breaks leaves them there. A provider serves its newest generation only, so both files are read first and wait outside of the backups.
 - **Snapshot-aware:** rsync `--link-dest` against the previous local snapshot deduplicates unchanged files.
 - **Schedule-coordinated:** the systemd unit is part of the global manipulation group, so it never races backup/cleanup/repair jobs on the same host.
 

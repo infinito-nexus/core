@@ -11,7 +11,7 @@ import sys
 from cli.meta.ci.carry.upgrade import upgrade_applications
 from plugins.filter.merge.with_defaults import merge_with_defaults
 from utils import PROJECT_ROOT
-from utils.github.variant.parts import ALL_PARTS, WHOLE, ends_after_first
+from utils.github.variant.parts import ALL_PARTS, LAB, WHOLE, ends_after_first
 from utils.security.deploy import deploy_inventory_overrides
 from utils.storage.constrained import host_storage_constrained
 from utils.tests.swarm import lab, sbom_seed
@@ -285,14 +285,15 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument(
         "--part",
         default="",
-        choices=(*WHOLE, *ALL_PARTS),
+        choices=(*WHOLE, *ALL_PARTS, LAB),
         help=(
             "Run one job of a split round: 'first' ends after the initial "
             "deploy and its tests, 'second' leaves those tests to the first "
             "job, but for suites that span both deploys, and goes on to the "
             "update pass, 'third' does the same and shares the tests of "
             "that pass with 'second'; every later one runs the browser "
-            "suites the role moved to it. Default: the whole round."
+            "suites the role moved to it; 'lab' is the initial deploy alone, "
+            "untested, for another suite. Default: the whole round."
         ),
     )
     add_variant_args(p, action="deploy")
@@ -425,6 +426,7 @@ def main(argv: list[str] | None = None) -> int:
         drills = (
             rc == 0
             and round_index == 0
+            and args.part != LAB
             and _drill_is_coming(
                 app_id=app_id, inv_dir=inv_root, extras_path=extras_path
             )

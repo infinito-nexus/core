@@ -147,6 +147,8 @@ Fences, in order:
 
 Accepted residual risk: a frozen old writer may accept up to 10 s (the renew deadline) of writes, merged last-writer-wins by `entryCSN`.
 
+A change of the administrator password restarts one instance after another, and an instance with the old password and one with the new password do not replicate with each other. Until the last restart of that deploy, new writes sit only on the writer; afterwards every instance receives them. When such a deploy stops halfway, you MUST run it again at once: until it has ended, losing the host of the writer loses those writes.
+
 Networks and hardening:
 
 - The application-facing `openldap` overlay is joined only by HAProxy. Instances, HAProxy and the elector's `/writer` share the stack-scoped, encrypted `internal` overlay (`meta/networks.yml` `internal.subnet`); the instances also join the etcd overlay. No port is published.

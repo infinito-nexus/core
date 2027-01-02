@@ -155,6 +155,15 @@ on:
           - "mariadb"
           - "redis"
           - "openldap"
+      part:
+        description: "🧩 Part of the pipeline. 'deploy' skips lint, tests, scan and install test"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - "all"
+          - "fast"
+          - "deploy"
 permissions:
   contents: read
 
@@ -190,4 +199,5 @@ jobs:
       meshes: ${{ inputs.meshes }}
       failover: ${{ inputs.failover }}
       kubernetes_data: ${{ inputs.kubernetes_data }}
+      part: ${{ inputs.part }}
     secrets: inherit

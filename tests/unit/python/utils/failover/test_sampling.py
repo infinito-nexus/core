@@ -1,6 +1,7 @@
 # covers: utils/failover/sampling.py
 from __future__ import annotations
 
+import subprocess
 import threading
 import unittest
 
@@ -127,6 +128,23 @@ class TestSampler(unittest.TestCase):
         rounds = sampler.stop()
         self.assertGreaterEqual(len(rounds), 1)
         self.assertEqual(sampler.errors[0], "node paused")
+
+    def test_a_command_that_timed_out_does_not_end_the_sampling(self):
+        calls = []
+        seen_three = threading.Event()
+
+        def sample() -> Round:
+            calls.append(1)
+            if len(calls) == 1:
+                raise subprocess.TimeoutExpired(["docker", "service", "ls"], 120)
+            if len(calls) == 3:
+                seen_three.set()
+            return _round(len(calls), "a")
+
+        sampler = Sampler(sample, interval_s=0.001).start()
+        self.assertTrue(seen_three.wait(5))
+        self.assertGreaterEqual(len(sampler.stop()), 1)
+        self.assertEqual(len(sampler.errors), 1)
 
 
 if __name__ == "__main__":

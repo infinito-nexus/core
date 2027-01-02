@@ -36,6 +36,7 @@ parser.add_argument(
 args = parser.parse_args()
 
 LARGEST_MANIFEST = 4 * 1024 * 1024
+STAMP_FILE = "directory_stemp.json"
 SPARED_WITHOUT_MARK = set()
 
 
@@ -70,6 +71,21 @@ def failed_parts(version_path):
     return document.get("failed") if isinstance(document, dict) else None
 
 
+def is_complete(version_path):
+    """
+    Args:
+        version_path: the folder of one version of a backup.
+
+    Returns:
+        Whether its manifest says that nothing failed. Without that field the
+        stamp of a whole backup decides.
+    """
+    failed = failed_parts(version_path)
+    if failed is None:
+        return (Path(version_path) / STAMP_FILE).is_file()
+    return failed == {}
+
+
 def newest_complete_version(versions, versions_directory):
     """
     Args:
@@ -77,17 +93,36 @@ def newest_complete_version(versions, versions_directory):
         versions_directory: the folder that holds them.
 
     Returns:
-        The newest one whose manifest says that nothing failed, None when no
-        manifest says so.
+        The newest complete one, None when there is none.
     """
     return next(
         (
             version
             for version in reversed(versions)
-            if failed_parts(Path(versions_directory) / version) == {}
+            if is_complete(Path(versions_directory) / version)
         ),
         None,
     )
+
+
+def deletion_order(versions, complete, versions_directory):
+    """
+    Args:
+        versions: the versions of one backup, the oldest first.
+        complete: the newest complete one, None when there is none.
+        versions_directory: the folder that holds them.
+
+    Returns:
+        The versions in the order they may go. A complete one that cannot be
+        spared comes right before the newest, so it stands in no other's way.
+    """
+    if (
+        complete is None
+        or failed_parts(Path(versions_directory) / complete) is not None
+    ):
+        return versions
+    kept = {complete, *versions[-1:]}
+    return sorted(versions, key=lambda version: (version in kept, version))
 
 
 def spared_mark(version_path):
@@ -305,6 +340,7 @@ def delete_iteration(backup_dir, average_version_directories_per_application):
             complete = newest_complete_version(versions, versions_directory)
             spared = {path.name for path in spared_in(versions_directory)}
             versions = [version for version in versions if version not in spared]
+            versions = deletion_order(versions, complete, versions_directory)
             version_iteration = 0
             while version_iteration < get_amount_of_iteration(
                 versions, average_version_directories_per_application

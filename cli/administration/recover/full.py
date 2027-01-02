@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 from cli.administration.recover import paths, recoverers, remote, stage
-from utils.recovery import manifest
+from utils.recovery import layout, manifest
 
 _REPOS: tuple[tuple[str, str], ...] = (
     ("nfs", "backup-nfs-to-local"),
@@ -37,6 +37,32 @@ def _newest_gen(root: Path, repo: str) -> Path | None:
     """Newest ``<root>/<machine-hash>/<repo>/<generation>`` directory, if any."""
     generations = sorted(root.glob(f"*/{repo}/*"))
     return generations[-1] if generations else None
+
+
+def not_whole(root: Path) -> list[str]:
+    """Name each repo whose newest generation is not whole while an older one is.
+
+    Args:
+        root: the backup root the recovery reads from.
+
+    Returns:
+        One line per repo with the generation that is recovered and the newest
+        one that carries the stamp of a whole backup.
+    """
+    named: list[str] = []
+    for _rtype, repo in _REPOS:
+        newest = _newest_gen(root, repo)
+        if newest is None or (newest / layout.STAMP_FILE).is_file():
+            continue
+        whole = [
+            stamp.parent.name for stamp in newest.parent.glob(f"*/{layout.STAMP_FILE}")
+        ]
+        if whole:
+            named.append(
+                f"{repo}: {newest.name} is not whole, the newest whole backup "
+                f"is {max(whole)}"
+            )
+    return named
 
 
 def plan(root: Path) -> tuple[list[tuple[str, str]], list[str]]:
@@ -178,12 +204,42 @@ def _device_restore_root(source: str) -> str:
     return paths.BACKUP_ROOT
 
 
+def _run_steps(
+    commands: list[tuple[str, str, list[str]]], target: str, *, preview: bool
+) -> list[tuple[str, int]]:
+    """Print every step and run it, also after another one failed.
+
+    Args:
+        commands: type, source and argv of each step.
+        target: the host to restore onto.
+        preview: print the steps without running them.
+
+    Returns:
+        The failed steps with their exit codes.
+    """
+    failed: list[tuple[str, int]] = []
+    for rtype, files_dir, cmd in commands:
+        print(f"# full {rtype}  {target}: {shlex.join(cmd)}")
+        if not preview:
+            code = subprocess.run(cmd, check=False).returncode
+            if code != 0:
+                failed.append((f"{rtype} {files_dir}", code))
+    return failed
+
+
 def _recover_under(
     root: Path, target: str, *, preview: bool, service_backup: bool
 ) -> int:
     steps, unreadable = plan(root)
+    partial = not_whole(root)
     for problem in unreadable:
         print(f"# full: SKIPPED {problem}", file=sys.stderr)
+    for problem in partial:
+        print(
+            f"# full: INCOMPLETE {problem}; run 'recover volume' or "
+            "'recover database' on that one for what the newest lacks",
+            file=sys.stderr,
+        )
     if not steps:
         print(f"# full: no backup repos found under {root}")
         return 1
@@ -201,18 +257,12 @@ def _recover_under(
     except ValueError as error:
         print(f"# full: nothing recovered, {error}", file=sys.stderr)
         return 2
-    failed: list[tuple[str, int]] = []
-    for rtype, files_dir, cmd in commands:
-        print(f"# full {rtype}  {target}: {shlex.join(cmd)}")
-        if not preview:
-            code = subprocess.run(cmd, check=False).returncode
-            if code != 0:
-                failed.append((f"{rtype} {files_dir}", code))
+    failed = _run_steps(commands, target, preview=preview)
     if failed:
         named = "; ".join(f"{step} (exit {code})" for step, code in failed)
         print(f"# full: FAILED {named}", file=sys.stderr)
         return failed[0][1]
-    return 2 if unreadable else 0
+    return 2 if unreadable or partial else 0
 
 
 def run(source: str, target: str, *, preview: bool, service_backup: bool) -> int:

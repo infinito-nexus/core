@@ -305,13 +305,16 @@ class BackupCase(unittest.TestCase):
     def unfinished(self) -> list[Path]:
         return list(self.backups.glob("*/backup-kubernetes-to-local/.*"))
 
-    def generation(self) -> Path:
+    def generation(self, **settings: Any) -> Path:
         """
+        Args:
+            settings: what this backup has other than the rest.
+
         Returns:
             A new finished generation, made a second after the one before.
         """
         time.sleep(1)
-        code, said = self.back_up()
+        code, said = self.back_up(**settings)
         self.assertEqual(code, 0, said)
         return self.saved()[-1]
 

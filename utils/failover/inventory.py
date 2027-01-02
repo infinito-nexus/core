@@ -12,6 +12,7 @@ from utils.cache.yaml import dump_yaml, load_yaml, load_yaml_any
 from utils.handler.yaml import YamlHandler
 from utils.roles.applications.services.registry import expand_service_tokens
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.tests.swarm.deploy import untested
 
 SWARM_EXTRAS_VARS = "inventories/development/swarm.yml"
 DEPLOY_EXTRAS = "swarm-nfs-extras.deploy.yml"
@@ -167,25 +168,18 @@ class LabInventory:
         return changed
 
     def write_suite_extras(self, app_id: str) -> Path:
-        """Write the extra vars of a redeploy: the engine, and no browser or CLI tests.
+        """Write the extra vars of a redeploy: the engine as the only primary app.
 
         Args:
             app_id: role id of the engine under test.
         """
         path = self.dir / SUITE_EXTRAS
-        dump_yaml(
-            str(path),
-            {
-                "PRIMARY_APPS": [app_id],
-                "DEPLOY_RUNS_BROWSER_TESTS": False,
-                "DEPLOY_RUNS_CLI_TESTS": False,
-            },
-        )
+        dump_yaml(str(path), {"PRIMARY_APPS": [app_id]})
         return path
 
 
 def deploy_options(inventory: LabInventory) -> list[str]:
-    """Return the deploy options the swarm matrix uses, after the inventory path."""
+    """Return the options of a redeploy without tests or detached services, after the inventory path."""
     return [
         "-p",
         str(inventory.password),
@@ -198,6 +192,7 @@ def deploy_options(inventory: LabInventory) -> list[str]:
         f"@{inventory.dir / DEPLOY_EXTRAS}",
         "-e",
         f"@{inventory.dir / SUITE_EXTRAS}",
+        *(part for switch in untested(()) for part in ("-e", switch)),
     ]
 
 
