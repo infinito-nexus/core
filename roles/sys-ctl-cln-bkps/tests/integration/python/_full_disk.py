@@ -29,7 +29,7 @@ def clean(application: Path, marks: Iterable[str]) -> list[str]:
     full = ModuleType("psutil")
     full.disk_usage = lambda _: SimpleNamespace(percent=90)
     argv = ["script.py", "--maximum-backup-size-percent", "75"]
-    argv += ["--backups-folder-path", str(application.parents[1])]
+    argv += ["--backups-folder-path", str(application.parent.parent)]
     argv += ["--finished-marks", *marks]
     with (
         patch.dict(sys.modules, {"psutil": full}),

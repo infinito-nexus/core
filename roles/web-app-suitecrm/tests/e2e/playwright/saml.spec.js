@@ -44,6 +44,10 @@ test("biber: the SAML round trip establishes a SuiteCRM session carrying the ass
     ).toBe(true);
     expect(status.userName).toBe(biberUsername);
     expect(
+      status.appStatus.loginWizardCompleted,
+      "an open login wizard takes every navigation of the shell, and a sign-out inside one leaves the session alive",
+    ).toBe(true);
+    expect(
       status.firstName || status.lastName,
       "SAML_AUTOCREATE_ATTRIBUTES_MAP must carry the assertion's name attributes into the record",
     ).toBeTruthy();
@@ -60,6 +64,7 @@ test("administrator: the SAML round trip establishes a SuiteCRM session", async 
 
   expect(status.active, "SuiteCRM must own a session after the assertion").toBe(true);
   expect(status.userName).toBe(adminUsername);
+  expect(status.appStatus.loginWizardCompleted, "the administrator must land on the shell, not on the login wizard").toBe(true);
   expect(
     await holdsAdministration(page, appBaseUrl),
     "the platform administrator must keep the SuiteCRM admin flag",
