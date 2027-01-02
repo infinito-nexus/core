@@ -249,8 +249,8 @@ matrix_run() {
 			"disable=${disable:-}"
 			"network=${network:-}"
 			"INFINITO_SWARM_VPN=${INFINITO_SWARM_VPN:-}"
-			"INFINITO_IP_FLAVOR_FROM=${INFINITO_IP_FLAVOR_FROM}"
-			"INFINITO_IP_FLAVOR_TO=${INFINITO_IP_FLAVOR_TO}"
+			"INFINITO_IP_FLAVOR_FROM=${INFINITO_IP_FLAVOR_FROM:-}"
+			"INFINITO_IP_FLAVOR_TO=${INFINITO_IP_FLAVOR_TO:-}"
 			"${matrix_cmd[@]}"
 		)
 	fi
