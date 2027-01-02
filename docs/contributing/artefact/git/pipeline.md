@@ -40,6 +40,10 @@ The `✂️ Resolve the part of the pipeline this event needs` step runs [part.s
 - A draft MAY lag its base: the tests run on GitHub's merge of the branch with its base. A ready PR MUST contain its base commit, so the commit the fast part tested and the commit the deploys use are the same tree.
 - A draft from a fork gets the fast part without any repository secret. A fork's branch never skips the fast part, because a fork can write a check of that name itself.
 
+### One part by hand 🕹️
+
+The input `part` of [entry-manual-steer.yml](../../../../.github/workflows/entry-manual-steer.yml) takes the same three values, `all` by default. Nothing checks the choice: a run with `deploy` skips the security scan, lint, code tests and install test even when no other run has covered them, so it proves the deploys only.
+
 ## Pipeline Stages 🏗️
 
 The orchestrator runs the following stages in order:
