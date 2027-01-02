@@ -13,7 +13,7 @@ flowchart TB
     pr["pull_request: opened, synchronize, reopened, ready_for_review"] --> eprc["entry-pr-change-orchestrate.yml"]
     dispatch["workflow_dispatch"] --> eman["entry-manual-steer.yml"]
 
-    epl --> orch["call-orchestrator.yml"]
+    epl --> lookup["look-up-tested-tree"] --> takeover["take-over-tested-tree"] --> orch["call-orchestrator.yml"]
     epl -->|"version tag on main"| relv["call-release-version.yml"]
     eprc --> orch
     eprc -->|"fork PRs: privileged prebuild"| imgbuild["call-images-build-ci.yml"]

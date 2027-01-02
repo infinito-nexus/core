@@ -123,7 +123,7 @@ on:
         type: boolean
         default: false
       part:
-        description: "Which part of the pipeline runs. 'all': everything. 'fast': security scan, lint, tests and install test only, no image and no deploy, for a draft pull request. 'deploy': everything but these four, for a commit whose fast part is green already. The fast part ends in a check of its own name, so it never passes for the whole pipeline."
+        description: "Which part of the pipeline runs. 'all': everything. 'fast': security scan, lint, tests and install test only, no image and no deploy, for a draft pull request. 'deploy': everything but these four, for a commit whose fast part is green already. 'same-tree': everything but lint, tests and the image build, for a push to main whose tree a pull request tested; its images carry the tag of the commit already. The fast part ends in a check of its own name, so it never passes for the whole pipeline."
         required: false
         type: string
         default: "all"
@@ -172,14 +172,14 @@ jobs:
     uses: ./.github/workflows/cron-security-codeql.yml
 
   lint:
-    if: ${{ inputs.part != 'deploy' }}
+    if: ${{ inputs.part != 'deploy' && inputs.part != 'same-tree' }}
     needs: validate-selection
     uses: ./.github/workflows/call-lint.yml
     with:
       role_skeleton: ${{ inputs.role_skeleton }}
 
   test:
-    if: ${{ inputs.part != 'deploy' }}
+    if: ${{ inputs.part != 'deploy' && inputs.part != 'same-tree' }}
     needs: validate-selection
     uses: ./.github/workflows/call-test.yml
     with:
@@ -200,6 +200,7 @@ jobs:
     with:
       distros: "arch debian ubuntu fedora centos"
       architectures: ${{ inputs.architectures }}
+      build: ${{ inputs.part != 'same-tree' }}
       concurrency_channel: ci-orchestrator-build-consumer
     secrets: inherit
 
@@ -231,8 +232,8 @@ jobs:
       ${{ !cancelled()
           && inputs.deploy
           && inputs.resume_from_chunk <= 0
-          && (inputs.part == 'deploy' || needs.lint.result == 'success')
-          && (inputs.part == 'deploy' || needs.test.result == 'success')
+          && (inputs.part == 'deploy' || inputs.part == 'same-tree' || needs.lint.result == 'success')
+          && (inputs.part == 'deploy' || inputs.part == 'same-tree' || needs.test.result == 'success')
           && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success' }}
@@ -276,8 +277,8 @@ jobs:
           && inputs.deploy
           && !inputs.chunk_gate
           && needs.validate-selection.outputs.beside != '[]'
-          && (inputs.part == 'deploy' || needs.lint.result == 'success')
-          && (inputs.part == 'deploy' || needs.test.result == 'success')
+          && (inputs.part == 'deploy' || inputs.part == 'same-tree' || needs.lint.result == 'success')
+          && (inputs.part == 'deploy' || inputs.part == 'same-tree' || needs.test.result == 'success')
           && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success' }}
@@ -343,8 +344,8 @@ jobs:
           && inputs.deploy
           && inputs.resume_from_chunk <= 1
           && (inputs.chunk_gate || needs.validate-selection.outputs.beside == '[]')
-          && (inputs.part == 'deploy' || needs.lint.result == 'success')
-          && (inputs.part == 'deploy' || needs.test.result == 'success')
+          && (inputs.part == 'deploy' || inputs.part == 'same-tree' || needs.lint.result == 'success')
+          && (inputs.part == 'deploy' || inputs.part == 'same-tree' || needs.test.result == 'success')
           && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success'
@@ -393,8 +394,8 @@ jobs:
           && inputs.deploy
           && inputs.resume_from_chunk <= 2
           && (inputs.chunk_gate || needs.validate-selection.outputs.beside == '[]')
-          && (inputs.part == 'deploy' || needs.lint.result == 'success')
-          && (inputs.part == 'deploy' || needs.test.result == 'success')
+          && (inputs.part == 'deploy' || inputs.part == 'same-tree' || needs.lint.result == 'success')
+          && (inputs.part == 'deploy' || inputs.part == 'same-tree' || needs.test.result == 'success')
           && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success'
@@ -445,8 +446,8 @@ jobs:
           && inputs.deploy
           && inputs.resume_from_chunk <= 3
           && (inputs.chunk_gate || needs.validate-selection.outputs.beside == '[]')
-          && (inputs.part == 'deploy' || needs.lint.result == 'success')
-          && (inputs.part == 'deploy' || needs.test.result == 'success')
+          && (inputs.part == 'deploy' || inputs.part == 'same-tree' || needs.lint.result == 'success')
+          && (inputs.part == 'deploy' || inputs.part == 'same-tree' || needs.test.result == 'success')
           && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success'
@@ -498,8 +499,8 @@ jobs:
       ${{ !cancelled()
           && inputs.resume_from_chunk <= 4
           && (inputs.chunk_gate || needs.validate-selection.outputs.beside == '[]')
-          && (inputs.part == 'deploy' || needs.lint.result == 'success')
-          && (inputs.part == 'deploy' || needs.test.result == 'success')
+          && (inputs.part == 'deploy' || inputs.part == 'same-tree' || needs.lint.result == 'success')
+          && (inputs.part == 'deploy' || inputs.part == 'same-tree' || needs.test.result == 'success')
           && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success'
@@ -553,8 +554,8 @@ jobs:
       ${{ !cancelled()
           && inputs.resume_from_chunk <= 5
           && (inputs.chunk_gate || needs.validate-selection.outputs.beside == '[]')
-          && (inputs.part == 'deploy' || needs.lint.result == 'success')
-          && (inputs.part == 'deploy' || needs.test.result == 'success')
+          && (inputs.part == 'deploy' || inputs.part == 'same-tree' || needs.lint.result == 'success')
+          && (inputs.part == 'deploy' || inputs.part == 'same-tree' || needs.test.result == 'success')
           && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success'
@@ -622,8 +623,8 @@ jobs:
     if: >-
       ${{ !cancelled()
           && (inputs.workspace == 'true' || (inputs.workspace == 'auto' && (inputs.whitelist == '' || inputs.whitelist == '__ALL__')))
-          && (inputs.part == 'deploy' || needs.lint.result == 'success')
-          && (inputs.part == 'deploy' || needs.test.result == 'success')
+          && (inputs.part == 'deploy' || inputs.part == 'same-tree' || needs.lint.result == 'success')
+          && (inputs.part == 'deploy' || inputs.part == 'same-tree' || needs.test.result == 'success')
           && needs.images-mirror-missing.result == 'success' }}
     uses: ./.github/workflows/call-test-workspace.yml
     with:
@@ -691,9 +692,12 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: 🛑 Fail if any upstream job failed or was cancelled
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        if: >-
+          ${{ contains(needs.*.result, 'failure')
+              || contains(needs.*.result, 'cancelled')
+              || needs.validate-selection.result != 'success' }}
         run: |
-          echo "Pipeline failed: at least one upstream job failed or was cancelled." >&2
+          echo "Pipeline failed: at least one upstream job failed or was cancelled, or the selection never ran." >&2
           exit 1
       - name: ✅ Done
         run: echo "All checks passed."

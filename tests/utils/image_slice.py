@@ -2,18 +2,25 @@ from __future__ import annotations
 
 import re
 import shutil
+import subprocess
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Iterator
 
 DOCKERFILE = PROJECT_ROOT / "Dockerfile"
 
 _STAGE = re.compile(r"^FROM\s+\S+\s+AS\s+(?P<name>\S+)$", re.IGNORECASE)
-_COPY = re.compile(r"^COPY\s+(?P<source>\S+)\s+\$\{INFINITO_SRC_DIR\}/(?P<target>\S+)$")
+_COPY = re.compile(
+    r"^COPY\s+(?P<stage>--from=\S+\s+)?(?P<source>\S+)\s+"
+    r"\$\{INFINITO_SRC_DIR\}/(?P<target>\S+)$"
+)
 
 
 def _instructions() -> list[tuple[str, str]]:
@@ -45,15 +52,38 @@ def stage_runs(stage: str) -> list[str]:
     ]
 
 
+@contextmanager
+def copy_roots() -> Iterator[dict[str, Path]]:
+    """
+    Yields:
+        The folder a ``COPY`` reads from, by its ``--from`` flag. Without the
+        flag, which is the empty key, that is the build context.
+    """
+    with TemporaryDirectory() as raw:
+        neutral = Path(raw)
+        subprocess.run(
+            [
+                "bash",
+                str(PROJECT_ROOT / "scripts/install/neutral.sh"),
+                str(PROJECT_ROOT),
+                str(neutral / "neutral"),
+            ],
+            check=True,
+        )
+        yield {"": PROJECT_ROOT, "--from=neutral": neutral}
+
+
 def materialise(destination: Path, stages: frozenset[str]) -> None:
-    for stage, text in _instructions():
-        match = _COPY.match(text)
-        if stage not in stages or not match:
-            continue
-        source = PROJECT_ROOT / match.group("source")
-        target = destination / match.group("target")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if source.is_dir():
-            shutil.copytree(source, target, dirs_exist_ok=True)
-        else:
-            shutil.copy2(source, target)
+    with copy_roots() as roots:
+        for stage, text in _instructions():
+            match = _COPY.match(text)
+            if stage not in stages or not match:
+                continue
+            root = roots[(match.group("stage") or "").strip()]
+            source = root / match.group("source").lstrip("/")
+            target = destination / match.group("target")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if source.is_dir():
+                shutil.copytree(source, target, dirs_exist_ok=True)
+            else:
+                shutil.copy2(source, target)

@@ -226,6 +226,28 @@ class TestWithTheGate(Batches):
         self.assertEqual(run.results["done"], FAILURE)
 
 
+class TestOnATestedTree(Batches):
+    def test_only_lint_and_tests_are_left_out(self) -> None:
+        for gate in (True, False):
+            with self.subTest(gate=gate):
+                whole = self.play(chunk_gate=gate)
+                spared = self.play(chunk_gate=gate, part="same-tree")
+                self.assertEqual(set(whole.legs) - set(spared.legs), {"lint", "test"})
+                self.assertEqual(spared.results["done"], SUCCESS)
+                deployed = {i: leg.inputs for i, leg in self.batches(spared).items()}
+                self.assertEqual(
+                    deployed, {i: leg.inputs for i, leg in self.batches(whole).items()}
+                )
+
+    def test_the_other_prerequisites_still_stop_every_batch(self) -> None:
+        for gate in (True, False):
+            for red in set(PREREQUISITES) - {"lint", "test"}:
+                with self.subTest(gate=gate, red=red):
+                    run = self.play(chunk_gate=gate, part="same-tree", failing=(red,))
+                    self.assertEqual(self.batches(run), {})
+                    self.assertEqual(run.results["done"], FAILURE)
+
+
 class TestEitherWay(Batches):
     def test_a_resumed_run_deploys_every_batch_from_its_start(self) -> None:
         for gate in (True, False):

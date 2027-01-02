@@ -8,6 +8,13 @@
 ARG INFINITO_PARENT_IMAGE
 # nocheck: dockerfile-arg-default
 ARG INFINITO_LINT_RUNNER=host
+FROM ${INFINITO_PARENT_IMAGE} AS neutral
+
+COPY scripts/install/neutral.sh /neutral.sh
+COPY pyproject.toml /release/pyproject.toml
+COPY packaging /release/packaging
+RUN bash /neutral.sh /release /neutral
+
 FROM ${INFINITO_PARENT_IMAGE} AS toolchain
 
 ARG INFINITO_SRC_DIR
@@ -44,7 +51,7 @@ RUN set -euo pipefail; \
   /bin/bash "${INFINITO_SRC_DIR}/${INFINITO_FILESYSTEM_INSTALL_SCRIPT:?}"
 
 COPY roles/dev-python/files/shell ${INFINITO_SRC_DIR}/roles/dev-python/files/shell
-COPY pyproject.toml ${INFINITO_SRC_DIR}/pyproject.toml
+COPY --from=neutral /neutral/pyproject.toml ${INFINITO_SRC_DIR}/pyproject.toml
 COPY roles/update/files/shell/centos_mirror.sh ${INFINITO_SRC_DIR}/roles/update/files/shell/centos_mirror.sh
 COPY requirements ${INFINITO_SRC_DIR}/requirements
 COPY utils/__init__.py ${INFINITO_SRC_DIR}/utils/__init__.py
@@ -63,7 +70,7 @@ RUN set -euo pipefail; \
   ANSIBLE_COLLECTIONS_DIR="${HOME}/.ansible/collections" \
     bash "${INFINITO_SRC_DIR}/scripts/install/ansible.sh"
 
-COPY packaging ${INFINITO_SRC_DIR}/packaging
+COPY --from=neutral /neutral/packaging ${INFINITO_SRC_DIR}/packaging
 COPY roles/sys-svc-container/files/shell/apt_repo.sh roles/sys-svc-container/files/shell/install-cli.sh \
   ${INFINITO_SRC_DIR}/roles/sys-svc-container/files/shell/
 
@@ -119,7 +126,14 @@ RUN set -euo pipefail; \
 ENV container=docker
 STOPSIGNAL SIGRTMIN+3
 
-COPY README.md LICENSE.md ${INFINITO_SRC_DIR}/
+COPY packaging ${INFINITO_SRC_DIR}/packaging
+
+# hadolint ignore=SC1090
+RUN set -euo pipefail; \
+  source <(grep -hE '^INFINITO_PACKAGE_INSTALL_SCRIPT=' "${INFINITO_SRC_DIR}/default.env"); \
+  /bin/bash "${INFINITO_SRC_DIR}/${INFINITO_PACKAGE_INSTALL_SCRIPT:?}" refresh
+
+COPY pyproject.toml README.md LICENSE.md ${INFINITO_SRC_DIR}/
 
 RUN set -eu; \
   PIP_CONFIG_SETTINGS=editable_mode=compat bash "${INFINITO_SRC_DIR}/scripts/install/python.sh" deploy

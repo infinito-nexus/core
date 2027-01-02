@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 
+from tests.utils.ci.workflow.expression import evaluate, truthy
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml
 
@@ -11,6 +12,8 @@ DEPLOY_WORKFLOW = WORKFLOWS / "call-test-deploy.yml"
 BUILD_JOB = "build"
 MOUNT = "mount_spare_disk.sh"
 RELOCATE = "relocate_docker_dataroot.sh"
+DUMP = "dump_state.sh"
+CLEANUP = "cleanup_docker.sh"
 PRUNE = "docker image prune --all --force"
 DOCKER_WRITERS = ("pull_with_retry.sh", "docker/setup-buildx-action", "push_all.sh")
 
@@ -80,6 +83,18 @@ class TestImagesBuildDiskLayout(unittest.TestCase):
         post = position(steps, "disk/pressure_report.sh POST-BUILD")
         self.assertLess(build, post)
         self.assertEqual(steps[post].get("if"), "always()")
+
+    def test_the_slow_runner_state_is_printed_only_after_a_failure(self) -> None:
+        steps = build_steps()
+        dump = position(steps, DUMP)
+        for failed in (True, False):
+            with self.subTest(failed=failed):
+                runs = evaluate(
+                    steps[dump]["if"], {"env": {}}, {"failure": lambda end=failed: end}
+                )
+                self.assertIs(truthy(runs), failed)
+        self.assertLess(position(steps, "push_all.sh"), dump)
+        self.assertLess(dump, position(steps, CLEANUP))
 
 
 if __name__ == "__main__":

@@ -118,13 +118,110 @@ jobs:
     with:
       since_release: ${{ needs.detect-release.outputs.side_by_side == 'true' }}
 
-  ci-orchestrator:
+  look-up-tested-tree:
+    name: 🌳 Look up the tested tree
     if: needs.run-policy.outputs.should_run == 'true'
+    needs: run-policy
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.look-up.outputs.run }}
+      pull: ${{ steps.look-up.outputs.pull }}
+      images: ${{ steps.look-up.outputs.images }}
+      reason: ${{ steps.look-up.outputs.reason }}
+    steps:
+      - name: ⬇️ Checkout the commit main stood at before this push
+        id: judge
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: actions/checkout@v7.0.0
+        with:
+          ref: ${{ github.event.before }}
+          persist-credentials: false
+
+      - name: 🌳 Look for a green pull request run on exactly this tree
+        id: look-up
+        if: github.ref == 'refs/heads/main' && steps.judge.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          INFINITO_DISTROS: "arch debian ubuntu fedora centos"
+        run: bash scripts/github/resolve/tested_tree.sh
+
+  take-over-tested-tree:
+    name: 🤝 Take over the tested tree
+    if: ${{ !cancelled() && needs.run-policy.outputs.should_run == 'true' }}
+    needs:
+      - run-policy
+      - look-up-tested-tree
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      part: ${{ steps.take-over.outputs.part }}
+    steps:
+      - name: ⬇️ Checkout the commit main stood at before this push
+        id: judge
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: actions/checkout@v7.0.0
+        with:
+          ref: ${{ github.event.before }}
+          persist-credentials: false
+
+      - name: 🔑 Login to GHCR
+        if: needs.look-up-tested-tree.outputs.run != ''
+        continue-on-error: true
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: 🤝 Give the tested images the tag of this commit
+        id: take-over
+        if: github.ref == 'refs/heads/main' && steps.judge.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: bash
+        env:
+          IMAGE_TAG: ci-${{ github.sha }}
+          INFINITO_DISTROS: "arch debian ubuntu fedora centos"
+          TESTED_RUN: ${{ needs.look-up-tested-tree.outputs.run }}
+          TESTED_PULL: ${{ needs.look-up-tested-tree.outputs.pull }}
+          TESTED_IMAGES: ${{ needs.look-up-tested-tree.outputs.images }}
+          REASON: ${{ needs.look-up-tested-tree.outputs.reason }}
+        run: bash scripts/image/take_over.sh
+
+      - name: 📝 Say that the take-over broke off
+        if: github.ref == 'refs/heads/main' && steps.take-over.outcome != 'success'
+        continue-on-error: true
+        shell: bash
+        run: echo "Nothing was taken over, this run tests everything itself, because the look-up or the take-over broke off." >> "$GITHUB_STEP_SUMMARY"
+
+  ci-orchestrator:
+    if: >-
+      ${{ !cancelled()
+          && needs.run-policy.outputs.should_run == 'true'
+          && needs.detect-release.result == 'success'
+          && needs.resolve-priority.result == 'success' }}
     name: 🎶 Orchestrate CI
     needs:
       - run-policy
       - detect-release
       - resolve-priority
+      - take-over-tested-tree
     permissions:
       actions: read
       contents: read
@@ -134,13 +231,18 @@ jobs:
     uses: ./.github/workflows/call-orchestrator.yml
     with:
       priority: ${{ needs.resolve-priority.outputs.priority }}
+      part: ${{ needs.take-over-tested-tree.outputs.part || 'all' }}
       chunk_gate: ${{ needs.detect-release.outputs.side_by_side != 'true' }}
       queue_rows: ${{ needs.detect-release.outputs.side_by_side == 'true' }}
     secrets: inherit
 
   release-guard:
     name: "🛡️ Guard release"
-    if: needs.run-policy.outputs.should_run == 'true' && needs.detect-release.outputs.is_version == 'true'
+    if: >-
+      ${{ !cancelled()
+          && needs.run-policy.outputs.should_run == 'true'
+          && needs.detect-release.outputs.is_version == 'true'
+          && needs.ci-orchestrator.result == 'success' }}
     needs:
       - run-policy
       - detect-release
@@ -174,7 +276,11 @@ jobs:
       - run-policy
       - detect-release
       - release-guard
-    if: needs.run-policy.outputs.should_run == 'true' && needs.release-guard.outputs.allowed == 'true'
+    if: >-
+      ${{ !cancelled()
+          && needs.run-policy.outputs.should_run == 'true'
+          && needs.release-guard.result == 'success'
+          && needs.release-guard.outputs.allowed == 'true' }}
     permissions:
       contents: read
       packages: write

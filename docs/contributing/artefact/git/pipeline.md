@@ -44,6 +44,27 @@ The `✂️ Resolve the part of the pipeline this event needs` step runs [part.s
 
 The input `part` of [entry-manual-steer.yml](../../../../.github/workflows/entry-manual-steer.yml) takes the same three values, `all` by default. Nothing checks the choice: a run with `deploy` skips the security scan, lint, code tests and install test even when no other run has covered them, so it proves the deploys only.
 
+## A Tested Tree on `main` 🌳
+
+When a merge moves `main` to exactly the tree its pull request already tested, `main` takes over lint, tests and images of that run and starts the first installation without them. Everything else runs as always: the CodeQL scan, the install test, the DNS test, the image mirror and every installation.
+
+The job `🌳 Look up the tested tree` decides it with [cli.meta.ci.tested_tree](../../../../cli/meta/ci/tested_tree/rules.py) and rights to read only. ALL of this MUST hold:
+
+- The pushed commit is the merge of one pull request, and that pull request comes from a branch of this repository.
+- The pull request itself started the run. A run by hand, by a push or for a fork counts for nothing.
+- The commit GitHub noted for the called workflows of that run has the same tree as `main`.
+- Every job of lint, tests and images in that run ended with `success`, the oldest of them at most one day ago. A skipped or cancelled job is not green.
+- No newer run of that pull request on the same tree had a red job of lint, tests or images.
+- The run checked the tree and nothing else: no sample role of the role skeleton was rendered, and ansible-lint ran itself instead of trusting the stamp of an earlier run.
+- The push changes nothing below `.github/`.
+- The log of the job `🏷️ One tag per distro` names one digest per distribution, the registry still serves each of them, and the tag `ci-<tested commit>` still leads to it.
+
+In every other case, and whenever GitHub or the registry gives no clear answer, `main` tests everything itself.
+
+When a run was found, the job `🤝 Take over the tested tree` gives its images the tag of the commit on `main` with [take_over.sh](../../../../scripts/image/take_over.sh). In either case it says in the job summary what was taken over from which run, or why nothing was. Both jobs run the code `main` had before the push, so a pull request cannot change the rules it is judged by.
+
+A draft that ran the `fast` part and got its `deploy` part later has no run in which all three were green, so `main` tests everything after its merge.
+
 ## Pipeline Stages 🏗️
 
 The orchestrator runs the following stages in order:

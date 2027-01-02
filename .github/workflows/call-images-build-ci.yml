@@ -37,6 +37,11 @@ on:
         required: false
         type: string
         default: ""
+      build:
+        description: "🌳 Off: build and tag nothing, for a push to main that took the images of a tested tree over."
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -69,6 +74,7 @@ jobs:
 
   build:
     name: 💿 Images ${{ matrix.architecture }}
+    if: ${{ inputs.build }}
     needs: pools
     runs-on: ${{ matrix.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-26.04' }}
     strategy:
@@ -115,11 +121,6 @@ jobs:
         shell: bash
         run: ./scripts/github/runner/relocate_docker_dataroot.sh 75
 
-      - name: 🩺 Runner state after the disk layout
-        if: ${{ !env.ACT }}
-        shell: bash
-        run: ./scripts/github/runner/dump_state.sh "image build disk layout"
-
       - name: 💽 Disk pressure (start)
         shell: bash
         run: bash scripts/github/runner/disk/pressure_report.sh START
@@ -147,6 +148,7 @@ jobs:
       - name: 🔧 Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
+          cleanup: ${{ runner.environment != 'github-hosted' }}
           driver-opts: image=${{ steps.buildkit.outputs.ref }}
           buildkitd-config-inline: |
             [worker.oci]
@@ -211,7 +213,12 @@ jobs:
         shell: bash
         run: bash scripts/github/runner/disk/pressure_report.sh POST-BUILD
 
-      - name: 🧹 Cleanup (always)
+      - name: 🩺 Runner state after a failure
+        if: ${{ failure() && !env.ACT }}
+        shell: bash
+        run: ./scripts/github/runner/dump_state.sh "image build failure (${{ matrix.architecture }})"
+
+      - name: 🧹 Cleanup on own runners
         if: always()
         shell: bash
         run: bash scripts/github/runner/cleanup_docker.sh
