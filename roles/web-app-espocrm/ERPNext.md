@@ -77,6 +77,8 @@ The page of the runs names such a value, and everything else goes over.
 ## Something is deleted
 
 The entry on the other side stays as it is, and the deleted one is not made again.
+When the last address of a customer is deleted or disabled in ERPNext, EspoCRM keeps it. Only a change of it there makes a new one in ERPNext.
+When the customer has another address, that one becomes the main address and goes to EspoCRM, with its phone number and mail address or without them.
 
 To separate two entries that were joined by mistake, clear the number field on both sides.
 

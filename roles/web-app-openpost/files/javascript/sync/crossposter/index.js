@@ -87,7 +87,7 @@ module.exports = (helpers) => {
       const outcome = verdict(row, publication, settings.retry.max_attempts);
       return outcome ? [{ key, revision, text: `Close post ${row.id}: ${outcome.event}`, settle: { row, outcome } }] : [];
     } catch (error) {
-      return [{ key, revision, text: `Ask for publication ${row.publication_id} again`, error }];
+      return [{ key, revision: `${revision} unanswered`, text: `Ask for publication ${row.publication_id} again`, error }];
     }
   }
 

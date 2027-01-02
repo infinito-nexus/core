@@ -37,6 +37,7 @@ Output:
 
 import json
 import os
+import secrets
 
 from pretix.base.models import Organizer
 from pretix.base.models.organizer import Team, TeamAPIToken
@@ -65,12 +66,17 @@ def converge():
         setattr(team, key, ORDER["enforced"][key])
     if moved:
         team.save()
+    withdrawn = (
+        TeamAPIToken.objects.filter(token=TOKEN)
+        .exclude(team=team, name=ORDER["label"])
+        .update(token=secrets.token_hex(32), active=False)
+    )
     _, token_created = TeamAPIToken.objects.update_or_create(
         team=team,
         name=ORDER["label"],
         defaults={"token": TOKEN, "active": True},
     )
-    return "CHANGED" if changed or moved or token_created else "UNCHANGED"
+    return "CHANGED" if changed or moved or withdrawn or token_created else "UNCHANGED"
 
 
 print("PRETIX_RESULT=" + converge())

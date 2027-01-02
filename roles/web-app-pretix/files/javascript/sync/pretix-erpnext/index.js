@@ -6,6 +6,7 @@ const { pretix } = require("./pretix");
 
 const KIND = "order";
 const CURSOR = "cursor";
+const SCOPE = "scope";
 const LOST = "The sync had lost its memory and compared its documents with the order, so check what they need.";
 const OVERLAP = 5 * 60_000;
 const NEEDED = ["pretix.url", "pretix.token", "pretix.organizer", "pretix.language", "erpnext.url", "erpnext.token", "erpnext.company", "erpnext.customer", "erpnext.unit"];
@@ -13,6 +14,14 @@ const NOTHING = { step: 0, status: "n", refunded: 0, lines: [], written: [] };
 
 const numbersOf = (slug) => `${slug.toUpperCase()}-`;
 const markOf = (number, step) => (step === 1 ? number : `${number}/${step}`);
+const scopeOf = ({ since, pretix: { organizer } }) => `${organizer} ${since}`;
+
+/** @returns {Promise<string>} the time the last run got to; the first day when another organizer or an earlier day is set since then */
+async function reached({ settings, state }) {
+  const start = `${settings.since}T00:00:00+14:00`;
+  const [cursor, scope] = [await state.get(CURSOR), await state.get(SCOPE)];
+  return cursor && (scope === scopeOf(settings) || Date.parse(cursor) < Date.parse(start)) ? cursor : start;
+}
 
 module.exports = (helpers) => {
   const { PublicError } = helpers;
@@ -37,7 +46,7 @@ module.exports = (helpers) => {
     const today = clock().toISOString().slice(0, 10);
     const source = pretix(helpers, settings.pretix);
     const known = new Map((await state.pairs(KIND)).map((pair) => [pair.left, pair.known]));
-    const { orders, at } = await source.orders((await state.get(CURSOR)) ?? `${settings.since}T00:00:00+14:00`);
+    const { orders, at } = await source.orders(await reached({ settings, state }));
     const events = new Map();
     for (const slug of new Set(orders.map(({ event }) => event))) {
       events.set(slug, await source.event(slug));
@@ -142,9 +151,10 @@ module.exports = (helpers) => {
     }
   }
 
-  async function settle(results, { state }) {
+  async function settle(results, { settings, state }) {
     const open = seen.entries.filter(({ key }) => results.has(key) && results.get(key) !== "done").map(({ changed }) => changed);
     await state.set(CURSOR, open.sort()[0] ?? new Date(Date.parse(seen.at) - OVERLAP).toISOString());
+    await state.set(SCOPE, scopeOf(settings));
   }
 
   return { apply, check, plan, read, settle };

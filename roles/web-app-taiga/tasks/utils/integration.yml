@@ -20,8 +20,11 @@
           {{ TAIGA_MANAGER_LOCAL_CID | quote }}
           python manage.py shell
         stdin: |-
-          {{ taiga_integration | combine({'owner': TAIGA_SUPERUSER_NAME}) | to_json }}
+          {{ taiga_integration | combine({'owner': TAIGA_SUPERUSER_NAME, 'people': taiga_integration.people[taiga_people_first:taiga_people_first + TAIGA_PEOPLE_PER_CALL]}) | to_json }}
           {{ lookup('file', 'python/ensure_integration.py') }}
+      loop: "{{ range(0, [taiga_integration.people | length, 1] | max, TAIGA_PEOPLE_PER_CALL) | list }}"
+      loop_control:
+        loop_var: taiga_people_first
       register: taiga_integration_run
       delegate_to: "{{ TAIGA_MANAGER_HOST_NODE }}"
       changed_when: (taiga_integration_run.stdout_lines | last | from_json).changed
@@ -29,4 +32,4 @@
 
     - name: "👥 Keep who is who"
       ansible.builtin.set_fact:
-        taiga_integration_people: "{{ (taiga_integration_run.stdout_lines | last | from_json).people }}"
+        taiga_integration_people: "{{ taiga_integration_run.results | map(attribute='stdout_lines') | map('last') | map('from_json') | map(attribute='people') | combine }}"

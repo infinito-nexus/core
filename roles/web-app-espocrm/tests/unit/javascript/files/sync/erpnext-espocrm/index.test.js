@@ -213,6 +213,55 @@ test("what is deleted on one side stays on the other and does not come back", as
   assert.deepEqual(await world.plan(), []);
 });
 
+const losses = {
+  deleted: (world, address) => world.erpnext.delete("Address", address),
+  disabled: (world, address) => world.erpnext.change(address, { disabled: 1 }),
+};
+for (const [loss, lose] of Object.entries(losses)) {
+  test(`an address ${loss} in ERPNext stays in EspoCRM, and a change there makes a new one`, async () => {
+    const { world, company, customer, address } = await joined();
+    const before = { ...company };
+    world.later(() => lose(world, address));
+    await world.settle();
+    assert.deepEqual([company, await world.plan()], [before, []]);
+
+    world.later(() => world.erpnext.change(customer, { customer_name: "Garden and Park" }));
+    world.later(() => world.espocrm.change(company, { billingAddressCity: "Potsdam" }));
+    await world.settle();
+    const { address_line1: street, city, pincode, phone } = world.addresses.at(-1);
+    assert.deepEqual([street, city, pincode, phone], [address.address_line1, "Potsdam", address.pincode, address.phone]);
+    assert.deepEqual([company.name, company.billingAddressStreet, company.phoneNumber], ["Garden and Park", before.billingAddressStreet, before.phoneNumber]);
+  });
+}
+
+for (const own of [null, "+493012345678"]) {
+  test(`a disabled address stays in EspoCRM, which never took its phone and holds ${own ? "another" : "none"}`, async () => {
+    const world = new World();
+    const company = world.espocrm.company("Forest", { ...PLACE, phoneNumber: own });
+    const customer = world.erpnext.customer("Forest", { espocrm_number: company.id });
+    world.later(() => world.erpnext.address(customer, { phone: "030 7654321" }));
+    await world.settle();
+    const before = { ...company };
+    world.later(() => world.erpnext.change(world.addresses[0], { disabled: 1 }));
+    await world.settle();
+    assert.deepEqual([company, world.addresses.map(({ disabled }) => disabled)], [before, [1]]);
+
+    world.later(() => world.espocrm.change(company, { phoneNumber: "+4922812345" }));
+    await world.settle();
+    assert.deepEqual(world.addresses.map(({ phone }) => phone), ["030 7654321", "+4922812345"]);
+  });
+}
+
+test("an address of EspoCRM that is disabled right after the run that made it in ERPNext stays in EspoCRM", async () => {
+  const world = new World();
+  const company = world.espocrm.company("Garden", PLACE);
+  await world.run();
+  const before = { ...company };
+  world.later(() => world.erpnext.change(world.addresses[0], { disabled: 1 }));
+  await world.settle();
+  assert.deepEqual([company, world.addresses.length], [before, 1]);
+});
+
 test("an entry that vanishes during a run stops nothing", async () => {
   const { world, company, address } = await joined();
   world.erpnext.change(address, { city: "Potsdam" });

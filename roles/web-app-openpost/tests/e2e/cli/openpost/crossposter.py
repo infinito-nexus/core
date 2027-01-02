@@ -296,6 +296,7 @@ def mastodon_scenarios(
         copies,
     )
     seen.add("published")
+    failing = post_failures(route, source) if DB_CONTAINER else []
     optout = f"cp-{secrets.token_hex(4)}"
     mastodon_post(base, source, f"Kept {optout} #{tag} #nocrosspost", None, "")
     warned = f"cp-{secrets.token_hex(4)}"
@@ -325,15 +326,10 @@ def mastodon_scenarios(
         replayed = {"nonce": nonce, "before": str(int(status["id"]) - 1)}
         check_replay(token, workspace, route, source, replayed, len(found))
         check_former_program(token, workspace, route, source)
-    return seen | check_failures(token, workspace, route, source)
+    return seen | check_failures(failing)
 
 
-def check_failures(token: str, workspace: str, route: dict, source: str) -> set[str]:
-    if not DB_CONTAINER:
-        print(
-            "[SKIP] crossposter failure reports: the database task runs on another swarm node"
-        )
-        return set()
+def post_failures(route: dict, source: str) -> list[str]:
     base, tag = route["base_url"], route["tags"][0]
     rejected = mastodon_post(
         base,
@@ -349,7 +345,15 @@ def check_failures(token: str, workspace: str, route: dict, source: str) -> set[
         None,
         "",
     )
-    urls = [str(rejected.get("url")), str(exhausted.get("url"))]
+    return [str(rejected.get("url")), str(exhausted.get("url"))]
+
+
+def check_failures(urls: list[str]) -> set[str]:
+    if not DB_CONTAINER:
+        print(
+            "[SKIP] crossposter failure reports: the database task runs on another swarm node"
+        )
+        return set()
     found = wait(
         lambda: [url for url in urls if reported(url)],
         lambda found: len(found) == len(urls),

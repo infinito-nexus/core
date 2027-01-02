@@ -168,6 +168,7 @@ openproject:
     max_open: 20
   workers:
     threads_min: 4
+  people_per_call: 200
   timeouts:
     migration_wait_seconds: 600
     migration_poll_seconds: 10

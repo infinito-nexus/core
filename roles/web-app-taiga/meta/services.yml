@@ -41,6 +41,7 @@ taiga:
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: true
+  people_per_call: 200
   telemetry: false
   # nocheck: architecture-pin  Reason: every tag of taiga-back, taiga-front, taiga-events and taiga-protected answers with a single linux/amd64 manifest, so arm64 would mean building all four of the stack's images from source rather than one
   architectures:

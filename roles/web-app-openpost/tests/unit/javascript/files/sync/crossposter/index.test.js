@@ -223,6 +223,17 @@ test("OpenPost not telling about one publication leaves that post open", async (
   assert.deepEqual(world.states(), ["submitted"]);
 });
 
+test("a post closes once OpenPost tells about it again, also when asking had been given up", async () => {
+  const world = await submitted();
+  world.failing = ({ path }) => (path.endsWith("/publications/pub-1") ? answered(403) : null);
+  await world.runs(2);
+  assert.deepEqual([world.states(), world.mails.length], [["submitted"], 1]);
+  world.failing = () => null;
+  world.desk.outcome({ status: "published" });
+  await world.run();
+  assert.deepEqual(world.states(), ["published"]);
+});
+
 test("nothing is read or published while the sidecar holds its lock", async () => {
   const world = new World().started().post(101);
   world.database.held = false;

@@ -29,7 +29,9 @@ if (safeMode) {
 
 function connections(max) {
   const pool = new Pool({ ...configured.database, max, connectionTimeoutMillis: LOGIN_TIMEOUT_MS });
-  pool.on("error", (error) => log(`database: ${error.code || error.name}`));
+  const report = (error) => log(`database: ${error.code || error.name}`);
+  pool.on("error", report);
+  pool.on("connect", (client) => client.on("error", report));
   return pool;
 }
 

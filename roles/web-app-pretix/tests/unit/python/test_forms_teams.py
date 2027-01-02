@@ -150,7 +150,14 @@ class FakeMcpPretix:
                     objects=types.SimpleNamespace(get_or_create=get_or_create)
                 ),
                 "TeamAPIToken": types.SimpleNamespace(
-                    objects=types.SimpleNamespace(update_or_create=update_or_create)
+                    objects=types.SimpleNamespace(
+                        filter=lambda **_: types.SimpleNamespace(
+                            exclude=lambda **_: types.SimpleNamespace(
+                                update=lambda **_: 0
+                            )
+                        ),
+                        update_or_create=update_or_create,
+                    )
                 ),
             },
         }

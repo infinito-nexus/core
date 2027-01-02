@@ -39,6 +39,25 @@ class Rows:
         return self.rows[0] if self.rows else None
 
 
+class Tokens:
+    def __init__(self, rows: dict) -> None:
+        self.rows = rows
+
+    def filter(self, token: str) -> Tokens:
+        return Tokens(
+            {key: row for key, row in self.rows.items() if row["token"] == token}
+        )
+
+    def exclude(self, team: Team, name: str) -> Tokens:
+        own = (team.slug, team.name, name)
+        return Tokens({key: row for key, row in self.rows.items() if key != own})
+
+    def update(self, **values) -> int:
+        for row in self.rows.values():
+            row.update(values)
+        return len(self.rows)
+
+
 class Team(types.SimpleNamespace):
     def save(self) -> None:
         self.saved = {key: getattr(self, key) for key in RIGHTS}
@@ -75,7 +94,8 @@ class FakePretix:
         managers = {
             "Team": types.SimpleNamespace(get_or_create=self.get_or_create),
             "TeamAPIToken": types.SimpleNamespace(
-                update_or_create=self.update_or_create
+                filter=Tokens(self.tokens).filter,
+                update_or_create=self.update_or_create,
             ),
         }
         models = types.ModuleType("pretix.base.models")
@@ -117,6 +137,19 @@ class TestTeamToken(unittest.TestCase):
         self.pretix.run()
 
         self.assertEqual("UNCHANGED", self.pretix.run())
+
+    def test_only_the_organizer_named_last_is_reached_with_the_token(self) -> None:
+        self.pretix.run(organizer="theatre")
+
+        self.assertEqual("CHANGED", self.pretix.run(organizer="club"))
+
+        former = self.pretix.tokens["theatre", "sync", "sync"]
+        self.assertEqual((False, False), (former["token"] == "value", former["active"]))
+        self.assertEqual(
+            {"token": "value", "active": True},
+            self.pretix.tokens["club", "sync", "sync"],
+        )
+        self.assertEqual("UNCHANGED", self.pretix.run(organizer="club"))
 
     def test_rights_somebody_added_by_hand_are_taken_back(self) -> None:
         self.pretix.run()

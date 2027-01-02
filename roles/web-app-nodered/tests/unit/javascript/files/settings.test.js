@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
 const Module = require("node:module");
 const { join } = require("node:path");
 const test = require("node:test");
@@ -11,15 +12,14 @@ const FILE = require.resolve("../../../../files/javascript/settings");
 const SQL = join(__dirname, "../../../../files/sql");
 const load = Module._load;
 
-class Pool {
+class Pool extends EventEmitter {
   #free;
   #waiting = [];
 
   constructor({ max }) {
+    super();
     this.#free = max;
   }
-
-  on() {}
 
   async connect() {
     if (this.#free === 0) {
@@ -27,7 +27,9 @@ class Pool {
     } else {
       this.#free -= 1;
     }
-    return { query: async () => ({ rows: [{ held: true }] }), release: () => this.#release() };
+    const client = Object.assign(new EventEmitter(), { query: async () => ({ rows: [{ held: true }] }), release: () => this.#release() });
+    this.emit("connect", client);
+    return client;
   }
 
   #release() {
@@ -100,6 +102,20 @@ test("however many syncs start at once, the lock of one never waits for the work
   const syncs = Array.from({ length: 50 }, (none, index) => `sync-${index}`);
   const results = await Promise.all(syncs.map((id) => store.exclusive(id, async () => (await store.items(id)).length)));
   assert.equal(results.filter(({ held, result }) => held && result === 1).length, syncs.length);
+});
+
+test("a database that drops the connection of a lock ends neither the run nor Node-RED", async (context) => {
+  const { store } = settings(context).infinito;
+  store.directory = SQL;
+  let holder;
+  store.locks.on("connect", (client) => {
+    holder = client;
+  });
+  const outcome = await store.exclusive("a-b", async () => {
+    holder.emit("error", new Error("Connection terminated unexpectedly"));
+    return "done";
+  });
+  assert.deepEqual(outcome, { held: true, result: "done" });
 });
 
 test("the secrets leave the environment once they are read", (context) => {

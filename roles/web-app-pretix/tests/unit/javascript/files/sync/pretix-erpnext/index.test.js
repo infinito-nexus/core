@@ -412,6 +412,41 @@ test("the next run looks only at what changed since", async () => {
   assert.equal(both.books.invoices.length, 2);
 });
 
+test("an earlier first day brings in the orders that were paid before the last run", async () => {
+  const both = world({ since: "2026-01-03" });
+  both.shop.sell("EARLY", ["ticket"]);
+  await both.settle();
+  await both.later(() => both.settle(), 4 * 24 * 60);
+  assert.deepEqual(both.books.invoices, []);
+
+  both.settings.since = "2026-01-01";
+  await both.settle();
+  assert.deepEqual(totals(both.books.invoices), [["SUMMER-EARLY", 23, 0]]);
+});
+
+test("another organizer brings in its orders from the first day on", async () => {
+  const both = world();
+  both.shop.sell("AAAAA", ["ticket"]);
+  const ofTheatre = both.shop.orders.splice(0);
+  await both.settle();
+  await both.later(() => both.settle(), 60);
+
+  both.shop.orders = ofTheatre;
+  both.settings.pretix.organizer = "theatre";
+  await both.settle();
+  assert.deepEqual(totals(both.books.invoices), [["SUMMER-AAAAA", 23, 0]]);
+});
+
+test("a later first day leaves out no change of an order that is in the books", async () => {
+  const { both, order } = await booked(["ticket", "book"]);
+  await both.later(() => both.settle(), 60);
+  await both.later(() => both.shop.drop(order), 60);
+
+  both.settings.since = "2026-02-01";
+  await both.settle();
+  assert.equal(both.books.invoices.length, 2);
+});
+
 test("a product with another name changes nothing", async () => {
   const { both, order } = await booked(["ticket"]);
   both.settings.pretix.language = "de";

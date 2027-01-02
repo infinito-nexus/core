@@ -21,8 +21,11 @@
           {{ OPENPROJECT_WEB_LOCAL_CID | quote }}
           bash -lc 'cd /app && bundle exec rails runner -'
         stdin: |-
-          {{ openproject_integration | to_json }}
+          {{ openproject_integration | combine({'people': openproject_integration.people[openproject_people_first:openproject_people_first + OPENPROJECT_PEOPLE_PER_CALL]}) | to_json }}
           {{ lookup('file', 'ruby/sync/ensure_account.rb') }}
+      loop: "{{ range(0, [openproject_integration.people | length, 1] | max, OPENPROJECT_PEOPLE_PER_CALL) | list }}"
+      loop_control:
+        loop_var: openproject_people_first
       register: openproject_integration_run
       delegate_to: "{{ OPENPROJECT_WEB_HOST_NODE }}"
       changed_when: (openproject_integration_run.stdout_lines | last | from_json).changed
@@ -30,4 +33,4 @@
 
     - name: "👥 Keep who is who"
       ansible.builtin.set_fact:
-        openproject_integration_people: "{{ (openproject_integration_run.stdout_lines | last | from_json).people }}"
+        openproject_integration_people: "{{ openproject_integration_run.results | map(attribute='stdout_lines') | map('last') | map('from_json') | map(attribute='people') | combine }}"

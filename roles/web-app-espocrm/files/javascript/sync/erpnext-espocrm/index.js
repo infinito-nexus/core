@@ -31,6 +31,23 @@ const personWords = ({ values }, company) =>
 const keptAs = (kind, id, { mark }) => (kind === "contact" ? mark("id", id) : id);
 
 /**
+ * @param {{left: object, right: object, known?: Record<string, string>}} pair
+ * @param {Function} mark
+ * @returns {{left: object, right: object, known: Record<string, string>}} the pair; when the last address of a customer is
+ *   gone from ERPNext, EspoCRM keeps it, and after a change there the whole address goes over like that of a new customer
+ */
+function keepAddress({ left, right, known = {} }, mark) {
+  const isGone = !left.address && known.street && known.street !== mark("street", "");
+  if (!isGone) {
+    return { left, right, known };
+  }
+  const isChanged = FIELDS.company.some((field) => field !== "name" && known[field] && mark(field, right.values[field]) !== known[field]);
+  return isChanged
+    ? { left, right, known: { name: known.name } }
+    : { left: { ...left, values: { ...right.values, name: left.values.name } }, right, known };
+}
+
+/**
  * Compares two entries that belong together.
  *
  * @param {string} kind
@@ -41,7 +58,8 @@ const keptAs = (kind, id, { mark }) => (kind === "contact" ? mark("id", id) : id
  * @returns {{writes: {left: object, right: object}, numbers: {left?: string, right?: string},
  *   refused: {left: object, right: object}, known: Record<string, string>, settled: boolean}}
  */
-function compare(kind, { left, right, known = {} }, { countries, mark }) {
+function compare(kind, pair, { countries, mark }) {
+  const { left, right, known } = keepAddress(pair, mark);
   const address = left.address && mark("address", left.address);
   const chosen = address && known.name && address !== known.address;
   const dated = chosen ? { ...left, changed: Math.max(left.changed, left.times.name) } : left;
