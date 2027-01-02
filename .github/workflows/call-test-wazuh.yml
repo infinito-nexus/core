@@ -45,7 +45,7 @@ jobs:
           cache-dependency-path: pyproject.toml
 
       - name: 📦 Install the project
-        run: PYTHON=python3 bash scripts/install/python.sh
+        run: PYTHON=python3 bash scripts/install/python.sh deploy
 
       - name: 🔑 Login to GHCR
         env:

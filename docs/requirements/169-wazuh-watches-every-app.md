@@ -262,7 +262,7 @@ flowchart TD
 - [ ] The indexer reaches the Alertmanager.
 - [ ] A webhook to any other address of the ranges that Wazuh blocks by default is still refused.
 - [ ] 50 equal findings of one app within one minute give one message with their number.
-- [ ] A message names the app, what happened, since when, the host, the next step and a link to the finding. A mail also names the source.
+- [ ] A message names the app, what happened, since when, the host, the next step and a link to the finding. A mail to a mailbox on the instance also names the source.
 - [ ] A Telegram message about ten wrong passwords holds neither the network address nor the user name.
 - [ ] A message holds no raw log line.
 - [ ] A message to a receiver with German as language has a German subject, severity and next step.

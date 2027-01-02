@@ -65,6 +65,7 @@ async function removeEvents(page, action) {
 exports.register = function () {
   test("rbac: an analyst reads an event in full, an auditor without line, name and whole address", async ({ browser }) => {
     skipUnlessServiceEnabled("sso");
+    test.setTimeout(resolveTimeout(600_000)); // slowest step: two group changes in Keycloak, each with a sign-in of its own
     await signedIn(browser, shared.env.adminUsername, shared.env.adminPassword, async (administrator) => {
       const action = `rbac-test-${randomUUID()}`;
       const written = {};
