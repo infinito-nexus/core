@@ -214,7 +214,8 @@ test("switching the popup off keeps the legal links and the AI notice", () => {
   });
   assert.equal(page.dialog(), null);
   assert.equal(page.place.children.length, 1);
-  assert.notEqual(page.notice(), null);
+  const links = page.notice().all().filter(({ tag }) => tag === "a");
+  assert.deepEqual(links.map(({ href, textContent }) => [textContent, href]), [["ai page", "https://html.example.test/ai.html"]]);
 });
 
 test("a footer the app draws after the script ran, or draws anew, gets the native entry once", () => {

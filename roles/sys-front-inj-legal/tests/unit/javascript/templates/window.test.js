@@ -18,6 +18,22 @@ test("the purpose of each question, the measurement and the reach of the answer 
   }
 });
 
+test("the window names its own language and direction, whatever the page around it says", () => {
+  for (const [language, code] of [["de-AT", "de"], ["fr-FR", "en"]]) {
+    const { lang, dir } = loadPage({ settings: ASKING, language }).dialog();
+    assert.deepEqual([lang, dir], [code, "ltr"]);
+  }
+});
+
+test("a browser that cannot construct style sheets asks too and gets the style as an element", () => {
+  const page = loadPage({ settings: ASKING, sheets: false });
+  assert.notEqual(page.dialog(), null);
+  assert.deepEqual(page.head.children.map(({ tag }) => tag), ["style"]);
+  page.click(LABELS.en.consent_decline_all);
+  assert.deepEqual(page.logged, ["statistics:declined,preferences:declined"]);
+  assert.deepEqual(loadPage({ settings: ASKING }).head.children, []);
+});
+
 test("the icon of the window is no image of the page, which an application counts or styles", () => {
   const parts = loadPage({ settings: ASKING }).dialog().all();
   assert.equal(parts.some(({ tag }) => tag === "svg"), false);

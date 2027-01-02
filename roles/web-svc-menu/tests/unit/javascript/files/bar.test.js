@@ -44,7 +44,7 @@ test("a style sheet that fails still leaves the legal links reachable", () => {
   assert.equal(display(), undefined);
 });
 
-test("the page learns the height of the bar once its style sheet is there, beside the sheets of the page and without a mark on the root element", () => {
+test("the page learns the height of the bar once its style sheet is there, and the list of its own sheets does not change then", () => {
   const own = { text: "sheet of the page" };
   const doc = { adoptedStyleSheets: [own] };
   const host = {};
@@ -58,10 +58,30 @@ test("the page learns the height of the bar once its style sheet is there, besid
     getComputedStyle: (element) => ({ getPropertyValue: (name) => (element === host && name === "--menu-height" ? "40px" : "") }),
   };
   bar.tellHeight(doc, host, style, scope);
-  assert.deepEqual(doc.adoptedStyleSheets, [own]);
+  const sheets = [...doc.adoptedStyleSheets];
+  assert.deepEqual(sheets.map((sheet) => sheet.text), [own.text, undefined]);
   style.dispatchEvent(new Event("load"));
   style.dispatchEvent(new Event("load"));
+  assert.equal(doc.adoptedStyleSheets.length, sheets.length);
+  assert.equal(doc.adoptedStyleSheets.every((sheet, index) => sheet === sheets[index]), true);
   assert.deepEqual(doc.adoptedStyleSheets.map((sheet) => sheet.text), [own.text, "html { --menu-strip: 40px; }"]);
+});
+
+test("the page learns the height of the bar also in a browser that cannot construct a style sheet", () => {
+  const added = [];
+  const doc = { createElement: (name) => ({ name }), head: { appendChild: (element) => added.push(element) } };
+  const style = new EventTarget();
+  const scope = {
+    CSSStyleSheet: class {
+      constructor() {
+        throw new TypeError("Illegal constructor");
+      }
+    },
+    getComputedStyle: () => ({ getPropertyValue: () => "40px" }),
+  };
+  bar.tellHeight(doc, {}, style, scope);
+  style.dispatchEvent(new Event("load"));
+  assert.deepEqual(added, [{ name: "style", textContent: "html { --menu-strip: 40px; }" }]);
 });
 
 test("the bar returns when the app replaces the content or the whole body of its page", () => {

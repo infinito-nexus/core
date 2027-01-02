@@ -10,7 +10,8 @@
   var script = document.currentScript;
   var config = JSON.parse(script.getAttribute("data-config"));
   var preferred = ((navigator.languages && navigator.languages[0]) || navigator.language || "en").toLowerCase();
-  var text = LABELS[preferred.indexOf("de") === 0 ? "de" : "en"];
+  var language = preferred.indexOf("de") === 0 ? "de" : "en";
+  var text = LABELS[language];
   var DIALOG_ID = "infinito-consent";
   var ROOM_ID = "infinito-consent-room";
   var LOG_WAIT_MS = 2000;
@@ -165,6 +166,13 @@
     return element;
   }
 
+  function linkTo(title, address) {
+    var element = document.createElement("a");
+    element.href = address;
+    element.textContent = title;
+    return element;
+  }
+
   function plainButton(label, onClick) {
     var element = button(label, onClick);
     element.style.minWidth = "10em";
@@ -221,9 +229,15 @@
 
   function dress() {
     if (dress.done) { return; }
-    var sheet = new window.CSSStyleSheet();
-    sheet.replaceSync(STYLE);
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    if (document.adoptedStyleSheets) {
+      var sheet = new window.CSSStyleSheet();
+      sheet.replaceSync(STYLE);
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    } else {
+      var element = document.createElement("style");
+      element.textContent = STYLE;
+      document.head.appendChild(element);
+    }
     dress.done = true;
   }
 
@@ -293,6 +307,8 @@
     dress();
     var dialog = document.createElement("div");
     dialog.id = DIALOG_ID;
+    dialog.lang = language;
+    dialog.dir = "ltr";
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "false");
     dialog.setAttribute("aria-labelledby", DIALOG_ID + "-title");
@@ -308,10 +324,7 @@
     body.textContent = summary(categories) + " ";
     [[text.consent_list, config.cookies_url], [text.legal_imprint, config.imprint_url], [text.legal_privacy, config.privacy_url]].forEach(function (entry) {
       if (!entry[1]) { return; }
-      var link = document.createElement("a");
-      link.href = entry[1];
-      link.textContent = entry[0];
-      body.appendChild(link);
+      body.appendChild(linkTo(entry[0], entry[1]));
       body.appendChild(document.createTextNode(" "));
     });
     var actions = document.createElement("div");
@@ -386,9 +399,7 @@
       [text.legal_cookies, settingsReachThisSite() ? "" : cookieSettings().href]
     ].forEach(function (entry) {
       if (!entry[1]) { return; }
-      var link = document.createElement("a");
-      link.href = entry[1];
-      link.textContent = entry[0];
+      var link = linkTo(entry[0], entry[1]);
       link.setAttribute("data-infinito-legal", "");
       link.style.marginInlineStart = "0.75em";
       place.appendChild(link);
@@ -427,9 +438,7 @@
     var body = document.createElement("p");
     body.style.margin = "0 0 0.5em";
     body.textContent = text.ai_notice_text + " ";
-    var link = document.createElement("a");
-    link.href = config.ai_url;
-    link.textContent = text.legal_ai;
+    var link = linkTo(text.legal_ai, config.ai_url);
     link.style.color = "inherit";
     link.style.textDecoration = "underline";
     body.appendChild(link);

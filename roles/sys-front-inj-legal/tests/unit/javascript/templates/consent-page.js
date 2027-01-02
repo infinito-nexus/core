@@ -65,7 +65,7 @@ const ASKING = {
     keep: { cookie: ["view-token"], local_storage: ["recent-draft-*"], session_storage: [] },
   },
 };
-const VISIT = { settings: CONFIG, config: {}, cookies: {}, stores: { localStorage: {}, sessionStorage: {} }, language: "en-GB", framed: false, drawn: true, choosing: false, typing: false, answer: Promise.resolve() };
+const VISIT = { settings: CONFIG, config: {}, cookies: {}, stores: { localStorage: {}, sessionStorage: {} }, language: "en-GB", framed: false, drawn: true, choosing: false, typing: false, sheets: true, answer: Promise.resolve() };
 const DIALOG_TOP = 300;
 const WINDOW_HEIGHT = 720;
 
@@ -130,11 +130,11 @@ function storageArea(held) {
 }
 
 /**
- * @param {object} options settings of the site, single overrides of them, cookies the browser holds, its two storage areas or the error it answers them with, preferred language, whether the page is framed, whether its footer is drawn before the script runs, whether it is the page with the cookie settings, whether the visitor types in a field already, answer of the consent log
+ * @param {object} options settings of the site, single overrides of them, cookies the browser holds, its two storage areas or the error it answers them with, preferred language, whether the page is framed, whether its footer is drawn before the script runs, whether it is the page with the cookie settings, whether the visitor types in a field already, whether the browser can construct style sheets, answer of the consent log
  * @returns {object} the page after the script ran: its cookies, logged choices, reload count, pending timers and elements
  */
 function loadPage(options) {
-  const { settings, config, cookies, stores, language, framed, drawn, choosing, typing, answer } = { ...VISIT, ...options };
+  const { settings, config, cookies, stores, language, framed, drawn, choosing, typing, sheets, answer } = { ...VISIT, ...options };
   const script = fs
     .readFileSync(TEMPLATE, "utf8")
     .replace(/\{%-[\s\S]*?-%\}/g, "")
@@ -143,7 +143,7 @@ function loadPage(options) {
   const body = new Element("body");
   const place = new Element("footer");
   if (choosing) body.appendChild(Object.assign(new Element("div"), { id: SETTINGS }));
-  const page = { jar, body, place: drawn ? place : null, logged: [], reloads: 0, timers: [], observers: [], sizes: [] };
+  const page = { jar, body, head: new Element("head"), place: drawn ? place : null, logged: [], reloads: 0, timers: [], observers: [], sizes: [] };
   const clicked = [];
   const root = {
     style: {
@@ -155,10 +155,11 @@ function loadPage(options) {
   Object.assign(page, { root, properties: new Map(), active: typing ? new Element("input", page) : body });
   const document = {
     body,
+    head: page.head,
     documentElement: root,
     readyState: "complete",
     currentScript: { getAttribute: () => JSON.stringify({ ...settings, ...config }) },
-    adoptedStyleSheets: [],
+    adoptedStyleSheets: sheets ? [] : undefined,
     createElement: (tag) => new Element(tag, page),
     createElementNS: (_space, tag) => new Element(tag, page),
     get activeElement() {
@@ -185,6 +186,10 @@ function loadPage(options) {
   const window = {
     crypto: { randomUUID: () => "id-1" },
     CSSStyleSheet: class {
+      constructor() {
+        if (!sheets) throw new TypeError("Illegal constructor");
+      }
+
       replaceSync() {}
     },
     innerHeight: WINDOW_HEIGHT,

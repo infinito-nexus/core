@@ -181,13 +181,24 @@
     style.addEventListener("error", show);
   }
 
+  function addEmptySheet(doc, scope) {
+    if (!doc.adoptedStyleSheets) {
+      const element = doc.createElement("style");
+      doc.head.appendChild(element);
+      return (rule) => {
+        element.textContent = rule;
+      };
+    }
+    const sheet = new scope.CSSStyleSheet();
+    doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+    return (rule) => sheet.replaceSync(rule);
+  }
+
   function tellHeight(doc, host, style, scope) {
-    const tell = () => {
-      const sheet = new scope.CSSStyleSheet();
-      sheet.replaceSync(`html { --menu-strip: ${scope.getComputedStyle(host).getPropertyValue("--menu-height")}; }`);
-      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
-    };
-    style.addEventListener("load", tell, { once: true });
+    const fill = addEmptySheet(doc, scope);
+    style.addEventListener("load", () => {
+      fill(`html { --menu-strip: ${scope.getComputedStyle(host).getPropertyValue("--menu-height")}; }`);
+    });
   }
 
   function raiseTab(host, offset) {
