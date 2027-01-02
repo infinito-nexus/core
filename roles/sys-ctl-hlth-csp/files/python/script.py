@@ -213,8 +213,6 @@ def build_docker_cmd(
     if use_host_network:
         cmd.extend(["--network", "host"])
 
-    cmd.extend(["--user", "0:0"])
-
     cmd.append(image)
 
     if short_mode:

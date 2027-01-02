@@ -1,0 +1,10 @@
+set_by_lua_block $application_cookies {
+  local kept = {}
+  for cookie in (ngx.var.http_cookie or ""):gmatch("[^;%s][^;]*") do
+    if cookie:sub(1, 13) ~= "_oauth2_proxy" then
+      kept[#kept + 1] = cookie
+    end
+  end
+  return table.concat(kept, "; ")
+}
+proxy_set_header Cookie $application_cookies;
