@@ -361,16 +361,16 @@ class TestRelocatableNetworks(unittest.TestCase):
             _network("postgres", "192.168.20.0/24", project="postgres"),
             _network("matomo", "192.168.40.0/24", project="matomo"),
         ]
-        self.assertEqual(
-            relocatable_networks(networks, DECLARED), ["matomo", "postgres"]
-        )
+        relocatable = relocatable_networks(networks, DECLARED)
+        self.assertEqual(list(relocatable), ["matomo", "postgres"])
+        self.assertEqual(relocatable["matomo"], ["192.168.31.0/24"])
 
     def test_networks_on_their_subnet_stay(self):
         networks = [
             _network("matomo", "192.168.31.0/28", project="matomo"),
             _network("postgres", "192.168.200.0/24", project="svc-db-postgres"),
         ]
-        self.assertEqual(relocatable_networks(networks, DECLARED), [])
+        self.assertEqual(relocatable_networks(networks, DECLARED), {})
 
     def test_unlabeled_and_role_labelled_drift_is_relocatable(self):
         networks = [
@@ -378,33 +378,36 @@ class TestRelocatableNetworks(unittest.TestCase):
             _network("postgres", "192.168.20.0/24", project="svc-db-postgres"),
         ]
         self.assertEqual(
-            relocatable_networks(networks, DECLARED), ["matomo", "postgres"]
+            list(relocatable_networks(networks, DECLARED)), ["matomo", "postgres"]
         )
 
     def test_a_network_without_a_subnet_is_relocatable(self):
         networks = [
             {"Name": "matomo", "Labels": {"com.docker.compose.project": "matomo"}}
         ]
-        self.assertEqual(relocatable_networks(networks, DECLARED), ["matomo"])
+        self.assertEqual(list(relocatable_networks(networks, DECLARED)), ["matomo"])
 
     def test_a_drifted_network_of_a_foreign_project_stays(self):
         networks = [_network("matomo", "192.168.40.0/24", project="nextcloud")]
-        self.assertEqual(relocatable_networks(networks, DECLARED), [])
+        self.assertEqual(relocatable_networks(networks, DECLARED), {})
 
     def test_a_network_no_entity_owns_stays(self):
         networks = [
             _network("legacy", "192.168.200.0/25"),
             _network("matomo_default", "10.208.3.0/24", project="matomo"),
         ]
-        self.assertEqual(relocatable_networks(networks, DECLARED), [])
+        self.assertEqual(relocatable_networks(networks, DECLARED), {})
 
     def test_a_shared_entity_stays_on_the_subnet_of_any_of_its_roles(self):
         networks = [_network("litellm", "192.168.76.0/24", project="litellm")]
-        self.assertEqual(relocatable_networks(networks, SHARED), [])
+        self.assertEqual(relocatable_networks(networks, SHARED), {})
 
     def test_a_switch_to_standard_relocates_the_ipv4_only_network(self):
         networks = [_network("matomo", "10.192.31.0/24", project="matomo")]
-        self.assertEqual(relocatable_networks(networks, DUAL), ["matomo"])
+        self.assertEqual(
+            relocatable_networks(networks, DUAL),
+            {"matomo": ["10.192.31.0/24", "fd3f:6fa1:8374:1f::/64"]},
+        )
 
     def test_a_switch_back_to_legacy_relocates_the_dual_stack_network(self):
         legacy = {"matomo": [("web-app-matomo", "10.192.31.0/24", "")]}
@@ -413,7 +416,9 @@ class TestRelocatableNetworks(unittest.TestCase):
                 "matomo", "10.192.31.0/24", "fd3f:6fa1:8374:1f::/64", project="matomo"
             )
         ]
-        self.assertEqual(relocatable_networks(networks, legacy), ["matomo"])
+        self.assertEqual(
+            relocatable_networks(networks, legacy), {"matomo": ["10.192.31.0/24"]}
+        )
 
     def test_every_relocatable_network_is_reported_as_drift(self):
         networks = [
