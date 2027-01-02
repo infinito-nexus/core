@@ -2,7 +2,10 @@
 import unittest
 
 from utils.preflight.migration import (
+    kept_networks,
     migration_stacks,
+    stack_containers,
+    swarm_borrowed_networks,
     swarm_gateway_plan,
     swarm_migration_stacks,
     swarm_networks,
@@ -116,7 +119,55 @@ class TestMigrationStacks(unittest.TestCase):
         )
 
 
+class TestKeptNetworks(unittest.TestCase):
+    def test_a_borrowed_network_moves_unless_another_stack_needs_it(self):
+        listings = {
+            "baserow": ["matomo\t/opt/compose/matomo"],
+            "empty": [],
+            "gitea": ["matomo\t/opt/compose/matomo", "gitea\t/opt/compose/gitea"],
+            "mail": ["probe\t"],
+            "postgres": ["gitea\t/opt/compose/gitea"],
+        }
+        self.assertEqual(
+            kept_networks(
+                listings,
+                COMPOSITIONS,
+                ENTITIES,
+                ["baserow", "empty", "mail", "gitea"],
+            ),
+            ["gitea", "mail"],
+        )
+
+
+class TestStackContainers(unittest.TestCase):
+    def test_only_the_stopped_stacks_are_listed_oldest_first(self):
+        lines = ["app\t/opt/compose/matomo", "probe\t", "db\t/opt/compose/matomo"]
+        self.assertEqual(
+            stack_containers(lines, ["/opt/compose/matomo"]), ["db", "app"]
+        )
+
+
+class TestSwarmBorrowedNetworks(unittest.TestCase):
+    def test_a_borrowed_swarm_network_moves_unless_another_stack_needs_it(self):
+        services = [
+            _service("matomo_app", "matomo", "id-matomo", "id-postgres"),
+            _service("gitea_app", "gitea", "id-postgres"),
+        ]
+        self.assertEqual(
+            swarm_borrowed_networks(
+                services, NETWORKS, ["litellm", "postgres", "matomo"], ENTITIES
+            ),
+            ["matomo"],
+        )
+
+
 class TestSwarmNetworks(unittest.TestCase):
+    def test_a_network_the_host_does_not_hold_is_left_out(self):
+        self.assertEqual(
+            swarm_networks(NETWORKS, ["gitea"], False),
+            {"emptied": [], "local": [], "swarm": []},
+        )
+
     def test_a_host_keeping_its_bridge_empties_only_the_moved_networks(self):
         self.assertEqual(
             swarm_networks(NETWORKS, ["litellm", "matomo"], False),
