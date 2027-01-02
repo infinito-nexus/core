@@ -55,7 +55,7 @@ A change that moves role networks to other subnets, such as a new `index` in `me
 make compose-network-migrate [variant=<idx>]
 ```
 
-It redeploys every app of the inventory through the update router with `--migrate`, which stops the stacks on the moved networks with `compose down`, removes those networks and lets the deploy recreate them, keeping volumes. What it refuses is listed in the [Deploy Guide](../../administration/deploy.md#address-migration-).
+It redeploys every app of the inventory through the update router with `--migrate`, which stops the containers on the moved networks, moves those networks and starts the same containers again before the deploy updates them. What it refuses is listed in the [Deploy Guide](../../administration/deploy.md#address-migration-).
 
 ## Pinning Variants (Single Or Bundle) 🎯
 
