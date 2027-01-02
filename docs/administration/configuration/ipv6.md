@@ -21,7 +21,7 @@ A host in `standard` MUST have:
 
 The deploy's pre-flight refuses `standard` when one of them is missing. A site whose routers speak IPv4 only MUST set `NETWORK_IP_FAMILIES: [ipv4]`.
 
-To change the flavor of a running host, set the new value in its `host_vars` and deploy every application once with `--migrate`. A role network holds the IPv6 /64 of its flavor or none, so after a switch every such network has drifted. Without `--migrate` the pre-flight moves only the networks that no container of another application uses, and refuses the deploy when any other one has drifted. The migration stops the stacks on those networks, keeps their volumes and removes the networks, and the deploy recreates them with the families of the new flavor, see [Address Migration](../deploy.md#address-migration-).
+To change the flavor of a running host, set the new value in its `host_vars` and deploy every application once with `--migrate`. A role network holds the IPv6 /64 of its flavor or none, so after a switch every such network has drifted. Without `--migrate` the pre-flight moves only the networks that no container of another application uses, and refuses the deploy when any other one has drifted. The migration stops the stacks on those networks, gives the networks the families of the new flavor and starts the stacks again, see [Address Migration](../deploy.md#address-migration-).
 
 ## Swarm 🐝
 
@@ -32,9 +32,10 @@ To switch a running swarm, set the flavor on every node and deploy every applica
 1. removes the services of every stack, because a container on an overlay network holds an endpoint on `docker_gwbridge`;
 2. removes the routing-mesh network `ingress`, whose sandbox holds the last endpoint on the bridge;
 3. replaces `docker_gwbridge` on every node whose bridge holds the families of the other flavor, without the node leaving the swarm;
-4. creates `ingress` again.
+4. creates `ingress` again;
+5. creates the removed services again.
 
-The deploy then starts every stack again; named volumes keep their data. The migration refuses a swarm service outside every stack and a stack the deploy does not start again.
+The deploy then updates every stack; named volumes keep their data. The migration refuses a swarm service outside every stack and a stack the deploy does not start again.
 
 AAAA records are published only for a global `ip6`. In `standard` the deploy first requests every domain of the host over IPv6, and one domain that does not answer withholds every AAAA record of the host.
 
