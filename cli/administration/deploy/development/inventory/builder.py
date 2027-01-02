@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 from typing import TYPE_CHECKING, Any
 
 from cli.administration.deploy.development.common import (
@@ -81,13 +82,32 @@ def build_dev_inventory(compose: Compose, spec: DevInventorySpec) -> None:
     if spec.network_mode:
         extra_env["network"] = spec.network_mode
 
-    compose.exec(
-        cmd,
-        check=True,
-        workdir=os.environ["INFINITO_SRC_DIR"],
-        extra_env=extra_env or None,
-    )
+    _provision(compose, cmd, inv_root, extra_env)
     _ensure_vault_password_file(compose, inventory_dir=inv_root)
+
+
+def _provision(
+    compose: Compose, cmd: list[str], inv_root: str, extra_env: dict[str, str]
+) -> None:
+    """Run the provision command.
+
+    Raises:
+        SystemExit: it failed; the message leaves out the command, whose
+            arguments hold every inventory value.
+    """
+    try:
+        compose.exec(
+            cmd,
+            check=True,
+            workdir=os.environ["INFINITO_SRC_DIR"],
+            extra_env=extra_env or None,
+        )
+    except subprocess.CalledProcessError as exc:
+        raise SystemExit(
+            f"building the inventory {inv_root} failed with exit code "
+            f"{exc.returncode}: fix the cause its output above names, then "
+            "run the same command again"
+        ) from None
 
 
 def build_dev_inventory_matrix(

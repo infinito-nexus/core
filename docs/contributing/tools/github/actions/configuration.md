@@ -248,7 +248,7 @@ Controls whether Playwright keeps trace, screenshot, and video for every test or
 For the full propagation chain, the inventory override, and the local equivalents, see [Playwright Tests](../../../actions/testing/playwright.md#artefact-retention-%EF%B8%8F).
 
 **Default behaviour (variable not set or set to any value other than `true`):**
-Artefacts are retained only when a test fails.
+Artefacts are retained only when a test fails, except the start page picture of every app the guest test visits.
 
 **To retain artefacts for every test:**
 

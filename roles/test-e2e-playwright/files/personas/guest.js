@@ -18,7 +18,10 @@
 const { test, expect } = require("@playwright/test");
 const { normalizeUrl, readEnv, safeIsEnabled, gotoOnion, assertCspInjections } = require("./utils");
 const { forgetSessions } = require("./consent");
+const { captureStartPage, START_PAGE_TIMEOUT_MS } = require("./start-page");
 const { resolveTimeout } = require("../timeouts");
+
+const TEST_TIMEOUT_MS = 60_000;
 
 async function runGuestFlow(page = {}) {
   if ((process.env.PERSONA_GUEST_BLOCKED || "").toLowerCase() === "true") {
@@ -52,7 +55,7 @@ async function runGuestFlow(page = {}) {
     return;
   }
 
-  test.setTimeout(resolveTimeout(60_000));
+  test.setTimeout(resolveTimeout(TEST_TIMEOUT_MS));
 
   const startUrl = appBaseUrl;
 
@@ -95,6 +98,9 @@ async function runGuestFlow(page = {}) {
     isSignedIn,
     `guest must NOT end on a signed-in surface (URL ${finalUrl}, reachedAuthChain=${reachedAuthChain})`,
   ).toBe(false);
+
+  test.setTimeout(resolveTimeout(TEST_TIMEOUT_MS) + resolveTimeout(START_PAGE_TIMEOUT_MS));
+  await captureStartPage(page, test.info().outputPath("start-page.png"));
 }
 
 module.exports = { runGuestFlow };
