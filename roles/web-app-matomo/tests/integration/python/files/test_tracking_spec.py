@@ -116,7 +116,12 @@ DRIVER = textwrap.dedent(
     let current = "about:blank";
     const watchers = [];
     let jumps = scenario.jumps;
+    let answer = (route) => route.fallback();
     const page = {
+      mainFrame: () => "main",
+      route: async (pattern, handler) => {
+        answer = handler;
+      },
       on: (event, handler) => watchers.push(handler),
       request: {
         get: async (url) => ({ status: () => scenario.status, text: async () => scenario.html, url: () => url }),
@@ -124,6 +129,15 @@ DRIVER = textwrap.dedent(
       goto: async (url) => {
         current = scenario.landing || url;
         scenario.requests.forEach((sent) => watchers.forEach((watch) => watch({ url: () => sent })));
+        if (scenario.leaves) {
+          await answer({
+            request: () => ({ url: () => scenario.leaves, isNavigationRequest: () => true, frame: () => "main" }),
+            fulfill: async () => {},
+            fallback: async () => {
+              current = scenario.leaves;
+            },
+          });
+        }
       },
       url: () => current,
       waitForURL: async (predicate) => {
@@ -136,7 +150,7 @@ DRIVER = textwrap.dedent(
           jumps -= 1;
           throw new Error("Unable to retrieve content because the page is navigating");
         }
-        return scenario.html;
+        return current === scenario.leaves ? "<html></html>" : scenario.html;
       },
     };
     entry.fn({ page }).then(
@@ -177,6 +191,7 @@ class TestTrackingSpecIdpLanding(unittest.TestCase):
         requests: tuple[str, ...] = (),
         html: str = TRACKER_HTML,
         jumps: int = 0,
+        leaves: str = "",
     ) -> str:
         """Args:
             status: HTTP status the target's anonymous GET answers with.
@@ -185,6 +200,7 @@ class TestTrackingSpecIdpLanding(unittest.TestCase):
             requests: URLs the browser asks for while it opens the target.
             html: the page the target answers with.
             jumps: how many reads of the page meet it while it moves on.
+            leaves: URL a script of the page moves on to, once it is open.
 
         Returns:
             The driver's stdout: ASSERTED and RAN, SKIP:<reason> or ERROR:<message>.
@@ -195,6 +211,7 @@ class TestTrackingSpecIdpLanding(unittest.TestCase):
             "status": status,
             "html": html,
             "jumps": jumps,
+            "leaves": leaves,
             "landing": landing,
             "tracked": tracked,
             "requests": requests,
@@ -239,6 +256,10 @@ class TestTrackingSpecIdpLanding(unittest.TestCase):
 
     def test_a_landing_that_moves_on_is_read_once_it_has_settled(self) -> None:
         out = self._run(200, f"http://{TARGET_HOST}/", jumps=2)
+        self.assertIn("RAN", out)
+
+    def test_a_surface_whose_script_leaves_for_the_idp_is_read_itself(self) -> None:
+        out = self._run(200, f"http://{TARGET_HOST}/", leaves=IDP_URL)
         self.assertIn("RAN", out)
 
     def test_a_missing_or_doubled_tracker_stays_a_fault(self) -> None:

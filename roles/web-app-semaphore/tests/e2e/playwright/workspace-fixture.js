@@ -47,6 +47,8 @@ const WORKSPACE_KEY_FIELD = "private_key";
 const WORKSPACE_KEY_VAR = "WORKSPACE_SSH_KEY";
 const WORKSPACE_INVENTORY = "devices.yml";
 const TARGET_LOGIN = "root";
+const ROOT_LOGIN_VAR = "SYS_SVC_SSHD_PERMIT_ROOT_LOGIN";
+const KEY_LOGIN = "prohibit-password";
 const TARGET_CA_VAR = "WORKSPACE_TARGET_CA";
 const TARGET_CA_LINE = /WORKSPACE_TARGET_CA,([^,\s]+),([A-Za-z0-9+/]+={0,2})(?![A-Za-z0-9+/=])/;
 const PEM_CERTIFICATE = /^-----BEGIN CERTIFICATE-----\n[\s\S]+\n-----END CERTIFICATE-----\s*$/;
@@ -1723,6 +1725,49 @@ async function commitWorkspaceFile(fixture, path, text, label) {
  *   fixture: the result of `openWorkspace`.
  *   host: the address of the one host.
  *   roles: the roles whose groups hold the host.
+ *   vars: the variables of the host.
+ *   label: the persona label the assertion messages name.
+ *
+ * Returns:
+ *   The commit of the workspace inventory that lists the host.
+ */
+function commitHost(fixture, host, roles, vars, label) {
+  const inventory = {
+    all: {
+      hosts: { [host]: vars },
+      children: Object.fromEntries(roles.map((role) => [role, { hosts: { [host]: {} } }])),
+    },
+  };
+  return commitWorkspaceFile(fixture, WORKSPACE_INVENTORY, `${JSON.stringify(inventory, null, 2)}\n`, label);
+}
+
+/**
+ * Args:
+ *   fixture: the result of `openWorkspace`.
+ *   host: an address no server of the workspace has.
+ *   roles: the roles whose groups hold the host.
+ *   label: the persona label the assertion messages name.
+ *
+ * Returns:
+ *   The commit of the workspace inventory that lists the host with a fresh workspace key as its root login, which no
+ *   server knows.
+ */
+async function commitUnreachableHost(fixture, host, roles, label) {
+  const { privateKey, publicLine } = throwawaySshKey();
+  const vars = {
+    ansible_user: TARGET_LOGIN,
+    [ROOT_LOGIN_VAR]: KEY_LOGIN,
+    users: { [TARGET_LOGIN]: { authorized_keys: [publicLine] } },
+    [WORKSPACE_KEY_VAR]: await stageWorkspaceKey(fixture, privateKey),
+  };
+  return commitHost(fixture, host, roles, vars, label);
+}
+
+/**
+ * Args:
+ *   fixture: the result of `openWorkspace`.
+ *   host: the address of the one host.
+ *   roles: the roles whose groups hold the host.
  *   hostVars: the variables of the host merged into the shared target's
  *     own and its login by `mergeVars`; `WORKSPACE_SSH_KEY` is set last.
  *   reference: the `WORKSPACE_SSH_KEY` reference of `stageWorkspaceKey`.
@@ -1733,13 +1778,7 @@ async function commitWorkspaceFile(fixture, path, text, label) {
  */
 function commitInventory(fixture, host, roles, hostVars, reference, label) {
   const vars = { ...mergeVars({ ...sharedTargetVars(), ansible_user: TARGET_LOGIN }, hostVars), [WORKSPACE_KEY_VAR]: reference };
-  const inventory = {
-    all: {
-      hosts: { [host]: vars },
-      children: Object.fromEntries(roles.map((role) => [role, { hosts: { [host]: {} } }])),
-    },
-  };
-  return commitWorkspaceFile(fixture, WORKSPACE_INVENTORY, `${JSON.stringify(inventory, null, 2)}\n`, label);
+  return commitHost(fixture, host, roles, vars, label);
 }
 
 /**
@@ -1946,6 +1985,7 @@ module.exports = {
   bare,
   closeWorkspace,
   commitInventory,
+  commitUnreachableHost,
   commitWorkspaceFile,
   corePicks,
   deployToSharedTarget,

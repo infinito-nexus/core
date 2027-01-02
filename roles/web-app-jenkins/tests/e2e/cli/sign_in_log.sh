@@ -4,6 +4,7 @@
 # Param: JENKINS_LOG_SERVICE   the Swarm service whose log the manager reads, empty for Compose
 # Param: JENKINS_ORIGIN        the public address of Jenkins
 # Param: JENKINS_CA_FILE       the CA that signed its certificate, empty for a public one
+# Param: JENKINS_ONION_SOCKS   the SOCKS port of Tor, host:port, for an onion address, empty for any other address
 # Param: JENKINS_MCP_USERNAME  the account that signs in with a valid API token during the test
 set -euo pipefail
 
@@ -12,6 +13,7 @@ started="${1:?}"
 : "${JENKINS_LOG_SERVICE?}"
 : "${JENKINS_ORIGIN:?}"
 : "${JENKINS_CA_FILE?}"
+: "${JENKINS_ONION_SOCKS?}"
 : "${JENKINS_MCP_USERNAME:?}"
 
 WAIT_SECONDS=30
@@ -38,7 +40,7 @@ fi
 
 account="sign-in-probe-$(cat /proc/sys/kernel/random/uuid)"
 blanks="$(printf '\xc2\xa0%.0s' {1..200})"
-status="$(curl --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' "${tls_args[@]}" \
+status="$(curl --silent --show-error --proxy "${JENKINS_ONION_SOCKS:+socks5h://${JENKINS_ONION_SOCKS}}" --max-time 30 --retry 3 --retry-all-errors --retry-delay 2 --output /dev/null --write-out '%{http_code}' "${tls_args[@]}" \
 	--user "${blanks}${account}:wrong" --header "X-Forwarded-For: ${CLAIMED_ADDRESS}" --header "Forwarded: for=${CLAIMED_ADDRESS}" \
 	"${JENKINS_ORIGIN}/whoAmI/api/json")"
 if [[ "${status}" != "401" ]]; then

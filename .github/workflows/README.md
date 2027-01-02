@@ -294,8 +294,8 @@ role twice on one runner: pass 1 from the role's baseline release with that
 release's own tooling (a self-contained clone of the tag: its `dedicated.sh` for
 host and compose rows, its swarm matrix for swarm rows), pass 2 from the tree
 under test on the same stack, keeping the Docker root, the stack volumes and
-the credentials of the inventory pass 1 generated (`cli.meta.ci.carry` drops
-every other key, init rebuilds them). A host or compose row then removes the
+the credentials and the email policy of the realm from the inventory pass 1
+generated (`cli.meta.ci.carry` drops every other key, init rebuilds them). A host or compose row then removes the
 apps only the baseline's dependencies took in (`cli.meta.ci.carry.dropped`): a
 server would keep them in its inventory, here they would run on with the
 credentials pass 2 rotates away. Before pass 1,
@@ -363,11 +363,11 @@ glyph. A failed pass 1 fails the job with
 the job summary.
 
 A swarm row deploys the tree under test twice and tests after each deploy.
-A role lists the variants whose swarm row is too long for one job under `swarm.two_jobs` in its `meta/tests.yml`; such a row runs as two jobs on the same axes.
+A role gives a variant whose swarm row is too long for one job its number of jobs under `swarm.jobs` in its `meta/tests.yml`, such as `0: 3` for variant 0 in three jobs; they run on the same axes.
 🥇 behind the migration glyph marks the first job: the first deploy with all its tests.
 🥈 marks the second job: the first deploy without those tests, then the second deploy with all of them.
-A split row whose 🥈 is still too long is listed under `swarm.third_job` too: 🥉 deploys what 🥈 deploys, and after the second deploy 🥈 runs the browser tests, 🥉 the CLI tests and the detached services.
-Browser suites that still do not fit move to 🏅, 🏆 and 🎀, listed per variant under `swarm.browser_jobs`: `suites` names the services whose suites the job runs, `after` the deploy, `first` or `second`, after which it runs them.
+A row whose 🥈 is still too long gets one job more: 🥉 deploys what 🥈 deploys, and after the second deploy 🥈 runs the browser tests, 🥉 the CLI tests and the detached services.
+Browser suites that still do not fit move to 🏅, 🏆 and 🎀, listed per variant under `swarm.browser_jobs` and counted in `swarm.jobs`: `suites` names the services whose suites the job runs, `after` the deploy, `first` or `second`, after which it runs them.
 The job that held these suites skips exactly them, and each of the new jobs also runs the suite of the identity provider, which creates the users.
 `swarm.prune_floor_mib` gives a variant with enough free disk a lower limit below which the first deploy of its untested jobs cleans Docker up.
 On an upgrade row every job deploys the baseline release first.

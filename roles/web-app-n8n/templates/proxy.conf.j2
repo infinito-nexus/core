@@ -21,6 +21,7 @@ server
     {% set sso_proxy_enabled = true %}
     {% set webserver_location_extra_configuration %}
   proxy_set_header Remote-Email "${authrequest_email}";
+  proxy_set_header X-Infinito-Sso-Proxy "{{ lookup('config', application_id, 'secrets.credentials.sso_proxy_secret') }}";
     {% endset %}
     {% set location = '/' %}
     {% include 'roles/sys-svc-proxy/templates/location/html.conf.j2' %}

@@ -169,6 +169,23 @@ class TestDisk(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, passes, result.stdout)
                 self.assertEqual("92 % full" in result.stdout, not passes)
 
+    def test_the_log_names_the_room_before_and_after_the_prune_and_at_the_check(
+        self,
+    ) -> None:
+        for after in (ROOMY, FULL):
+            with self.subTest(after=after):
+                result, _ = _check(before=FULL, after=after)
+                figures = [
+                    result.stdout.find(figure)
+                    for figure in (
+                        f"Free before the prune: / {FULL['free_mib']} MiB",
+                        f"Free after the prune: / {after['free_mib']} MiB",
+                        f"{after['free_mib'] * 1024} {after['used']}% /",
+                    )
+                ]
+                self.assertNotIn(-1, figures, result.stdout)
+                self.assertEqual(figures, sorted(figures), result.stdout)
+
     def test_a_host_with_room_keeps_its_docker_data(self) -> None:
         result, prunes = _check(before=ROOMY, after=ROOMY)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

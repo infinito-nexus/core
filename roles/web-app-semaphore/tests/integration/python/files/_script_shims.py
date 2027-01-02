@@ -26,6 +26,7 @@ deploy_env = _pure.deploy_env
 host_env = _pure.host_env
 host_vars = _pure.host_vars
 key_pair = _pure.key_pair
+openbao_login = _pure.openbao_login
 planted_without_guard = _pure.planted_without_guard
 planted_without_inventory_guard = _pure.planted_without_inventory_guard
 planted_without_kill = _pure.planted_without_kill

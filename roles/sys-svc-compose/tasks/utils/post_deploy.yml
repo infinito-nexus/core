@@ -1,14 +1,12 @@
 ---
 - name: "⏳ Wait until database container for '{{ application_id }}' is healthy"
-  ansible.builtin.command: >-
-    container inspect --type container
-    --format={% raw %}{{.State.Health.Status}}{% endraw %}
-    {{ lookup('database', application_id, 'container') }}
-  register: _app_db_health
-  retries: 60
-  delay: 2
+  ansible.builtin.script: "{{ lookup('path_absolute', 'roles/sys-svc-compose/files/shell/database_ready.sh') }}"
+  environment:
+    CONTAINER: "{{ lookup('database', application_id, 'container') }}"
+    SWITCH_SECONDS: >-
+      {{ lookup('timeout', lookup('config', lookup('database', application_id, 'id'),
+         'services.' ~ lookup('database', application_id, 'type') ~ '.upgrade.switch_seconds')) }}
   changed_when: false
-  until: (_app_db_health.stdout | trim) == 'healthy'
   when:
     - (compose_mode_force | default('') or DEPLOYMENT_MODE) == 'compose'
     - lookup('database', application_id, 'enabled') | bool

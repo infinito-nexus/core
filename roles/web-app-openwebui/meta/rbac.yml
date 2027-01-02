@@ -1,0 +1,4 @@
+---
+roles:
+  user:
+    description: Can sign in to Open WebUI while its sign-in is limited to the role groups

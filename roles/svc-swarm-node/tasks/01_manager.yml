@@ -15,6 +15,16 @@
   register: docker_swarm_init_result
   changed_when: docker_swarm_init_result.rc == 0
 
+- name: "🔍 Read how often the nodes report to the manager"
+  ansible.builtin.command: container info --format '{{ "{{" }}.Swarm.Cluster.Spec.Dispatcher.HeartbeatPeriod.Nanoseconds{{ "}}" }}'
+  register: docker_swarm_heartbeat
+  changed_when: false
+
+- name: "💓 Let a busy node keep its containers until it missed several reports"
+  ansible.builtin.command: "container swarm update --dispatcher-heartbeat {{ SWARM_NODE_HEARTBEAT_SECONDS }}s"
+  when: docker_swarm_heartbeat.stdout != SWARM_NODE_HEARTBEAT_SECONDS ~ '000000000'
+  changed_when: true
+
 - name: "⬇️ Fetch worker join token"
   ansible.builtin.command: container swarm join-token -q worker
   register: docker_swarm_worker_token

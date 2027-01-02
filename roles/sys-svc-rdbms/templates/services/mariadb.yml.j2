@@ -7,6 +7,7 @@
     {{ lookup('template', 'roles/sys-svc-container/templates/logging.yml.j2') | indent(4) }}
     {{ lookup('container_image', 'svc-db-mariadb', 'mariadb', image=lookup('database', application_id, 'image'), version=lookup('database', application_id, 'version')) }}
     {{ lookup('compose_restart') }}
+    stop_grace_period: {{ lookup('config', 'svc-db-mariadb', 'services.mariadb.upgrade.switch_seconds') }}s
     env_file:
       - {{ lookup('database', application_id, 'env') }}
     command: "--transaction-isolation=READ-COMMITTED --binlog-format=ROW --innodb-print-all-deadlocks=ON --init-file={{ lookup('database', application_id, 'realign_target') }}"
@@ -17,11 +18,12 @@
       - database:/var/lib/mysql
     # nocheck: container-healthcheck-literal  shared partial rendered for the consuming role's application_id, so the declaration has no single meta/services.yml to live in
     healthcheck:
-      test: [ "CMD", "sh", "-c", "MYSQL_PWD=$$MYSQL_PASSWORD /usr/bin/mariadb --user=$$MYSQL_USER --execute 'SHOW DATABASES;'" ]
+      test: [ "CMD", "sh", "-c", "MYSQL_PWD=$$MYSQL_PASSWORD /usr/bin/mariadb --protocol=tcp --host=127.0.0.1 --user=$$MYSQL_USER --execute 'SHOW DATABASES;'" ]
       interval: 2m
       timeout: 5s
       retries: 18
-      start_period: 10m
+      # nocheck: healthcheck-timing-override  the server of a new version upgrades its data before it listens, so this window is the one svc-db-mariadb declares for its own
+      start_period: {{ lookup('config', 'svc-db-mariadb', 'services.mariadb.healthcheck.start_period') }}
       start_interval: 5s
     networks:  # nocheck: networks-literal  local sidecar inside consumer stack, default-only attachment
       - default

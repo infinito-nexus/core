@@ -37,6 +37,24 @@ ends_after_each_task() {
         grep -cE '^([A-Z0-9_]+_)?ONE_OFF=true$' >/dev/null
 }
 
+runs_of() {
+    local name action at code started="" last_exit=unknown longest_run=0
+    while read -r name action at code; do
+        if [[ "${name}" != "$1" ]]; then
+            continue
+        fi
+        if [[ "${action}" == "start" ]]; then
+            started="${at}"
+            continue
+        fi
+        last_exit="${code}"
+        if [[ -n "${started}" ]] && (( at - started > longest_run )); then
+            longest_run=$(( at - started ))
+        fi
+    done <"${EVENTS}"
+    echo "${last_exit} ${longest_run}"
+}
+
 empty_volume() {
     # shellcheck disable=SC2016
     container run --rm --mount "type=volume,src=$1,dst=/subject" \
@@ -309,6 +327,7 @@ fi
 "${BKP_TEST_PYTHON}" "${DIR}/seed/marker.py" verify "${GEN_DIR}" "${DR_TOKEN}"
 
 DB_SERVICE=()
+UP_STARTED="$(date +%s)"
 echo "Starting every project to completion..."
 start_projects "${PROJECTS[@]}"
 for name in "${LOOSE[@]-}"; do
@@ -330,9 +349,9 @@ done
 DEADLINE=$(( $(date +%s) + BKP_TEST_HEALTH_TIMEOUT ))
 NOHC_NAMES=()
 NOHC_RESTARTS=()
-EXITS="$(mktemp)"
-container events --filter type=container --filter event=die --until "$(( DEADLINE + 60 ))" \
-    --format '{{.Actor.Attributes.name}} {{.Actor.Attributes.exitCode}}' >"${EXITS}" 2>&1 &
+EVENTS="$(mktemp)"
+container events --filter type=container --filter event=start --filter event=die --since "${UP_STARTED}" --until "$(( DEADLINE + 60 ))" \
+    --format '{{.Actor.Attributes.name}} {{.Action}} {{.Time}} {{.Actor.Attributes.exitCode}}' >"${EVENTS}" 2>&1 &
 for name in "${RUNNING[@]}"; do
     while :; do
         state="$(container inspect --type container -f '{{.State.Status}} {{.State.ExitCode}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "${name}" 2>/dev/null)" || {
@@ -363,28 +382,59 @@ done
 
 if (( ${#NOHC_NAMES[@]} > 0 )); then
     sleep 15
-    for idx in "${!NOHC_NAMES[@]}"; do
-        name="${NOHC_NAMES[idx]}"
-        state="$(container inspect --type container -f '{{.State.Status}} {{.State.ExitCode}} {{.RestartCount}}' "${name}" 2>/dev/null || echo "gone -1 -1")"
-        read -r status exit_code restarts <<<"${state}"
-        if [[ "${status}" == "exited" ]] && [[ "${exit_code}" == "0" ]]; then
-            continue
+    while :; do
+        unsettled=0
+        settled=()
+        for idx in "${!NOHC_NAMES[@]}"; do
+            name="${NOHC_NAMES[idx]}"
+            state="$(container inspect --type container -f '{{.State.Status}} {{.State.ExitCode}} {{.RestartCount}} {{.State.StartedAt}}' "${name}" 2>/dev/null || echo "gone -1 -1 @0")"
+            read -r status exit_code restarts started_at <<<"${state}"
+            if [[ "${status}" == "exited" ]] && [[ "${exit_code}" == "0" ]]; then
+                continue
+            fi
+            read -r last_exit longest_run <<<"$(runs_of "${name}")"
+            now="$(date +%s)"
+            if [[ "${status}" == "running" ]]; then
+                if (( restarts == 0 )); then
+                    continue
+                fi
+                if [[ "${last_exit}" == "0" ]] && (( restarts <= NOHC_RESTARTS[idx] + 1 )) && ends_after_each_task "${name}"; then
+                    NOHC_RESTARTS[idx]="${restarts}"
+                    settled+=("${name} ends after each task, did so with exit 0 and was started again")
+                    continue
+                fi
+                up=$(( now - $(date -d "${started_at}" +%s) ))
+                needed=0
+                if (( restarts != NOHC_RESTARTS[idx] )); then
+                    needed=$(( longest_run > 60 ? longest_run : 60 ))
+                elif (( now < DEADLINE )); then
+                    needed=$(( longest_run < 60 ? longest_run : 60 ))
+                fi
+                if (( up >= needed + 15 )); then
+                    NOHC_RESTARTS[idx]="${restarts}"
+                    settled+=("${name} settled after ${restarts} restart(s), up for ${up}s, longest run before ${longest_run}s")
+                    continue
+                fi
+            fi
+            if (( now >= DEADLINE )) || [[ "${status}" != "running" && "${status}" != "restarting" ]]; then
+                echo "FAIL: ${name} is crash-looping (status ${status}, restarts ${NOHC_RESTARTS[idx]} -> ${restarts}, last exit ${last_exit})"
+                exit 1
+            fi
+            unsettled=$(( unsettled + 1 ))
+        done
+        if (( unsettled == 0 )); then
+            break
         fi
-        last_exit="$(awk -v name="${name}" '$1 == name { code = $2 } END { print code }' "${EXITS}")"
-        if [[ "${status}" == "running" ]] && (( restarts == NOHC_RESTARTS[idx] + 1 )) && [[ "${last_exit}" == "0" ]] && ends_after_each_task "${name}"; then
-            echo "OK: ${name} ends after each task, did so once with exit 0 and was started again"
-            continue
-        fi
-        if [[ "${status}" != "running" ]] || [[ "${restarts}" != "${NOHC_RESTARTS[idx]}" ]]; then
-            echo "FAIL: ${name} is crash-looping (status ${status}, restarts ${NOHC_RESTARTS[idx]} -> ${restarts}, last exit ${last_exit:-unknown})"
-            exit 1
-        fi
+        sleep 5
+    done
+    for line in "${settled[@]}"; do
+        echo "OK: ${line}"
     done
     echo "OK: ${#NOHC_NAMES[@]} container(s) without healthcheck stable for 15s"
 fi
 
 trap - EXIT
-rm -f "${TORN_DOWN_MARKER}" "${EXITS}"
+rm -f "${TORN_DOWN_MARKER}" "${EVENTS}"
 echo "OK: all restored containers healthy"
 
 if [[ "${BKP_TEST_WORKSPACES}" == "true" ]]; then

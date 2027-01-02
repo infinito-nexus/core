@@ -507,7 +507,15 @@ class TestConfigureAuthSetsUpSso(unittest.TestCase):
 
 
 class TestConfigureAuthInstallsTheDirectoryPlugin(unittest.TestCase):
-    def _deploy(self, mode: _Mode, existing: bool):
+    def _server(self, existing: bool) -> tuple[Path, Path, Path]:
+        """
+        Args:
+            existing: whether two versions of the plugin are installed.
+
+        Returns:
+            A scratch folder, the configuration of the server in it and the
+            settings of the plugin.
+        """
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
@@ -522,10 +530,30 @@ class TestConfigureAuthInstallsTheDirectoryPlugin(unittest.TestCase):
                 installed = plugins / f"LDAP Authentication_{version}" / PLUGIN_FILE
                 installed.parent.mkdir()
                 installed.write_text("previous")
+        return root, config, settings
+
+    def _deploy(self, mode: _Mode, existing: bool):
+        root, config, settings = self._server(existing)
         for phase in ("install", "configure"):
             run = _run(root / phase, _Scenario(phase, SET_UP, [], [], *mode), config)
             self.assertEqual(run.returncode, 0, run.output)
-            yield plugins, settings
+            yield config / "plugins", settings
+
+    def test_an_installed_plugin_restarts_with_the_current_bind_password(self) -> None:
+        for existing, asked in ((False, []), (True, ["restart"])):
+            with self.subTest(existing=existing):
+                root, config, settings = self._server(existing)
+                run = _run(
+                    root / "run",
+                    _Scenario("directory", SET_UP, [], [], *DIRECTORY_ONLY),
+                    config,
+                )
+                self.assertEqual(run.returncode, 0, run.output)
+                self.assertEqual(run.output.splitlines()[-1:], asked)
+                self.assertEqual(run.headers, [])
+                text = settings.read_text()  # nocheck: cache-read tempdir
+                written = ET.fromstring(text)  # noqa: S314 - written by the script under test
+                self.assertEqual(written.findtext("LdapBindPassword"), BIND_PASSWORD)
 
     def test_every_phase_leaves_the_plugin_with_the_given_filter(self) -> None:
         for mode, existing in itertools.product(

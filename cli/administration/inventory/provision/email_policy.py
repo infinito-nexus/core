@@ -30,6 +30,8 @@ from utils.roles.mapping import ROLE_FILE_META_VARIANTS
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from ruamel.yaml.comments import CommentedMap
+
 CARRIED_KEYS = (POLICY_PATH[-1], "switch")
 
 
@@ -59,6 +61,30 @@ def _email_node(host_vars: Mapping[str, Any]) -> Mapping[str, Any]:
     return node if isinstance(node, Mapping) else {}
 
 
+def held_email_policy(host_vars: Mapping[str, Any]) -> dict[str, Any]:
+    """
+    Args:
+        host_vars: one host_vars document.
+
+    Returns:
+        The email policy and switch it records, without the keys it lacks.
+    """
+    held = _email_node(host_vars)
+    return {key: held[key] for key in CARRIED_KEYS if key in held}
+
+
+def hold_email_policy(document: CommentedMap, held: Mapping[str, Any]) -> None:
+    """
+    Args:
+        document: host_vars document that takes the policy over.
+        held: what :func:`held_email_policy` returned for the replaced one.
+    """
+    node = ensure_map(ensure_map(document, "applications"), POLICY_APPLICATION)
+    for key in POLICY_PATH[:-1]:
+        node = ensure_map(node, key)
+    node.update(held)
+
+
 def carry_email_policy(*, previous_host_vars_file: Path, host_vars_file: Path) -> bool:
     """Copy the email policy and switch of a replaced inventory into the new one.
 
@@ -76,15 +102,11 @@ def carry_email_policy(*, previous_host_vars_file: Path, host_vars_file: Path) -
         raise FileNotFoundError(
             f"previous host_vars {previous_host_vars_file} does not exist"
         )
-    previous = _email_node(load_document(previous_host_vars_file))
-    carried = {key: previous[key] for key in CARRIED_KEYS if key in previous}
-    if not carried:
+    held = held_email_policy(load_document(previous_host_vars_file))
+    if not held:
         return False
     document = load_document(host_vars_file)
-    node = ensure_map(ensure_map(document, "applications"), POLICY_APPLICATION)
-    for key in POLICY_PATH[:-1]:
-        node = ensure_map(node, key)
-    node.update(carried)
+    hold_email_policy(document, held)
     dump_document(host_vars_file, document)
     return True
 

@@ -1,6 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const { skipUnlessServiceEnabled } = require("./service-gating");
-const { PEERTUBE_ROLE_ADMINISTRATOR, PEERTUBE_ROLE_USER, passwordAccessToken, peertubeAccountOf } = require("./peertube-api");
+const { PEERTUBE_ROLE_ADMINISTRATOR, PEERTUBE_ROLE_USER, passwordAccessToken, peertubeAccountOf } = require("./peertube/api");
 
 exports.register = function (shared) {
   const scenarios = [

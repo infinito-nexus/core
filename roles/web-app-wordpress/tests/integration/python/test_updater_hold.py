@@ -15,6 +15,8 @@ from . import PROJECT_ROOT
 
 ROLE = PROJECT_ROOT / "roles/web-app-wordpress"
 PROGRAMS = Path(__file__).parent / "fixtures/updater_hold"
+SENT = ("php/hold_updater.php", "php/core_versions.php")
+MORE_THAN_A_PIPE_HOLDS = "\n// " + "-" * 2**17
 
 
 class TestTheHoldBeforeTheContainerSwap(unittest.TestCase):
@@ -24,6 +26,9 @@ class TestTheHoldBeforeTheContainerSwap(unittest.TestCase):
         role = self.work / "roles/web-app-wordpress"
         shutil.copytree(ROLE / "files", role / "files")
         shutil.copytree(ROLE / "tasks/utils/core", role / "tasks/utils/core")
+        for name in SENT:
+            with (role / "files" / name).open("a", encoding="utf-8") as program:
+                program.write(MORE_THAN_A_PIPE_HOLDS)
         hold = role / "tasks/utils/core/hold.yml"
         tasks = load_yaml_any(hold)
         (wait,) = (task for task in tasks[-1]["block"] if "retries" in task)

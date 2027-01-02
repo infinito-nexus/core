@@ -1,4 +1,5 @@
 #!/bin/sh
+cat >/dev/null
 echo asked >>"$SITE/../asked"
 [ -z "$FINISHES_AS" ] || printf %s "$FINISHES_AS" >"$SITE/wp-includes/version.php"
 [ -z "$BREAKS_WITH" ] || {

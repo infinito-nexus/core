@@ -4,8 +4,8 @@
  *
  * Env:
  *   MOODLE_CONFIG             path of the site's config.php
- *   MOODLE_RBAC_ACCOUNT_AUTH  auth plugin of the account a member gets when it has none yet
- *   MOODLE_RBAC_BOOTSTRAP     username that stays the first site administrator
+ *   MOODLE_RBAC_ACCOUNT_AUTH  auth plugin of the account a member or the bootstrap gets when it has none yet
+ *   MOODLE_RBAC_BOOTSTRAP     JSON object {username, email} of the account that stays the first site administrator
  *   MOODLE_RBAC_PROTECTED     JSON list of usernames whose system role assignments stay untouched
  *   MOODLE_RBAC_SITEADMINS    JSON list of {username, email, name} that hold site administration
  *   MOODLE_RBAC_SYSTEM_ROLES  JSON list of the system role shortnames whose RBAC group of the same name is converged
@@ -132,11 +132,8 @@ foreach (rbac_json('MOODLE_RBAC_SYSTEM_ROLES') as $shortname) {
     }
 }
 
-$bootstrapname = rbac_env('MOODLE_RBAC_BOOTSTRAP');
-$bootstrap = rbac_find($bootstrapname);
-if (!$bootstrap) {
-    $failures[] = "the bootstrap administrator $bootstrapname has no account";
-} else {
+$bootstrap = rbac_account(rbac_json('MOODLE_RBAC_BOOTSTRAP'), $auth, $failures, $changed);
+if ($bootstrap) {
     $admins = [(int) $bootstrap->id];
     foreach (rbac_json('MOODLE_RBAC_SITEADMINS') as $member) {
         $user = rbac_account($member, $auth, $failures, $changed);

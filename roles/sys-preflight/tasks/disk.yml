@@ -10,6 +10,7 @@
   ansible.builtin.include_tasks: room.yml
   when:
     - DEPLOY_IS_UPDATE | bool
+    - STORAGE_CONSTRAINED | bool
     - preflight_container_cli.stat.exists
 
 - name: "🛫 Judge the room on / and on the docker root directory"
@@ -28,6 +29,10 @@
       retries: "{{ SYS_PREFLIGHT_SETTLE.retries if (DEPLOY_IS_UPDATE | bool and STORAGE_CONSTRAINED | bool) else 0 }}"
       delay: "{{ SYS_PREFLIGHT_SETTLE.delay }}"
       ignore_errors: true
+
+    - name: "📏 Show the room the check measured last"
+      ansible.builtin.debug:
+        msg: "{{ preflight_df.stdout_lines }}"
 
     - name: "🛑 Fail when a filesystem of the deploy is fuller than its limit"
       ansible.builtin.assert:

@@ -1,6 +1,9 @@
 #!/bin/bash
 # Param: stdin  line 1 the admin password, line 2 the LDAP bind password,
 #               line 3 the OIDC client secret (empty when the feature is off)
+# Param: JELLYFIN_PHASE  directory: write the settings of the directory plugin, print "restart" while it is installed
+#                        install: finish the wizard, install the plugins
+#                        configure: set up the sign-in, once the plugins are loaded
 set -euo pipefail
 
 IFS= read -r JELLYFIN_ADMIN_PASSWORD
@@ -313,6 +316,14 @@ JSON
 
 [ "${JELLYFIN_LDAP_PLUGIN_ENABLED}" != "true" ] || write_ldap_config
 
+if [ "${PHASE}" = "directory" ]; then
+  # shellcheck disable=SC2016
+  container exec "${CT}" sh -ec '
+    set -- "/config/plugins/LDAP Authentication_"*
+    [ ! -e "$1" ] || echo restart'
+  exit 0
+fi
+
 if [ "${PHASE}" = "install" ]; then
 
 wait_up
@@ -337,7 +348,7 @@ exit 0
 fi
 
 if [ "${PHASE}" != "configure" ]; then
-  log "ERROR: unknown JELLYFIN_PHASE '${PHASE}' (expected install|configure)"
+  log "ERROR: unknown JELLYFIN_PHASE '${PHASE}' (expected directory|install|configure)"
   exit 1
 fi
 

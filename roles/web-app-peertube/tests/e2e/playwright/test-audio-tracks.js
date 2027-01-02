@@ -8,7 +8,7 @@ const {
   passwordAccessToken,
   signedInRequest,
   uploadFilm,
-} = require("./peertube-api");
+} = require("./peertube/api");
 const { recordVideoOptions } = require("./personas");
 const { resolveTimeout } = require("./timeouts");
 

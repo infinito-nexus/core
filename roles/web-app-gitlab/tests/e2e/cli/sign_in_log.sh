@@ -3,12 +3,14 @@
 # Param: GITLAB_LOG_SERVICES  the Swarm services whose log the manager reads, separated by commas, empty for Compose
 # Param: GITLAB_ORIGIN        the public address of GitLab
 # Param: GITLAB_CA_FILE       the CA that signed its certificate, empty for a public one
+# Param: GITLAB_ONION_SOCKS   the SOCKS port of Tor, host:port, for an onion address, empty for any other address
 set -euo pipefail
 
 : "${GITLAB_JOURNAL_TAG:?}"
 : "${GITLAB_LOG_SERVICES?}"
 : "${GITLAB_ORIGIN:?}"
 : "${GITLAB_CA_FILE?}"
+: "${GITLAB_ONION_SOCKS?}"
 
 WAIT_SECONDS=60
 CLAIMED_ADDRESS="192.0.2.66"
@@ -39,7 +41,7 @@ if [[ -n "${GITLAB_CA_FILE}" ]]; then
 	tls_args=(--cacert "${GITLAB_CA_FILE}")
 fi
 
-status="$(curl --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' "${tls_args[@]}" \
+status="$(curl --silent --show-error --proxy "${GITLAB_ONION_SOCKS:+socks5h://${GITLAB_ONION_SOCKS}}" --max-time 30 --retry 3 --retry-all-errors --retry-delay 2 --output /dev/null --write-out '%{http_code}' "${tls_args[@]}" \
 	--user "${account}${padding}:wrong" --header "X-Forwarded-For: ${CLAIMED_ADDRESS}" \
 	"${GITLAB_ORIGIN}/jwt/auth?service=container_registry&probe=query-${account}")"
 if [[ "${status}" != "401" ]]; then

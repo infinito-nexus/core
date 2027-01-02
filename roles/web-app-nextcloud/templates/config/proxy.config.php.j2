@@ -8,8 +8,6 @@ return [
 {% endfor %}
     ],
     'social_login_http_client' => [
-{% if through_tor %}
-        'proxy' => '{{ NEXTCLOUD_TOR_SOCKS_PROXY }}',
-{% endif %}
+        'proxy' => '{{ NEXTCLOUD_TOR_SOCKS_PROXY if through_tor else '' }}',
     ],
 ];

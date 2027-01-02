@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -20,6 +21,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 CONTAINER_STUB = FIXTURES / "restore_cycle" / "container.sh"
 COMPOSE_STUB = FIXTURES / "restore_cycle" / "compose.sh"
 SLEEP_STUB = FIXTURES / "restore_cycle" / "sleep.sh"
+DATE_STUB = FIXTURES / "restore_cycle" / "date.sh"
 LOCAL, REACHABLE, DOWN, RECOVERING = "local", "reachable", "down", "recovering"
 OUTAGE_PULLS = 4
 REGISTRY_OUTAGE_S = 300
@@ -36,6 +38,7 @@ REGISTRY = {
 STUBS = (
     ("compose", COMPOSE_STUB),
     ("sleep", SLEEP_STUB),
+    ("date", DATE_STUB),
     ("container", CONTAINER_STUB),
 )
 
@@ -183,6 +186,138 @@ class TestContainersWithoutHealthcheck(unittest.TestCase):
                 result = self._restarted(times, last_exit, env)
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 self.assertIn("loki is crash-looping", result.stdout)
+
+
+class TestContainersThatWaitForTheirDependencies(unittest.TestCase):
+    TIMEOUT_S = 400
+    DEPENDENCY_READY_S = 90
+
+    def _judged(self, timeout_s: int, **stub: str) -> subprocess.CompletedProcess[str]:
+        settings = {
+            "STUB_CONTAINERS": f"loki|loki|{LOKI},app|app|{APP}",
+            "STUB_HEALTH": "none",
+            "STUB_LATE": "app",
+            "STUB_LATE_S": str(self.DEPENDENCY_READY_S),
+            "STUB_PAUSE_S": "3",
+            "BKP_TEST_HEALTH_TIMEOUT": str(timeout_s),
+        }
+        return _drill(DOCS, LOCAL, **{**settings, **stub})
+
+    def _assert_crash_looping(self, result: subprocess.CompletedProcess[str]) -> None:
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("loki is crash-looping", result.stdout)
+
+    def test_a_container_that_settles_within_the_timeout_passes(self) -> None:
+        for dies_at in ("2 6 14", "1 3 7 15 31 63 104"):
+            with self.subTest(dies_at=dies_at):
+                result = self._judged(self.TIMEOUT_S, STUB_DIES_AT=dies_at)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertLess(sum(_slept(result)), self.TIMEOUT_S)
+
+    def test_containers_that_settle_side_by_side_pass(self) -> None:
+        names = [f"loki{number}" for number in range(5)]
+        result = self._judged(
+            self.TIMEOUT_S,
+            STUB_CONTAINERS=",".join(f"{name}|{name}|{LOKI}" for name in names),
+            STUB_DIES_AT="1 3 7 15 31 63 104",
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for name in names:
+            self.assertIn(f"OK: {name} settled after 7 restart(s)", result.stdout)
+
+    def test_exits_during_the_start_of_the_projects_count(self) -> None:
+        result = self._judged(110, STUB_UP_UNTIL="100", STUB_DIES_AT="10 40 102")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("longest run before 59s", result.stdout)
+
+    def test_a_container_that_settled_while_others_started_passes(self) -> None:
+        result = self._judged(self.TIMEOUT_S, STUB_LATE_S="395", STUB_DIES_AT="5")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_one_restart_late_in_a_long_start_passes_soon(self) -> None:
+        result = self._judged(self.TIMEOUT_S, STUB_UP_UNTIL="600", STUB_DIES_AT="578")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertLess(sum(_slept(result)), self.DEPENDENCY_READY_S)
+
+    def test_a_container_that_comes_up_just_before_the_timeout_passes(self) -> None:
+        result = self._judged(
+            self.TIMEOUT_S,
+            STUB_CONTAINERS=f"app|app|{APP},loki|loki|{LOKI}",
+            STUB_LATE_S=str(self.TIMEOUT_S - 5),
+            STUB_DIES_AT_LOKI=f"200 {self.TIMEOUT_S - 10}",
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_a_runner_may_do_several_tasks_while_another_container_settles(
+        self,
+    ) -> None:
+        result = self._judged(
+            self.TIMEOUT_S,
+            STUB_CONTAINERS=f"loki|loki|{LOKI},other|other|{DOCS}",
+            STUB_ENV=TestContainersWithoutHealthcheck.ONE_OFF,
+            STUB_DIES_AT_LOKI=" ".join(map(str, range(60, 2 * self.TIMEOUT_S, 60))),
+            STUB_ENDS_WITH_LOKI="0",
+            STUB_DIES_AT_OTHER="2 50 110",
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_a_loop_whose_first_crash_came_early_fails(self) -> None:
+        dies_at = [2, *range(64, 2 * self.TIMEOUT_S, 62)]
+        self._assert_crash_looping(
+            self._judged(self.TIMEOUT_S, STUB_DIES_AT=" ".join(map(str, dies_at)))
+        )
+
+    def test_a_loop_that_has_no_crash_between_two_looks_fails(self) -> None:
+        dies_at = range(20, 3 * self.TIMEOUT_S, 20)
+        for up_until in ("602", "604"):
+            with self.subTest(up_until=up_until):
+                self._assert_crash_looping(
+                    self._judged(
+                        self.TIMEOUT_S,
+                        STUB_UP_UNTIL=up_until,
+                        STUB_DIES_AT=" ".join(map(str, dies_at)),
+                    )
+                )
+
+    def test_a_loop_beside_a_container_that_settles_fails(self) -> None:
+        dies_at = range(100, 2 * self.TIMEOUT_S, 100)
+        self._assert_crash_looping(
+            self._judged(
+                self.TIMEOUT_S,
+                STUB_CONTAINERS=f"loki|loki|{LOKI},other|other|{DOCS}",
+                STUB_DIES_AT_LOKI=" ".join(map(str, dies_at)),
+                STUB_DIES_AT_OTHER="2 50",
+            )
+        )
+
+    def test_the_open_event_stream_does_not_hold_the_output_of_the_drill(self) -> None:
+        stays_s = 60
+        begun = time.monotonic()
+        result = self._judged(self.TIMEOUT_S, STUB_EVENTS_STAY_S=str(stays_s))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertLess(time.monotonic() - begun, stays_s)
+
+    def test_a_container_that_settles_too_late_fails(self) -> None:
+        self._assert_crash_looping(self._judged(110, STUB_DIES_AT="2 6 14 102"))
+
+    def test_a_loop_slower_than_the_check_window_fails(self) -> None:
+        for period_s in (20, 40, 100):
+            with self.subTest(period_s=period_s):
+                dies_at = range(period_s, 2 * self.TIMEOUT_S, period_s)
+                self._assert_crash_looping(
+                    self._judged(
+                        self.TIMEOUT_S, STUB_DIES_AT=" ".join(map(str, dies_at))
+                    )
+                )
+
+    def test_a_container_nothing_will_restart_fails_at_once(self) -> None:
+        for state in ("exited 1", "dead 0"):
+            with self.subTest(state=state):
+                result = self._judged(
+                    self.TIMEOUT_S, STUB_STATE=state, STUB_RESTARTS="0"
+                )
+                self._assert_crash_looping(result)
+                self.assertLess(sum(_slept(result)), 2 * self.DEPENDENCY_READY_S)
 
 
 class TestScratchImage(unittest.TestCase):

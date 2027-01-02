@@ -2,14 +2,15 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { setTimeout: sleep } = require("node:timers/promises");
 const { expect } = require("@playwright/test");
-const { gotoOnion } = require("./personas");
-const { resolveTimeout } = require("./timeouts");
+const { apiGetOnion, gotoOnion } = require("../personas");
+const { resolveTimeout } = require("../timeouts");
 
 const PEERTUBE_ROLE_ADMINISTRATOR = 0;
 const PEERTUBE_ROLE_USER = 2;
 const VIDEO_STATE_PUBLISHED = 1;
 const VIDEO_PRIVACY_PUBLIC = 1;
 const TOO_MANY_REQUESTS = 429;
+const SIGN_IN_REQUESTS = 30;
 const REQUEST_MS = 60_000;
 const TRANSCODE_ONCE_MS = 180_000;
 
@@ -34,6 +35,27 @@ function openOutsideRateLimit(page, url) {
     page.off("response", collect);
     return refused.length > 0 ? refused[0] : opened;
   });
+}
+
+/**
+ * Args:
+ *   page: Playwright page to navigate; its request context shares the address PeerTube counts API requests by.
+ *   baseUrl: the PeerTube base URL.
+ *   route: path of the page, opened once the API rate limit has room for the requests of a whole sign-in.
+ *   open: callback that navigates the page to an address.
+ *
+ * Returns: what open resolves to.
+ */
+async function gotoWithinRateLimit(page, baseUrl, route, open = gotoOnion) {
+  const configUrl = `${baseUrl}/api/v1/config`;
+  await expect
+    .poll(async () => Number((await apiGetOnion(page.request, configUrl)).headers()["x-ratelimit-remaining"]), {
+      intervals: [1_000],
+      timeout: resolveTimeout(30_000),
+      message: `PeerTube must have ${SIGN_IN_REQUESTS} requests of its API rate limit left before ${route} opens`,
+    })
+    .toBeGreaterThanOrEqual(SIGN_IN_REQUESTS);
+  return open(page, `${baseUrl}${route}`);
 }
 
 function signedInRequest(request, token, method, url, options) {
@@ -72,9 +94,11 @@ async function passwordAccessToken(request, baseUrl, username, password) {
 }
 
 async function peertubeAccountOf(request, baseUrl, accessToken, username) {
-  const response = await request.get(
-    `${baseUrl}/api/v1/users?search=${encodeURIComponent(username)}&count=100`,
-    { headers: { Authorization: `Bearer ${accessToken}` }, timeout: resolveTimeout(30_000) },
+  const response = await outsideRateLimit(() =>
+    request.get(`${baseUrl}/api/v1/users?search=${encodeURIComponent(username)}&count=100`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: resolveTimeout(30_000),
+    }),
   );
   expect(response.ok(), `GET ${baseUrl}/api/v1/users answered ${response.status()}`).toBe(true);
   const { data } = await response.json();
@@ -83,7 +107,7 @@ async function peertubeAccountOf(request, baseUrl, accessToken, username) {
   return account;
 }
 
-const fixture = (name) => fs.readFileSync(path.join(__dirname, "fixtures", "video", name));
+const fixture = (name) => fs.readFileSync(path.join(__dirname, "..", "fixtures", "video", name));
 
 async function uploadFilm(request, baseUrl, token, { channelId, name, file }) {
   const uploaded = await signedInRequest(request, token, "POST", `${baseUrl}/api/v1/videos/upload`, {
@@ -105,6 +129,7 @@ module.exports = {
   VIDEO_PRIVACY_PUBLIC,
   VIDEO_STATE_PUBLISHED,
   fixture,
+  gotoWithinRateLimit,
   openOutsideRateLimit,
   outsideRateLimit,
   passwordAccessToken,

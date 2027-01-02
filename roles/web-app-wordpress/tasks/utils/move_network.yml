@@ -1,0 +1,20 @@
+---
+- name: "🔍 Read the main domain of a network that exists already"
+  ansible.builtin.shell:
+    cmd: >-
+      container exec -i -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
+      wp eval-file - --skip-wordpress --path={{ WORDPRESS_DOCKER_HTML_PATH | quote }}
+    stdin: "{{ lookup('file', 'php/multisite/network_domain.php') }}"
+  register: wordpress_network_domain
+  changed_when: false
+
+- name: "🧭 Move the network to the main address of this deploy"
+  when: wordpress_network_domain.stdout | trim | lower not in ['', WORDPRESS_URL | urlsplit('hostname')]
+  ansible.builtin.shell:
+    cmd: >-
+      container exec -i -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
+      sh -s {{ wordpress_network_domain.stdout | trim | quote }} {{ lookup('tls', application_id, 'url.origin') | quote }} {{ WORDPRESS_DOCKER_HTML_PATH | quote }}
+      {{ (WORDPRESS_SITE_OWNER_PARENT_DOMAIN if WORDPRESS_SITE_OWNER_ENABLED | bool else '') | quote }}
+      {{ WORDPRESS_SITE_DOMAINS[1:] | map('lower') | map('quote') | join(' ') }}
+    stdin: "{{ lookup('file', 'shell/move_network.sh') }}"
+  changed_when: true

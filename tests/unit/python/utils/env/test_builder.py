@@ -249,6 +249,27 @@ class TestBuildEnvOrchestration(unittest.TestCase):
         self.assertIn("INFINITO_IMAGE", eb.values)
         self.assertTrue(eb.values["INFINITO_IMAGE"].startswith("ghcr.io/owner/repo/"))
 
+    def test_owner_names_the_images_of_another_repository(self) -> None:
+        env = {
+            **self._clean_env(),
+            "GITHUB_REPOSITORY": "someone/i8-role-app",
+            "GITHUB_REPOSITORY_OWNER": "someone",
+            "INFINITO_IMAGE_REPOSITORY": "core",
+            "OWNER": "Infinito-Nexus",
+        }
+        with (
+            patch.dict("os.environ", env, clear=True),
+            patch("utils.env.builder.detect_gha_act", return_value=(True, False)),
+            patch("utils.env.handlers.infinito.inventory.run_helper", return_value=""),
+        ):
+            eb = build_env(
+                {"INFINITO_DISTRO": "debian", "INFINITO_IMAGE_TAG": "latest"},
+                repo_root=Path("/repo"),
+            )
+        self.assertTrue(
+            eb.values["INFINITO_IMAGE"].startswith("ghcr.io/infinito-nexus/core/")
+        )
+
     def test_walks_full_handler_chain(self) -> None:
         """Every handler in ORDERED_HANDLERS must be reachable; this
         guards against a registry entry that never runs."""

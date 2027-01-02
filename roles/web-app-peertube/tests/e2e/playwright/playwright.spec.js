@@ -1,15 +1,14 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 
-const { decodeDotenvQuotedValue, normalizeBaseUrl, performKeycloakLoginForm, runGuestFlow, gotoOnion } = require("./personas");
+const { decodeDotenvQuotedValue, normalizeBaseUrl, runGuestFlow, gotoOnion } = require("./personas");
 const { forgetSessions } = require("./personas/consent");
-const { openOutsideRateLimit } = require("./peertube-api");
+const { gotoWithinRateLimit, openOutsideRateLimit } = require("./peertube/api");
+const { AUTHENTICATED_MARKER, openKeycloakFromLogin, signInViaOidc } = require("./peertube/login");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 require("./test-seaweedfs");
 require("./test-design").register();
 test.use({ ignoreHTTPSErrors: true });
-
-const AUTHENTICATED_MARKER = "my-header .logged-in-container, my-header my-notification-dropdown";
 
 async function peertubeLogout(page, peertubeBaseUrl) {
   await page
@@ -19,7 +18,6 @@ async function peertubeLogout(page, peertubeBaseUrl) {
 }
 
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
-const oidcButtonText = decodeDotenvQuotedValue(process.env.OIDC_BUTTON_TEXT || "");
 const peertubeBaseUrl = normalizeBaseUrl(process.env.PEERTUBE_BASE_URL || "");
 const adminUsername = decodeDotenvQuotedValue(process.env.ADMIN_USERNAME);
 const adminPassword = decodeDotenvQuotedValue(process.env.ADMIN_PASSWORD);
@@ -55,75 +53,9 @@ test("peertube landing exposes canonical domain from applications lookup", async
   ).toBe(true);
 });
 
-async function openKeycloakLogin(page, personaLabel) {
-  const expectedOidcAuthUrl = `${oidcIssuerUrl}/protocol/openid-connect/auth`;
-
-  const answer = await openOutsideRateLimit(page, `${peertubeBaseUrl}/login`);
-
-  const oidcButtonPatterns = [
-    oidcButtonText ? new RegExp(oidcButtonText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") : null,
-    /open\s*id\s*connect/i,
-    /single\s+sign[-\s]*on/i,
-    /continue\s+with\s+oidc/i,
-    /sign\s*in\s+with\s+oidc/i
-  ].filter(Boolean);
-
-  await expect
-    .poll(
-      async () => {
-        if (page.url().includes(expectedOidcAuthUrl)) return page.url();
-        for (const pattern of oidcButtonPatterns) {
-          const candidate = page.locator("a, button").filter({ hasText: pattern }).first();
-          if ((await candidate.count().catch(() => 0)) > 0) {
-            await candidate
-              .waitFor({ state: "visible", timeout: resolveTimeout(30_000) })
-              .catch(() => {});
-            await candidate.click().catch(() => {});
-            break;
-          }
-        }
-        return page.url();
-      },
-      {
-        timeout: resolveTimeout(60_000),
-        message: `${personaLabel}: no OIDC sign-in button on ${peertubeBaseUrl}/login and no redirect to Keycloak; ${answer.url()} answered ${answer.status()}`
-      }
-    )
-    .toContain(expectedOidcAuthUrl);
-}
-
-async function signInViaDashboardOidc(page, username, password, personaLabel) {
-  await openKeycloakLogin(page, personaLabel);
-  await performKeycloakLoginForm(page, username, password);
-
-  await expect
-    .poll(() => page.url(), {
-      timeout: resolveTimeout(60_000),
-      message: `${personaLabel}: expected redirect back to peertube at ${peertubeBaseUrl}`
-    })
-    .toContain(peertubeBaseUrl);
-
-  const authenticatedMarker = page.locator(AUTHENTICATED_MARKER).first();
-
-  await expect
-    .poll(
-      async () => {
-        if (await authenticatedMarker.isVisible().catch(() => false)) return "marker";
-        const url = page.url();
-        if (url.includes("/login") || url.includes("/protocol/openid-connect/auth")) return "login";
-        return "pending";
-      },
-      {
-        timeout: resolveTimeout(60_000),
-        message: `${personaLabel}: expected visible authenticated peertube UI marker after OIDC login`
-      }
-    )
-    .toBe("marker");
-}
-
 test("administrator: peertube OIDC login and logout", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
-  await signInViaDashboardOidc(page, adminUsername, adminPassword, "administrator");
+  await signInViaOidc(page, adminUsername, adminPassword, "administrator");
 
   await peertubeLogout(page, peertubeBaseUrl);
 
@@ -147,7 +79,7 @@ test("administrator: peertube OIDC login and logout", async ({ page }) => {
 });
 
 test("administrator: root signs in to the break-glass form at /login?fallback=local with the administrator password", async ({ page }) => {
-  await openOutsideRateLimit(page, `${peertubeBaseUrl}/login?fallback=local`);
+  await gotoWithinRateLimit(page, peertubeBaseUrl, "/login?fallback=local", openOutsideRateLimit);
   const username = page.locator("#username");
   const password = page.locator("#password");
   await expect(username).toBeEditable({ timeout: resolveTimeout(10_000) });
@@ -163,7 +95,7 @@ test("administrator: root signs in to the break-glass form at /login?fallback=lo
 
 test("biber: peertube OIDC login and logout", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
-  await signInViaDashboardOidc(page, biberUsername, biberPassword, "biber");
+  await signInViaOidc(page, biberUsername, biberPassword, "biber");
 
   await peertubeLogout(page, peertubeBaseUrl);
 
@@ -207,8 +139,8 @@ const peertubeShared = {
     rootUsername,
     rootPassword,
   },
-  openKeycloakLogin,
-  signIn: signInViaDashboardOidc,
+  openKeycloakLogin: openKeycloakFromLogin,
+  signIn: signInViaOidc,
   logout: (page) => peertubeLogout(page, peertubeBaseUrl),
 };
 

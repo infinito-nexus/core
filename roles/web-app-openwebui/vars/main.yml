@@ -86,3 +86,9 @@ OPENWEBUI_OIDC_END_SESSION_URL: >-
   {{ OIDC.CLIENT.LOGOUT_URL ~ '?' ~ ({'client_id': OPENWEBUI_OIDC_CLIENT_ID,
      'post_logout_redirect_uri': [OPENWEBUI_URL, '/auth'] | url_join} | urlencode) }}
 OPENWEBUI_OIDC_ADMIN_GROUP: "{{ lookup('rbac_group_path', application_id=application_id, role='administrator') }}"
+OPENWEBUI_RESTRICTED: "{{ lookup('config', application_id, 'services.openwebui.restricted_sign_in') | bool }}"
+OPENWEBUI_OIDC_ALLOWED_ROLES: "{{ ('/' ~ lookup('rbac_group_path', application_id=application_id, role='user')) if (OPENWEBUI_RESTRICTED | bool) else '*' }}"
+OPENWEBUI_LDAP_SEARCH_FILTER: >-
+  {{ ('(|(' ~ LDAP.USER.ATTRIBUTES.MEMBER_OF ~ '=cn=' ~ application_id ~ '-administrator,' ~ LDAP.DN.OU.ROLES ~ ')('
+      ~ LDAP.USER.ATTRIBUTES.MEMBER_OF ~ '=cn=' ~ application_id ~ '-user,' ~ LDAP.DN.OU.ROLES ~ '))')
+     if (OPENWEBUI_RESTRICTED | bool) else '(objectClass=*)' }}

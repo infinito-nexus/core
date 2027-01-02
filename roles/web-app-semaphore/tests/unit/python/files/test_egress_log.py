@@ -107,6 +107,11 @@ class TestEgressLog(unittest.TestCase):
             (0, f"OK: 1 TCP_DENIED/403 CONNECT {TARGET} in the egress log"),
         )
 
+    def test_a_refusal_the_client_hung_up_on_counts_as_refused(self):
+        lines = [entry(EGRESS, squid("TCP_DENIED_ABORTED/403", TARGET))]
+        self.assertEqual(self.probe.connects(lines, SERVICE, TARGET), (1, 1, 0))
+        self.assertEqual(self.run_probe(lines)[0], 0)
+
     def test_a_boot_whose_egress_spec_did_not_run_is_reported_apart(self):
         logs = {
             "no egress proxy logged": [entry(SERVER, "task 12 finished"), ""],
@@ -129,6 +134,9 @@ class TestEgressLog(unittest.TestCase):
                 entry(EGRESS, squid("TCP_TUNNEL/200", TARGET)),
             ],
             "another denial code": [entry(EGRESS, squid("TCP_DENIED/407", TARGET))],
+            "a tunnel the client hung up on": [
+                entry(EGRESS, squid("TCP_TUNNEL_ABORTED/200", TARGET))
+            ],
         }
         for name, lines in logs.items():
             with self.subTest(name):

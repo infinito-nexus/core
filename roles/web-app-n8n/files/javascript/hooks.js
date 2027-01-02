@@ -10,15 +10,14 @@
  * roles/web-app-n8n/templates/proxy.conf.j2), auto-provisions a local n8n
  * user on first sign-in, and issues n8n's own session cookie directly.
  *
- * Security: the header named by N8N_FORWARD_AUTH_HEADER (Remote-Email) is
- * trusted unconditionally, so openresty is the only trust boundary: every
- * front-proxy location blanks a client-supplied copy through
+ * Security: the identity headers count only together with the secret of
+ * SSO_PROXY_SECRET in X-Infinito-Sso-Proxy, which only the gated openresty
+ * location sends. The first middleware drops the identity of a request without
+ * it, and the secret itself from every request, so no workflow receives it.
+ * Openresty stays the trust boundary: every front-proxy
+ * location blanks a client-supplied identity through
  * roles/sys-svc-proxy/templates/headers/untrusted_identity_strips.conf.j2,
  * and the gated one re-sets it from the oauth2-proxy auth_request response.
- * Anything that reaches n8n's published port without passing openresty can
- * forge it: that port is bound to DOCKER_BIND_HOST (0.0.0.0 under
- * DOCKER_IN_CONTAINER) and, in swarm, published on every node through the
- * routing mesh.
  *
  * Adapted from https://github.com/PavelSozonov/n8n-community-sso (MIT
  * License, Copyright (c) 2025 n8n Community SSO Demo). Differences from
@@ -44,6 +43,7 @@ module.exports = {
   n8n: {
     ready: [
       async function ({ app }, config) {
+        const { createHash, timingSafeEqual } = require('crypto');
         const { createRequire } = require('module');
         const { dirname, resolve } = require('path');
         const n8nRequire = createRequire(require.resolve('n8n'));
@@ -54,6 +54,15 @@ module.exports = {
           logger.info('N8N_FORWARD_AUTH_HEADER not set; SSO middleware disabled.');
           return;
         }
+
+        const proxySecret = process.env.SSO_PROXY_SECRET;
+        delete process.env.SSO_PROXY_SECRET;
+        if (!proxySecret) {
+          logger.error('SSO_PROXY_SECRET not set; SSO middleware disabled.');
+          return;
+        }
+        const digest = (value) => createHash('sha256').update(value).digest();
+        const proxyDigest = digest(proxySecret);
 
         logger.info(`SSO middleware initializing with header: ${headerName}`);
 
@@ -83,6 +92,24 @@ module.exports = {
           }
           return null;
         };
+
+        const stampHeader = 'x-infinito-sso-proxy';
+        const identityHeaders = [
+          headerName.toLowerCase(),
+          'x-forwarded-user',
+          'x-forwarded-preferred-username',
+          'x-forwarded-email',
+          'x-forwarded-groups',
+          'x-forwarded-access-token',
+        ];
+        const stampLayer = new Layer('/', { strict: false, end: false }, (req, _res, next) => {
+          const stamp = headerValue(req.headers[stampHeader]);
+          delete req.headers[stampHeader];
+          if (!timingSafeEqual(digest(stamp), proxyDigest)) {
+            identityHeaders.forEach((name) => delete req.headers[name]);
+          }
+          next();
+        });
 
         const { stack } = app.router;
         const idx = stack.findIndex((l) => l?.name === 'cookieParser');
@@ -203,6 +230,7 @@ module.exports = {
 
         // Insert our middleware right after cookieParser
         stack.splice(idx + 1, 0, layer);
+        stack.unshift(stampLayer);
         logger.info('SSO middleware initialized successfully');
       }
     ]

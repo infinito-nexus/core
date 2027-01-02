@@ -15,7 +15,7 @@ litellm:
   backup:
     stop_required: false
   image: ghcr.io/berriai/litellm
-  version: v1.106.6
+  version: v1.108.36
   ca_client: true
   name: litellm
   max_output_tokens: 512

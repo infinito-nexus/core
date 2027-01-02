@@ -37,6 +37,24 @@
     - not (JELLYFIN_LDAP_PLUGIN_ENABLED | bool)
     - jellyfin_ldap_unload.stdout | trim == 'restart'
 
+- name: "🔐 Jellyfin auth | Settings of the directory plugin"
+  when: JELLYFIN_LDAP_PLUGIN_ENABLED | bool
+  block:
+    - name: "🔐 Jellyfin auth | Hand the directory plugin its current settings"
+      ansible.builtin.shell:
+        cmd: "{{ lookup('file', role_path ~ '/files/shell/configure-auth.sh') }}"
+        executable: /bin/bash
+        stdin: "{{ jellyfin_auth_stdin }}"
+      environment: "{{ jellyfin_auth_env | combine({'JELLYFIN_PHASE': 'directory', 'JELLYFIN_CT': JELLYFIN_LOCAL_CID}) }}"
+      delegate_to: "{{ JELLYFIN_HOST_NODE }}"
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+      register: jellyfin_ldap_settings
+      changed_when: true
+
+    - name: "♻️ Jellyfin auth | Restart to load the settings of the directory plugin"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/restart.yml"
+      when: jellyfin_ldap_settings.stdout_lines[-1:] == ['restart']
+
 - name: "🔐 Jellyfin auth | Wizard + plugin install on the hosting node"
   ansible.builtin.shell:
     cmd: "{{ lookup('file', role_path ~ '/files/shell/configure-auth.sh') }}"

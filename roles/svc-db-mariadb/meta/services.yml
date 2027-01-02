@@ -27,6 +27,10 @@ mariadb:
   healthcheck:
     test: ["CMD-SHELL", "healthcheck.sh --su-mysql --no-defaults --connect --innodb_initialized"]
     retries: 18
+    # nocheck: healthcheck-timing-override  a new version rebuilds the system tables before the server listens, 5 min 13 s from 13.0 to 13.1 on a real server, and a container manager that counts these looks as failures kills it halfway
+    start_period: 60m
+  upgrade:
+    switch_seconds: 3600 # Longest wait of a deploy for the server while a new version upgrades its data, and longest stop, as the server does not end in the middle of it
   ports:
     local:
       mariadb: 3306

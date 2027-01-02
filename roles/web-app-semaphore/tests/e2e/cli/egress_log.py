@@ -22,7 +22,7 @@ CONTAINER = "^semaphore-ws-[0-9a-f-]+-{service}-[0-9]+$"
 CONNECT = re.compile(
     r"\s(?P<action>[A-Z_]+)/(?P<code>[0-9]{3})\s+[0-9]+\s+CONNECT\s+(?P<target>\S+)\s"
 )
-REFUSED = ("TCP_DENIED", "403")
+REFUSED = {("TCP_DENIED", "403"), ("TCP_DENIED_ABORTED", "403")}
 
 
 def connects(lines, service, target):
@@ -33,7 +33,7 @@ def connects(lines, service, target):
 
     Returns:
         ``(logged, refused, passed)``: the entries the workspace egress proxies
-        wrote, their ``TCP_DENIED/403`` CONNECTs to ``target``, and their
+        wrote, their ``REFUSED`` CONNECTs to ``target``, and their
         CONNECTs to ``target`` with any other result.
     """
     container = re.compile(CONTAINER.format(service=re.escape(service)))
@@ -48,7 +48,7 @@ def connects(lines, service, target):
         found = CONNECT.search(f" {entry.get('MESSAGE', '')} ")
         if found is None or found["target"] != target:
             continue
-        if (found["action"], found["code"]) == REFUSED:
+        if (found["action"], found["code"]) in REFUSED:
             refused += 1
         else:
             passed += 1

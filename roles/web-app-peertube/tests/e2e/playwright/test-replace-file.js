@@ -9,7 +9,7 @@ const {
   passwordAccessToken,
   signedInRequest,
   uploadFilm,
-} = require("./peertube-api");
+} = require("./peertube/api");
 const { resolveTimeout } = require("./timeouts");
 
 const FIRST = { name: "short.mp4", seconds: 5, height: 720 };

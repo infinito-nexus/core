@@ -47,6 +47,7 @@ openwebui:
   offline_mode: false
   hf_hub_offline: false
   default_user_role: user
+  restricted_sign_in: false
   mcp_servers:
     selected: "{{ lookup('mcp_servers', credentials=false).selected }}"
   enable_api_keys: true

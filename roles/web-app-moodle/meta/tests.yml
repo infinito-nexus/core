@@ -4,4 +4,5 @@ cli:
 playwright:
   parallel: [1, 1, 2, 1, 1]
 swarm:
-  two_jobs: [2]
+  jobs:
+    2: 2

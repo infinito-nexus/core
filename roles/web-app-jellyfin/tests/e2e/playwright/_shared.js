@@ -1,4 +1,4 @@
-const { expect } = require("@playwright/test");
+const { expect, test } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 
 const {
@@ -35,7 +35,6 @@ const loginFormShown    = loginMethodLdap || loginMethodNative;
 const nativeAppsOpen    = process.env.JELLYFIN_NATIVE_APPS_OPEN === "true";
 const nativeAppsGroupPath = decodeDotenvQuotedValue(process.env.JELLYFIN_NATIVE_APPS_GROUP_PATH);
 
-const BREAK_GLASS_CLIENT = 'MediaBrowser Client="playwright", Device="break-glass", DeviceId="infinito-break-glass", Version="1.0.0"';
 const CLEANUP_DEADLINE_MS = 90_000;
 const HEADER = ".skinHeader";
 
@@ -129,6 +128,14 @@ async function signInViaLdap(page, username, password, label) {
 }
 
 /**
+ * Returns: the client header of the running worker, with a device id no other worker sends.
+ */
+function breakGlassClient() {
+  const deviceId = `infinito-break-glass-${test.info().parallelIndex}`;
+  return `MediaBrowser Client="playwright", Device="break-glass", DeviceId="${deviceId}", Version="1.0.0"`;
+}
+
+/**
  * Args:
  *   page: Playwright page whose request context asks the Jellyfin API.
  *   username: name the way a native app sends it.
@@ -137,7 +144,7 @@ async function signInViaLdap(page, username, password, label) {
 async function authenticateByName(page, username, password) {
   return apiFetchOnion(page.request, `${jellyfinBaseUrl}/Users/AuthenticateByName`, {
     method: "POST",
-    headers: { "X-Emby-Authorization": BREAK_GLASS_CLIENT },
+    headers: { "X-Emby-Authorization": breakGlassClient() },
     data: { Username: username, Pw: password },
   });
 }
