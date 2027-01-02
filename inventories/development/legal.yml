@@ -16,6 +16,9 @@ service_provider:
         - name: "OpenRouter, Inc."
           country: US
           safeguard: standard_clauses
+      svc-net-platform-monitoring:
+        - name: "Example Platform Operator"
+          country: DE
       web-app-nod: *ai_providers
       web-app-openclaw: *ai_providers
       web-app-presenton: *ai_providers

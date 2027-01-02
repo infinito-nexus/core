@@ -9,7 +9,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoes
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
-from .test_policies import ROLE_DIR, effective, parse, planted, render
+from ._policy_support import ROLE_DIR, effective, parse, planted, render
 
 IDENTITY = {"project_id": 3, "template_id": 37}
 GRANTS = {

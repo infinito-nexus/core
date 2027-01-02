@@ -47,20 +47,25 @@ def ca_findings(path, injected):
     mounted = load_yaml_any(str(TLS_VARS))["CA_TRUST"]["inject_cert_container"]
     expected = mounted if injected else ""
     if path != expected:
-        return [f"BAO_CACERT names {path!r}, the runner holds {expected!r}"]
+        return [f"the CA file is {path!r}, the runner holds {expected!r}"]
     return []
 
 
 class TestWorkspaceCaFile(unittest.TestCase):
     def setUp(self):
         variables = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
-        self.expression = variables["SEMAPHORE_WORKSPACES_VARIABLES"]["BAO_CACERT"]
+        self.expressions = {
+            name: variables["SEMAPHORE_WORKSPACES_VARIABLES"][name]
+            for name in ("BAO_CACERT", "MONITOR_CACERT")
+        }
 
-    def test_the_tasks_get_the_mounted_ca(self):
-        self.assertEqual(ca_findings(rendered(self.expression, True), True), [])
-
-    def test_no_ca_without_injection(self):
-        self.assertEqual(ca_findings(rendered(self.expression, False), False), [])
+    def test_the_tasks_get_the_mounted_ca_and_none_without_injection(self):
+        for name, expression in self.expressions.items():
+            for injected in (True, False):
+                with self.subTest(name=name, injected=injected):
+                    self.assertEqual(
+                        ca_findings(rendered(expression, injected), injected), []
+                    )
 
     def test_negative_control_the_trust_store_copy_is_reported(self):
         old = "{{ CA_TRUST_CERT_CONTAINER_SELFSIGNED }}"

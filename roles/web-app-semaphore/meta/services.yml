@@ -143,6 +143,7 @@ semaphore:
       - workspace-export-expiry
       - workspace-logins
       - workspace-usage
+      - workspace-monitoring
       - workspace-survival
       - task-token
       - foreign-deploy

@@ -9,7 +9,7 @@ _unit = importlib.import_module(
     "roles.web-app-openbao.tests.unit.python.test_zone_token_readers"
 )
 _policies = importlib.import_module(
-    "roles.web-app-openbao.tests.unit.python.test_policies"
+    "roles.web-app-openbao.tests.unit.python._policy_support"
 )
 FORMER_GRANT = _unit.FORMER_GRANT
 SHARED_ZONE = _unit.SHARED_ZONE

@@ -10,7 +10,7 @@ from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
 _unit = importlib.import_module(
-    "roles.web-app-openbao.tests.unit.python.test_playwright_policy"
+    "roles.web-app-openbao.tests.unit.python.policies._task_includes"
 )
 role_task_files = _unit.role_task_files
 role_stages = _unit.role_stages

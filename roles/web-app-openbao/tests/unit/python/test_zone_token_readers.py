@@ -6,7 +6,7 @@ from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils.cache.files import read_text
 
-from .test_policies import (
+from ._policy_support import (
     PROVISION_POLICY,
     ROLE_DIR,
     covers,

@@ -14,6 +14,8 @@ This role deploys Prometheus as part of the Infinito.Nexus stack using Docker Co
 - **PromQL interface:** Query and explore metrics via the Prometheus web UI.
 - **SSO authentication:** Access is protected by Keycloak via oauth2-proxy.
 - **Universal logout:** Integrated session termination across the stack.
+- **Customer instances:** `scrape_config_files` reads one file per customer instance from the bind volume `instances`, which the Semaphore template `monitoring` writes (requirement 146); each file scrapes the instance's `/federate` with its bearer token and labels every series `workspace` and `instance`, drops the series and labels this Prometheus writes for its own scrapes and alerts, and is bounded by `services.prometheus.federation` (samples, labels per sample and body size of one scrape; Prometheus drops a scrape beyond them as a whole). The alert rules read only series without a `workspace` label, so they cover this stack alone. The template reloads Prometheus through `/-/reload`, asked inside its container, only when a file changed or an earlier reload for it failed. In swarm `services.prometheus.stack_host` pins Prometheus to the stack host, where the deploy creates `instances` and the template writes it.
+- **`/metricz` bearer:** every deploy, with or without platform monitoring, admits only `credentials.metricz_bearer` at `/metricz`. Its one consumer in the stack is the role's own `nginx-metricz` job, which presents it (`templates/configuration/prometheus.yml.j2`); an outside scraper of `/metricz` needs that credential or reads the traffic series through `/federate`.
 
 ## Further Resources
 

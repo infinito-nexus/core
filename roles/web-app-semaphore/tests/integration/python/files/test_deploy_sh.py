@@ -35,7 +35,7 @@ PASSWORD = "vault-password-4711"
 OTHER_WORKSPACE = "11111111-2222-4333-8444-555555555555"
 
 
-FAKE_INFINITO = Path(__file__).parent / "fixtures" / "deploy-infinito.sh"
+FAKE_INFINITO = Path(__file__).parent / "fixtures" / "deploy" / "infinito.sh"
 VAULTED = """applications:
   web-app-foo:
     secrets:

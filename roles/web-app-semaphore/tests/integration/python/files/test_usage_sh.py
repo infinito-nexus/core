@@ -115,8 +115,7 @@ class UsageScriptTests(unittest.TestCase):
         shim.write_text(f"#!{sys.executable}\n{USAGE_SHIM}", encoding="utf-8")
         self.secret_file = self.runner.tmp / "usage_client_secret"
         self.secret_file.write_text(kc.SECRET, encoding="utf-8")
-        for package in ("cli", "utils"):
-            (self.runner.src / package).symlink_to(PROJECT_ROOT / package)
+        (self.runner.src / "cli").symlink_to(PROJECT_ROOT / "cli")
         bao = self.runner.src / PREFLIGHT.parent.relative_to(PROJECT_ROOT)
         bao.mkdir(parents=True)
         (bao / PREFLIGHT.name).symlink_to(PREFLIGHT)

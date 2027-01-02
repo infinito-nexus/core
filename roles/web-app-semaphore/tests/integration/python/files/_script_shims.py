@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import signal
 import subprocess
 import tempfile
 import time
@@ -31,6 +32,10 @@ planted_without_inventory_guard = _pure.planted_without_inventory_guard
 planted_without_kill = _pure.planted_without_kill
 planted_without_transport_guard = _pure.planted_without_transport_guard
 workspace_login = _pure.workspace_login
+
+
+def restore_default_sigint():
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
 
 
 def agent_alive(pid):
@@ -113,6 +118,24 @@ class ScriptRunner:
         Returns:
             The completed process.
         """
+        process = self.start(script, env, args, directory)
+        stdout, stderr = process.communicate()
+        return subprocess.CompletedProcess(
+            process.args, process.returncode, stdout, stderr
+        )
+
+    def start(self, script, env, args=(), directory=SCRIPTS_DIR):
+        """Args:
+        script: the script name under ``directory``.
+        env: the task environment beside PATH and HOME; ``SHIM_BLOCK``
+            names a file the first ansible call with a tree creates before
+            it sleeps two seconds.
+        args: the command line.
+        directory: the folder holding the script.
+
+        Returns:
+            The running process, its stdout and stderr piped as text.
+        """
         self.record.unlink(missing_ok=True)
         self.git_record.unlink(missing_ok=True)
         full = {
@@ -124,13 +147,14 @@ class ScriptRunner:
             "SHIM_HEAD": env.get("INVENTORY_COMMIT", COMMIT),
             **env,
         }
-        return subprocess.run(
+        return subprocess.Popen(
             ["bash", str(directory / script), *args],
             cwd=self.checkout,
             env=full,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            check=False,
+            preexec_fn=restore_default_sigint,
         )
 
     def calls(self):

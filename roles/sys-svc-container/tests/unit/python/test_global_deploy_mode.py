@@ -22,6 +22,7 @@ BASE = {
     "RESOURCE_MEM_LIMIT": "1g",
     "RESOURCE_MEM_RESERVATION": "256m",
     "RESOURCE_PIDS_LIMIT": "512",
+    "STACK_HOST_NODE": "mgr-01",
 }
 
 

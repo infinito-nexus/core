@@ -25,7 +25,7 @@ from functools import partial
 from pathlib import Path
 
 TIMEOUT = 30
-TRANSIENT_STATUS = frozenset({0, 409, 429, 502, 503, 504})
+TRANSIENT_STATUS = frozenset({0, 409, 423, 429, 502, 503, 504})
 LOOPBACK = "127.0.0.1"
 RULESET = "datasource_programs"
 MARKER = "infinito-nexus runner pool"

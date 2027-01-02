@@ -42,7 +42,7 @@ groups:
       - alert: AppHighLatency
         expr: >
           histogram_quantile(0.95,
-            rate(nginx_http_request_duration_seconds_bucket[5m])
+            rate(nginx_http_request_duration_seconds_bucket{workspace=""}[5m])
           ) > 2
         for: 5m
         labels:
@@ -56,9 +56,9 @@ groups:
 
       - alert: AppHighErrorRate
         expr: >
-          rate(nginx_http_requests_total{status=~"5.."}[5m])
+          rate(nginx_http_requests_total{status=~"5..", workspace=""}[5m])
           /
-          rate(nginx_http_requests_total[5m]) > 0.05
+          rate(nginx_http_requests_total{workspace=""}[5m]) > 0.05
         for: 5m
         labels:
           severity: warning
@@ -91,7 +91,7 @@ groups:
   - name: prometheus_health
     rules:
       - alert: PrometheusTargetMissing
-        expr: up == 0
+        expr: up{workspace=""} == 0
         for: 5m
         labels:
           severity: critical

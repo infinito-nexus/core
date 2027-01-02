@@ -1,0 +1,17 @@
+---
+processing:
+  - purpose: monitoring
+    data:
+      - technical
+      - device
+    basis: legitimate_interests
+    retention: operator
+    recipients: instance
+    evidence: roles/svc-net-platform-monitoring/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false

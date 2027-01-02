@@ -12,6 +12,8 @@ from . import PROJECT_ROOT
 ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
 ALWAYS_ON = "tor"
 GUIDE = "docs"
+MONITORING = "checkmk"
+MONITORING_SUITE = "workspace-monitoring"
 LDAP_ROUND = frozenset({"ldap", "lam"})
 FIXED_ROUNDS = 3
 
@@ -51,6 +53,17 @@ def enabled_flags(variant: dict, flags: set[str]) -> set[str]:
     return {key for key in flags if (services.get(key) or {}).get("enabled") is True}
 
 
+def runs_monitoring(variant: dict) -> bool:
+    """Args:
+        variant: one entry of ``meta/variants.yml``.
+
+    Returns:
+        Whether the variant lists the suite that needs Checkmk.
+    """
+    semaphore = variant.get("services", {}).get("semaphore") or {}
+    return MONITORING_SUITE in semaphore.get("workspaces", {}).get("suites", [])
+
+
 def matrix_findings(base: dict, variants: list) -> list[str]:
     """Args:
         base: the role's ``meta/services.yml``.
@@ -64,12 +77,15 @@ def matrix_findings(base: dict, variants: list) -> list[str]:
             f"expected a suite-split round after V{FIXED_ROUNDS}, found {len(variants)} variants"
         ]
     flags = integration_flags(base, variants)
-    full = flags - {GUIDE}
+    full = flags - {GUIDE, MONITORING}
     expected = (
         full,
         {GUIDE},
         set(LDAP_ROUND),
-        *[full] * (len(variants) - FIXED_ROUNDS),
+        *(
+            full | {MONITORING} if runs_monitoring(variant) else full
+            for variant in variants[FIXED_ROUNDS:]
+        ),
     )
     findings = []
     for index, (variant, want) in enumerate(zip(variants, expected, strict=True)):
@@ -119,6 +135,24 @@ class TestVariantMatrix(unittest.TestCase):
         variants = copy.deepcopy(self.variants)
         variants[3]["services"]["lam"]["enabled"] = False
         self.assertEqual(len(matrix_findings(self.base, variants)), 1)
+
+    def test_checkmk_follows_the_monitoring_suite_alone(self):
+        (home,) = [
+            index
+            for index, variant in enumerate(self.variants)
+            if runs_monitoring(variant)
+        ]
+        for index, enabled in ((home, False), (FIXED_ROUNDS, True), (0, True)):
+            with self.subTest(round=index, checkmk=enabled):
+                variants = copy.deepcopy(self.variants)
+                variants[index]["services"][MONITORING] = {"enabled": enabled}
+                self.assertEqual(
+                    [
+                        finding.split(" ", 1)[0]
+                        for finding in matrix_findings(self.base, variants)
+                    ],
+                    [f"V{index + 1}"],
+                )
 
     def test_sso_in_the_ldap_round_is_reported(self):
         variants = copy.deepcopy(self.variants)

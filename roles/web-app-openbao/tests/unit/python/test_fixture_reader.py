@@ -7,7 +7,7 @@ from typing import Any
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
-from .test_policies import ROLE_DIR, effective, parse, planted, render
+from ._policy_support import ROLE_DIR, effective, parse, planted, render
 from .test_workspace_roles import env, workspace_config
 
 FIXTURE_GRANTS = {"platform/data/fixture/*": {"read"}}

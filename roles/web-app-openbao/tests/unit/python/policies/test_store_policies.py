@@ -1,20 +1,21 @@
+# covers: roles/web-app-openbao/** roles/web-app-openbao/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/vars/main.yml roles/web-app-semaphore/vars/main.yml
 from __future__ import annotations
 
 import unittest
 
-from .test_policies import (
+from .._policy_support import (  # noqa: TID252  the hyphenated role dir admits no absolute import
     INVITE_METADATA,
-    STORE_PROBES,
     effective,
     literal_vars,
     own_policy,
     parse,
     planted,
-    provider_paths,
     provision_secrets,
     render,
     template_source,
 )
+from .test_store_grants import STORE_PROBES
+from .test_workspace_policies import provider_paths
 
 INVITE_DATA = "platform/data/store/invites/ws-0a/3f2a"
 DATA_STANZA = 'data/store/invites/*" {\n  capabilities = ["create", "update"]\n}'
@@ -207,6 +208,52 @@ class TestTheWorkspaceKeyRecovery(unittest.TestCase):
             'workspace-keys/*" {\n  capabilities = ["create", "update"]',
         )
         self.assertNotEqual(key_recovery_findings(grants), [])
+
+
+LLM_KEY_PROBES = {
+    "tenant/data/platform/llm/openai": {"create", "update", "delete"},
+    "tenant/metadata/platform/llm/openai": {"delete"},
+    "tenant/destroy/platform/llm/openai": {"update"},
+    "tenant/destroy/ws-0a/llm/openai": {"update"},
+}
+LLM_DATA_STANZA = (
+    'data/platform/llm/*" {\n  capabilities = ["create", "update", "delete"]'
+)
+
+
+def llm_key_findings(store: dict[str, set[str]]) -> list[str]:
+    """
+    Args:
+        store: the capabilities of the store policy per path pattern.
+
+    Returns:
+        Every LLM key probe whose capabilities differ from writing, deleting
+        and destroying an LLM key without ever reading or listing one.
+    """
+    return [
+        f"{path}: {sorted(effective(store, path))} != {sorted(expected)}"
+        for path, expected in LLM_KEY_PROBES.items()
+        if effective(store, path) != expected
+    ]
+
+
+class TestThePlatformLlmKeys(unittest.TestCase):
+    def test_the_store_writes_and_destroys_llm_keys_it_never_reads(self) -> None:
+        self.assertEqual(llm_key_findings(parse(render("store"))), [])
+
+    def test_control_a_store_that_reads_a_platform_llm_key_fails(self) -> None:
+        grants = patched(
+            LLM_DATA_STANZA,
+            LLM_DATA_STANZA.replace('"create",', '"create", "read",'),
+        )
+        self.assertNotEqual(llm_key_findings(grants), [])
+
+    def test_control_a_store_that_cannot_destroy_old_versions_fails(self) -> None:
+        grants = patched(
+            'destroy/+/llm/*" {\n  capabilities = ["update"]',
+            'destroy/+/llm/*" {\n  capabilities = []',
+        )
+        self.assertNotEqual(llm_key_findings(grants), [])
 
 
 WRITES = {"create", "update", "patch", "delete"}

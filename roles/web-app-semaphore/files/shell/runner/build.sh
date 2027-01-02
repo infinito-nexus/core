@@ -2,7 +2,7 @@
 # Args:
 #   account <user> <uid> <gid> <repository> <tmp>  create the runner account, link the app-control repository, route ssh through the egress proxy, share the Ansible collections and create the work directory
 #   roles                                          place the pinned custom roles in the checkout and make them readable for the runner account
-#   release <dir>                                  record the core version and changelog the runner reports in <dir>
+#   release <dir>                                  record the core version and changelog the runner reports in <dir>, and in federation-digest-file the digest file a deploy of this core writes, left empty by a core without platform monitoring
 #   sandbox <entrypoint>                           write the entrypoint that starts the runner inside the sandbox spawner
 #   semaphore <tarball> <dir>                      unpack the Semaphore source into <dir> and apply every runner patch, failing on any that does not apply
 # Env:
@@ -41,12 +41,17 @@ roles() {
 }
 
 release() {
-  local dir="$1"
+  local dir="$1" share="${SRC}/utils/platform_monitoring.py"
   install -d -m 0755 "${dir}"
   awk -F '"' '/^\[/ { section = $0 } section == "[project]" && /^version[[:space:]]*=/ { print $2; exit }' \
     "${SRC}/pyproject.toml" >"${dir}/core-version"
   test -s "${dir}/core-version"
   install -m 0644 "${SRC}/CHANGELOG.md" "${dir}/CHANGELOG.md"
+  : >"${dir}/federation-digest-file"
+  if grep -qs '"digest-file"' "${share}"; then
+    python3 -I "${share}" digest-file "${SRC}" >"${dir}/federation-digest-file"
+    test -s "${dir}/federation-digest-file"
+  fi
 }
 
 sandbox() {

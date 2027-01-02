@@ -86,7 +86,7 @@ const RFC3339_OFFSET = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?[+-]\d{2}:
 const WEEKLY_CRON = /^\d{1,2} \d{1,2} \* \* [0-6]$/;
 const PASSED_EXPIRY = "2000-01-01T00:00:00+00:00";
 const STORE_TOKEN_PREFIX = "store-";
-const STORE_TEMPLATES = ["members", "user", "workspace"];
+const STORE_TEMPLATES = ["members", "monitoring", "user", "workspace"];
 const RUN_AND_READ = 1 | 128;
 const WORKSPACE_PROJECT = /^ws-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const REFUSED_INPUT = "pw-not-a-uuid";
@@ -702,6 +702,7 @@ exports.register = function (shared) {
       workspace: await templateIdNamed(page, projectId, "workspace"),
       members: await templateIdNamed(page, projectId, "members"),
       user: await templateIdNamed(page, projectId, "user"),
+      monitoring: await templateIdNamed(page, projectId, "monitoring"),
       rotation: await templateIdNamed(page, projectId, ROTATION_TEMPLATE),
     };
   }
@@ -2036,9 +2037,9 @@ exports.register = function (shared) {
       await shared.logout(page, LABEL);
     });
 
-    test("workspace: the store starts only workspace, members and user", async ({ page, browser }) => {
+    test("workspace: the store starts only workspace, members, user and monitoring", async ({ page, browser }) => {
       requireWorkspaces("4");
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS + ROTATION_RUN_MS));
+      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 2 * MEMBERS_TASK_MS + ROTATION_RUN_MS));
       await signIn(page);
       const ops = await operations(page);
       const grants = {};
@@ -2050,7 +2051,7 @@ exports.register = function (shared) {
         expected[template.name] = STORE_TEMPLATES.includes(template.name) ? [["guest", RUN_AND_READ]] : [];
       }
       expect(Object.keys(grants), `${LABEL}: the Workspaces project must hold ${ROTATION_TEMPLATE}`).toContain(ROTATION_TEMPLATE);
-      expect(grants, `${LABEL}: only workspace, members and user may carry a grant, one run-and-read grant for guest`).toEqual(
+      expect(grants, `${LABEL}: only ${STORE_TEMPLATES.join(", ")} may carry a grant, one run-and-read grant for guest`).toEqual(
         expected,
       );
       const store = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -2065,6 +2066,11 @@ exports.register = function (shared) {
             MEMBERS_TASK_MS,
           ],
           [ops.user]: ["user", { USER_ACTION: REFUSED_INPUT, USER_ID: REFUSED_INPUT }, MEMBERS_TASK_MS],
+          [ops.monitoring]: [
+            "monitoring",
+            { WORKSPACE: REFUSED_INPUT, MONITOR_ACTION: "remove", MONITOR_HOST: "host.invalid" },
+            MEMBERS_TASK_MS,
+          ],
         };
         for (const [templateId, [name, survey, runMs]] of Object.entries(refused)) {
           const response = await withToken(store.request, token, "POST", `/project/${ops.projectId}/tasks`, {

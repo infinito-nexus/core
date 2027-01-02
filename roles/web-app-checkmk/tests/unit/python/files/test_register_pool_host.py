@@ -207,6 +207,14 @@ class TestTheVerdict(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertTrue(err.startswith("PENDING "))
 
+    def test_an_activation_of_another_user_stays_pending(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "pool.txt"
+            target.write_text("<<<local:sep(0)>>>\n", encoding="utf-8")
+            code, _out, err = self._main(target, 423)
+        self.assertEqual(code, 1)
+        self.assertTrue(err.startswith("PENDING "))
+
     def test_a_refused_login_is_rejected_at_once(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "pool.txt"

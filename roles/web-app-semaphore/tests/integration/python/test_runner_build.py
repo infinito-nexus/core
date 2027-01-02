@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -57,7 +58,13 @@ def run_script(script: Path, *args: str, src: str) -> subprocess.CompletedProces
     """
     return subprocess.run(
         ["bash", str(script), *args],
-        env={**os.environ, "INFINITO_SRC_DIR": src},
+        env={
+            **os.environ,
+            "INFINITO_SRC_DIR": src,
+            "PATH": os.pathsep.join(
+                (str(Path(sys.executable).parent), os.environ["PATH"])
+            ),
+        },
         capture_output=True,
         text=True,
         check=False,
@@ -130,6 +137,43 @@ class TestRunnerRelease(unittest.TestCase):
     def test_negative_control_a_release_without_a_target_fails(self) -> None:
         result = run_runner_script("release", src=str(PROJECT_ROOT))
         self.assertNotEqual(result.returncode, 0)
+
+    def digest_file_step(self, share):
+        """Args:
+        share: the text of the core's ``utils/platform_monitoring.py``, None
+            for a core without it.
+
+        Returns:
+            The exit code of the release step on that core and the digest
+            file it wrote.
+        """
+        core = self.release.parent / "core"
+        (core / "utils").mkdir(parents=True, exist_ok=True)
+        for name in ("pyproject.toml", "CHANGELOG.md"):
+            shutil.copy(PROJECT_ROOT / name, core / name)
+        if share is not None:
+            (core / "utils/platform_monitoring.py").write_text(share, encoding="utf-8")
+        run = run_runner_script("release", str(self.release), src=str(core))
+        written = self.release / "federation-digest-file"
+        return run.returncode, written.read_text()  # nocheck: cache-read tempdir
+
+    def test_a_core_without_the_digest_file_command_builds_with_an_empty_one(
+        self,
+    ) -> None:
+        self.assertEqual(self.digest_file_step(None), (0, ""))
+        self.assertEqual(self.digest_file_step("print('no command')\n"), (0, ""))
+
+    def test_a_core_with_the_command_writes_its_digest_file(self) -> None:
+        share = 'import sys\nif sys.argv[1] == "digest-file":\n    print("/x/federate.sha256")\n'
+        self.assertEqual(self.digest_file_step(share), (0, "/x/federate.sha256\n"))
+
+    def test_negative_control_a_failing_command_fails_the_build(self) -> None:
+        for share in (
+            'import sys\nif sys.argv[1] == "digest-file":\n    sys.exit(1)\n',
+            'import sys\nif sys.argv[1] == "digest-file":\n    pass\n',
+        ):
+            with self.subTest(share=share):
+                self.assertNotEqual(self.digest_file_step(share)[0], 0)
 
 
 class TestOpenTofuLayer(unittest.TestCase):

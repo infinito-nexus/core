@@ -51,7 +51,7 @@ KEPT_OBJECTS = (
     f"{WORKSPACE}-state/SO-2026/1.dns.tfstate",
 )
 POLICIES = importlib.import_module(
-    "roles.web-app-openbao.tests.unit.python.test_policies"
+    "roles.web-app-openbao.tests.unit.python._policy_support"
 )
 FOREIGN_DNS_TOKEN = "platform/data/provision/cloudflare/example.net"
 SOURCES = ("secrets", "workspace_secrets")
