@@ -445,6 +445,11 @@ jobs:
             echo "INFINITO_VULNERABILITY_DB_HOST_PATH=${GITHUB_WORKSPACE}/build/vulnerability-db"
           } >> "${GITHUB_ENV}"
 
+      - name: 🧹 Drop the preinstalled toolchains no deploy uses
+        if: ${{ !env.ACT }}
+        shell: bash
+        run: ./scripts/github/runner/disk/drop_toolchains.sh /
+
       - name: 💽 Mount the empty spare disk at /mnt
         if: ${{ !env.ACT }}
         shell: bash

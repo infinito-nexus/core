@@ -11,7 +11,17 @@ archive="$(mktemp)"
 trap 'rm -f "${archive}"' EXIT
 
 tar -C "${tree}" --exclude=./build/vulnerability-db -cf "${archive}" .
-for node in "${MGR:?}" "${WRK1:?}" "${WRK2:?}" "${NFS_SERVER:?}" "${BACKUP_NODE:?}"; do
+
+unpack() {
+	local node="${1:?usage: unpack <node> [tar option]...}"
+	shift
 	echo "==> ${node}: ${dest} <- ${tree}"
-	docker exec -i "${node}" sh -c 'mkdir -p "$1" && find "$1" -mindepth 1 -delete && tar -C "$1" -xpf -' sh "${dest}" <"${archive}"
+	docker exec -i "${node}" sh -c 'dest="$1" && shift && mkdir -p "${dest}" && find "${dest}" -mindepth 1 -delete && tar -C "${dest}" "$@" -xpf -' sh "${dest}" "$@" <"${archive}"
+}
+
+for node in "${MGR:?}" "${WRK1:?}" "${WRK2:?}"; do
+	unpack "${node}"
+done
+for node in "${NFS_SERVER:?}" "${BACKUP_NODE:?}"; do
+	unpack "${node}" --exclude=./locale
 done
