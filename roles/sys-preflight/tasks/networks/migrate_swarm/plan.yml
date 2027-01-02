@@ -1,26 +1,5 @@
 ---
 # include-gated: when: inventory_hostname == STACK_HOST
-- name: "🔍 List the services of the swarm"
-  ansible.builtin.command:
-    argv: [container, service, ls, --quiet]
-  register: preflight_swarm_service_ids
-  changed_when: false
-
-- name: "🔍 Inspect each service of the swarm"
-  ansible.builtin.command:
-    argv:
-      - container
-      - service
-      - inspect
-      - --format
-      - "{{ '{{json .}}' }}"
-      - "{{ preflight_swarm_service_id }}"
-  register: preflight_swarm_services
-  changed_when: false
-  loop: "{{ preflight_swarm_service_ids.stdout_lines }}"
-  loop_control:
-    loop_var: preflight_swarm_service_id
-
 - name: "🧮 Plan the swarm stacks the migration stops"
   ansible.builtin.set_fact:
     preflight_swarm_plan: >-
