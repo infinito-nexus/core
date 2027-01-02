@@ -30,10 +30,20 @@ def matrix_suites(workflow: dict) -> list[str]:
         workflow: the parsed call-test.yml.
 
     Returns:
-        Every make target the matrix legs pass as ``targets``, in leg order.
+        Every make target the matrix legs pass as ``targets`` and run whole,
+        in leg order: in one leg without a ``part``, or in one leg for each
+        of its parts.
     """
-    include = workflow["jobs"]["test"]["strategy"]["matrix"]["include"]
-    return [target for leg in include for target in leg["targets"].split()]
+    held: dict[str, list[str]] = {}
+    for leg in workflow["jobs"]["test"]["strategy"]["matrix"]["include"]:
+        for target in leg["targets"].split():
+            held.setdefault(target, []).append(leg.get("part", "1/1"))
+    return [
+        target
+        for target, parts in held.items()
+        if sorted(parts)
+        == sorted(f"{number}/{len(parts)}" for number in range(1, len(parts) + 1))
+    ]
 
 
 def step_index(steps: list[dict], needle: str) -> int:
@@ -60,6 +70,19 @@ class TestTestMatrixCoversMakeTest(unittest.TestCase):
         self.assertNotEqual(suites, [])
         legs = matrix_suites(self.workflow)
         self.assertEqual(sorted(legs), sorted(suites))
+
+    def test_a_lost_or_repeated_part_leaves_its_suite_uncovered(self) -> None:
+        matrix = self.workflow["jobs"]["test"]["strategy"]["matrix"]
+        legs = matrix["include"]
+        part = next(leg for leg in legs if "part" in leg)
+        others = [leg for leg in legs if leg is not part]
+        for broken in (others, [*legs, part]):
+            with self.subTest(legs=len(broken)):
+                held = matrix_suites(
+                    {"jobs": {"test": {"strategy": {"matrix": {"include": broken}}}}}
+                )
+                self.assertNotIn(part["targets"], held)
+                self.assertIn("test-unit", held)
 
     def test_the_verdict_fails_when_a_suite_fails(self) -> None:
         verdict = self.workflow["jobs"]["verdict"]

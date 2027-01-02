@@ -1,7 +1,7 @@
 name: "📤 Push"
 
 concurrency:
-  group: global-ci-${{ github.repository }}-${{ github.ref_name }}
+  group: global-ci-${{ github.repository }}-${{ github.ref_name }}${{ github.ref_name != 'main' && format('-{0}', github.sha) || '' }}
   cancel-in-progress: ${{ github.ref_name != 'main' || (github.ref_name == 'main' && startsWith(github.event.head_commit.message, 'Release version ')) }}
 
 on:

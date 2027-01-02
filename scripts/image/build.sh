@@ -245,6 +245,7 @@ echo "------------------------------------------------------------"
 : "${INFINITO_DOCKER_CLI_INSTALL_SCRIPT:?INFINITO_DOCKER_CLI_INSTALL_SCRIPT must be set; source scripts/meta/env/load.sh}"
 : "${INFINITO_APT_UBUNTU_MIRRORS:?INFINITO_APT_UBUNTU_MIRRORS must be set; source scripts/meta/env/load.sh}"
 : "${INFINITO_APT_UBUNTU_PORTS_MIRRORS:?INFINITO_APT_UBUNTU_PORTS_MIRRORS must be set; source scripts/meta/env/load.sh}"
+: "${INFINITO_DNF_FEDORA_MIRRORS:?INFINITO_DNF_FEDORA_MIRRORS must be set; source scripts/meta/env/load.sh}"
 build_args=(
 	--build-arg "INFINITO_PARENT_IMAGE=${INFINITO_PARENT_IMAGE}"
 	--build-arg "INFINITO_LINT_RUNNER=${INFINITO_LINT_RUNNER}"
@@ -255,6 +256,7 @@ build_args=(
 	--build-arg "INFINITO_DOCKER_CLI_INSTALL_SCRIPT=${INFINITO_DOCKER_CLI_INSTALL_SCRIPT}"
 	--build-arg "INFINITO_APT_UBUNTU_MIRRORS=${INFINITO_APT_UBUNTU_MIRRORS}"
 	--build-arg "INFINITO_APT_UBUNTU_PORTS_MIRRORS=${INFINITO_APT_UBUNTU_PORTS_MIRRORS}"
+	--build-arg "INFINITO_DNF_FEDORA_MIRRORS=${INFINITO_DNF_FEDORA_MIRRORS}"
 )
 
 if [[ -n "${NIX_CONFIG:-}" ]]; then

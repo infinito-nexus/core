@@ -1,5 +1,5 @@
-# Deliberately without a `concurrency:` block: this workflow frees the very
-# groups that block other runs, so a group of its own would deadlock it.
+# Deliberately without a `concurrency:` block: two commits never share a group,
+# so this workflow alone ends the older run and nothing may hold it back.
 
 name: "🚫 Cancel: Superseded Runs"
 

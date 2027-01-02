@@ -1,0 +1,2 @@
+https://dl.fedoraproject.org/pub/fedora/linux/
+https://mirrors.kernel.org/fedora/

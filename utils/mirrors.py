@@ -10,10 +10,12 @@ if TYPE_CHECKING:
 
 UBUNTU = "INFINITO_APT_UBUNTU_MIRRORS"
 UBUNTU_PORTS = "INFINITO_APT_UBUNTU_PORTS_MIRRORS"
+FEDORA = "INFINITO_DNF_FEDORA_MIRRORS"
 LISTS = {
     UBUNTU: "meta/mirrors/ubuntu.txt",
     UBUNTU_PORTS: "meta/mirrors/ubuntu-ports.txt",
 }
+KEPT_BY_HAND = {FEDORA: "meta/mirrors/fedora.txt"}
 
 
 class Mirror(NamedTuple):
@@ -36,10 +38,11 @@ def listed(path: Path) -> list[Mirror]:
 def mirrors_of(key: str) -> list[str]:
     """
     Args:
-        key: a key of ``LISTS``.
+        key: a key of ``LISTS`` or ``KEPT_BY_HAND``.
 
     Returns:
         The mirrors the environment names under *key*, else the listed ones.
     """
     named = os.environ.get(key, "").split()
-    return named or [mirror.url for mirror in listed(PROJECT_ROOT / LISTS[key])]
+    path = PROJECT_ROOT / (LISTS | KEPT_BY_HAND)[key]
+    return named or [mirror.url for mirror in listed(path)]

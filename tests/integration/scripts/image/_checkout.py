@@ -29,6 +29,7 @@ LOADED_FILE_KEY = "INFINITO_ENV_LOADED_FILE"  # nocheck: env-loader-internal-gua
 MIRROR_ARGS = {
     "INFINITO_APT_UBUNTU_MIRRORS": "http://primary.invalid/ubuntu/",
     "INFINITO_APT_UBUNTU_PORTS_MIRRORS": "http://ports.invalid/ubuntu-ports/",
+    "INFINITO_DNF_FEDORA_MIRRORS": "https://primary.invalid/fedora/",
 }
 
 DOCKER_STUB = Path(__file__).parent / "fixtures" / "checkout-docker.sh"

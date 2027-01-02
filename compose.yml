@@ -35,6 +35,7 @@ services:
         INFINITO_VENV_DIR: ${INFINITO_VENV_DIR:?Run 'make dotenv' to generate the .env single source of truth}
         INFINITO_APT_UBUNTU_MIRRORS: ${INFINITO_APT_UBUNTU_MIRRORS:?Run 'make dotenv' to generate the .env single source of truth}
         INFINITO_APT_UBUNTU_PORTS_MIRRORS: ${INFINITO_APT_UBUNTU_PORTS_MIRRORS:?Run 'make dotenv' to generate the .env single source of truth}
+        INFINITO_DNF_FEDORA_MIRRORS: ${INFINITO_DNF_FEDORA_MIRRORS:?Run 'make dotenv' to generate the .env single source of truth}
     image: "${INFINITO_IMAGE}"
     pull_policy: "${INFINITO_PULL_POLICY:?Run 'make dotenv' to generate the .env single source of truth}"
     depends_on:
@@ -163,6 +164,7 @@ services:
         INFINITO_PARENT_IMAGE: ${INFINITO_PARENT_IMAGE:?Run 'make dotenv' to generate the .env single source of truth}
         INFINITO_APT_UBUNTU_MIRRORS: ${INFINITO_APT_UBUNTU_MIRRORS:?Run 'make dotenv' to generate the .env single source of truth}
         INFINITO_APT_UBUNTU_PORTS_MIRRORS: ${INFINITO_APT_UBUNTU_PORTS_MIRRORS:?Run 'make dotenv' to generate the .env single source of truth}
+        INFINITO_DNF_FEDORA_MIRRORS: ${INFINITO_DNF_FEDORA_MIRRORS:?Run 'make dotenv' to generate the .env single source of truth}
     container_name: ${INFINITO_RUNNER_PREFIX:?Run 'make dotenv' to generate the .env single source of truth}-target
     hostname: target
     networks:

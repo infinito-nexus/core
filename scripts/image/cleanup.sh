@@ -303,7 +303,7 @@ classify_candidate_versions() {
 						tags: $tags,
 						protected_tags: [
 							$tags[]?
-							| select(. as $tag | $protected_tags | index($tag))
+							| select(. as $tag | $protected_tags | any(. == $tag or (. as $shared | $tag | startswith($shared + "-"))))
 						]
 					}
 			)

@@ -66,6 +66,7 @@ while true; do
 		--build-arg "INFINITO_DOCKER_CLI_INSTALL_SCRIPT=${INFINITO_DOCKER_CLI_INSTALL_SCRIPT:?source scripts/meta/env/load.sh}" \
 		--build-arg "INFINITO_APT_UBUNTU_MIRRORS=${INFINITO_APT_UBUNTU_MIRRORS:?source scripts/meta/env/load.sh}" \
 		--build-arg "INFINITO_APT_UBUNTU_PORTS_MIRRORS=${INFINITO_APT_UBUNTU_PORTS_MIRRORS:?source scripts/meta/env/load.sh}" \
+		--build-arg "INFINITO_DNF_FEDORA_MIRRORS=${INFINITO_DNF_FEDORA_MIRRORS:?source scripts/meta/env/load.sh}" \
 		"${nix_arg[@]}" \
 		--cache-from "type=registry,ref=${cache_ref}" \
 		"${cache_to_arg[@]}" \

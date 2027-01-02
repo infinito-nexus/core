@@ -1,18 +1,11 @@
-# Enters the same concurrency group as entry-push-latest.yml for the deleted
-# branch, which cancels that run and all its child workflow_call runs.
-#
 # On `delete` events `github.ref_name` resolves to the default branch, not the
-# deleted ref, so the group keys on `github.event.ref`. Keying on `ref_name`
-# would collide with the push-to-main CI and cancel it.
+# deleted ref, so the helper gets `github.event.ref`. Passing `ref_name` would
+# cancel the push-to-main CI.
 
 name: "🚫 Cancel: Runs on Branch Delete"
 
 on:
   delete:
-
-concurrency:
-  group: global-ci-${{ github.repository }}-${{ github.event.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read

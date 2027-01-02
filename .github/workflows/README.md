@@ -24,7 +24,7 @@ flowchart TB
         waitfork["wait-fork-prereq-run"] --> forkready["fork-prereqs-ready"]
 
         lintwf["call-lint.yml: make lint"]
-        testwf["call-test.yml: make test, one job per suite"]
+        testwf["call-test.yml: make test, one job per suite, four for integration"]
         codeql["cron-security-codeql.yml"]
         buildci["build-ci-images: call-images-build-ci.yml"] --> dns["call-test-dns.yml"]
         mirror["call-images-mirror-missing.yml"]
@@ -40,12 +40,13 @@ flowchart TB
             beside["test-deploy-chunk-beside: chunks 1 to 5 without the chunk gate"]
         end
 
-        lintwf --> chain
-        testwf --> chain
-        dns --> chain
         mirror --> chain
-        buildci --> chain
         vulndb --> chain
+        lintwf --> chunk1
+        testwf --> chunk1
+        buildci -.->|"each row waits for its own image"| chain
+        lintwf -.->|"stop mark when red"| chain
+        testwf -.->|"stop mark when lint or unit is red"| chain
 
         chunk0 --> smoke["call-test-runner-smoke.yml"]
         chain --> report["report-main-failures"]
@@ -67,7 +68,7 @@ flowchart TB
 
 ### Test and lint jobs
 
-[call-test.yml](call-test.yml) runs `make test` once per suite on its own runner: `integration`, `unit`, and `lint-external` (the external and lint suites side by side), each passing its share of the suites as `targets`. The three jobs together run exactly the four suites of `make test`, `fail-fast` is off so every suite reports, and the `🧪 Test` job fails unless all three passed. Each job restores the JUnit reports of its suite's last run (same branch first, then `main`) so the longest-first order and the worker split see real durations, drops every restored report the run did not rewrite before the summary and the upload, and saves its fresh reports per commit.
+[call-test.yml](call-test.yml) runs `make test` once per suite on its own runner: `unit`, `lint`, `external`, and `integration-1` to `integration-4`, each passing its suite as `targets`. The integration jobs also pass a `part`, and [parts.py](../../utils/tests/parts.py) gives each of them its own test files; [a meta file](../../meta/test_parts.yml) names the slow ones it deals out first. Together the jobs run exactly the four suites of `make test`, every test file once ([test_run_parts.py](../../tests/integration/scripts/tests/code/test_run_parts.py)). `fail-fast` is off so every suite reports, and the `🧪 Test` job fails unless all of them passed. Each job restores the JUnit reports of its suite's last run (same branch first, then `main`) so the longest-first order and the worker split see real durations, drops every restored report the run did not rewrite before the summary and the upload, and saves its fresh reports per commit.
 
 [call-lint.yml](call-lint.yml) keys the ansible-lint stamp `build/ansible-lint.stamp` ([stamp.sh](../../scripts/lint/ansible/stamp.sh)) by the fingerprint of everything ansible-lint reads, tool versions included. A run whose inputs a green run already linted restores the stamp and skips ansible-lint; the playbook syntax check always runs. Only a run that did not restore the stamp and linted green saves one.
 
@@ -168,7 +169,7 @@ rows side by side = INFINITO_CI_CONCURRENCY - every other job of the run
 - When it does not fit, `beside` is `[]` and the chain runs one chunk after the
   other, so the 24 hours of the queue and the priority line keep their meaning.
 
-With 500 jobs at once 434 rows fit; with the 20 of `default.env` none do. A run
+With 500 jobs at once 430 rows fit; with the 20 of `default.env` none do. A run
 with the chunk gate never asks and always keeps the chain. The count assumes the
 runners are free, like the chunk size does: rows of another run take their
 places from the same account.
@@ -492,6 +493,22 @@ Under act these steps are skipped: the deploy draws its engine and refreshes the
 `call-test-agents-local.yml` splits the agents bundle into two rows that run side by side, because one deploy of the whole bundle does not fit into its 240 minute limit on a slow runner. [test_agents_local_parts.py](../../tests/integration/meta/workflows/test_agents_local_parts.py) fails when a role, a CLI test or two roles that need each other are in none of the rows. Two roles that do not need each other may never meet in one deploy.
 `cron-images-mirror-all.yml` writes the findings of its `scan` job per image and per CVE into the job summary and the `vulnerability-findings` artifact; dispatched with `issues: false` it is a dry run that leaves the issues untouched.
 
+### Ending what has not started
+
+The installations do not wait for lint and the code tests, so a red one has to end them. A job that turns red leaves a stop mark ([installation-stop-mark](../actions/installation-stop-mark/action.yml)), and every installation reads the marks ([installation-stop](../actions/installation-stop/action.yml)) in its first steps, right before it waits for its image, and right after:
+
+| Red job | Ends |
+|---|---|
+| `call-lint.yml`, the `lint` and the `unit` job of `call-test.yml` | every installation that has not started |
+| the image build of one architecture | the installations of each image it did not deliver |
+| the `integration` and `external` jobs | none |
+
+- A mark is an artifact of the run, `installation-stop-<attempt>-<source>`, so an installation needs no further permission to read it. A repeated run ignores the marks of the attempt before.
+- Only a red check leaves a mark. A job that breaks in its set-up leaves none, and when the marks cannot be read the installation goes on. `done` is red in both cases.
+- An ended installation is red, never skipped, so nothing counts it as a proof. [installation_stop.py](../../utils/github/installation_stop.py) tells it from a failed deploy: no issue names its role, and `--failed` picks it again.
+- An installation waits at most 80 minutes for its image, which covers one build attempt that hangs and the next one. One whose image never comes ends red in the step `⏳ Wait for the image of this installation` and blames no role either.
+- On a pull request with the chunk gate the first ended row also cancels the rest of its batch, like every failed row does.
+
 ### Stopping on failure
 
 `chunk_gate` (default `true`) decides whether the chain stops at its first
@@ -579,21 +596,28 @@ flowchart TB
     prclose["pull_request_target: closed, converted_to_draft"] --> eprcancel["entry-pr-closed-cancel-workflows.yml"]
     branchdelete["delete: branch"] --> delbranch["entry-delete-branch.yml"]
     newcommit["push (not main) / pull_request_target: opened, synchronize, reopened, ready_for_review, labeled"] --> superseded["entry-cancel-superseded.yml"]
-    eprcancel -.->|"cancels concurrency group"| runningci["running entry + child workflow runs"]
-    delbranch -.->|"cancels concurrency group"| runningci
-    superseded -.->|"cancels via API what the group left behind"| runningci
+    eprcancel -.->|"cancels concurrency group and, via API, the rest"| runningci["running entry + child workflow runs"]
+    delbranch -.->|"cancels via API"| runningci
+    superseded -.->|"cancels the older commit via API"| runningci
 ```
 
-The concurrency group stays the primary mechanism; it reaps within seconds of a
-run being created and needs no runner. `entry-cancel-superseded.yml` is the
-fallback for the case where it does not, and carries no group of its own,
-because the run holding a group cannot be the run that frees it.
+Two runs that test different commits never share a concurrency group: the group
+key of the push, manual and pull request entries, and of every workflow and job
+below them, holds the commit. Helpers that test nothing, such as the translation
+of a pull request, keep one group per pull request. No run waits behind an older
+commit, and `entry-cancel-superseded.yml` ends the older one. It carries no group of its own, so nothing holds it back, but it needs a
+runner. A second run of the same commit enters the same group and cancels the
+first within seconds. Enforced by
+[test_commits_share_no_group.py](../../tests/integration/meta/workflows/test_commits_share_no_group.py).
+
+`main` keeps one group without the commit, because its runs are not cancelled by
+a push and would otherwise fill the runners side by side.
 
 A workflow the entries call declares no `concurrency` of its own: its jobs then
 belong to the entry's group, and the entry's `cancel-in-progress` reaches them.
 `call-images-build-ci.yml` and `call-images-mirror-missing.yml` still declare
 one, so a run whose only live job is theirs stays outside the entry's group and
-waits for the fallback.
+ends through the API.
 
 The `deploy` job of `call-test-deploy.yml` holds a job-level group keyed on
 `matrix.artifact`, the name `artifact_slug` in `utils/github/variant/label.py`
@@ -601,9 +625,9 @@ builds from every matrix axis that tells two deployments apart, so two rows of
 one run never wait for each other. The workspace, agents-local and agents-saas jobs hold the same kind of group on
 their own axes. Each key ends in a scope that the repository variable
 `CI_CONCURRENCY_SCOPE` sets: by default the pull request number, else the ref,
-so an identical deployment from another run of the same pull request or branch
-queues behind it (`queue: max`) while other pull requests and branches run in
-parallel; `repo` serializes it across all of them. The number matters for
+and the commit, so an identical deployment from another run of the same commit
+queues behind it (`queue: max`) while other commits, pull requests and branches
+run in parallel; `repo` serializes it across all of them. The number matters for
 `pull_request_target`, whose ref is always `refs/heads/main`, so fork pull
 requests would otherwise share one group with `main`. A cancel removes a
 queued one.

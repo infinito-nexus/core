@@ -30,9 +30,9 @@ validate_include_paths() {
 	printf '%s\n' "${INCLUDE_PATHS}" | sed '/^[[:space:]]*$/d;s/^/  /'
 }
 
-# Mirrors the key of the concurrency group being backed up: `all` for a group
+# Mirrors the group key of the entry, its commit left out: `all` for a group
 # that spans every event on a ref, `event` for one whose key contains the event
-# name. Grouping any finer keeps a run alive that the group would have reaped.
+# name. Grouping any finer keeps a superseded run alive.
 validate_force_cancel_after() {
 	if [[ -z "${FORCE_CANCEL_AFTER_SECONDS}" ]]; then
 		return 0
@@ -85,7 +85,13 @@ superseded_run_ids() {
 		--arg include_paths "${INCLUDE_PATHS}" \
 		--arg keep_newest "${KEEP_NEWEST_PER}" \
 		"$@" '
-      def drop_newest: sort_by([(.run_started_at // .created_at), .id]) | .[:-1];
+      def ranked: sort_by([(.run_started_at // .created_at), .id]);
+      def drop_newest: ranked | .[:-1];
+      def labeled: (.display_title // "") | test(" / labeled / ");
+      def superseded:
+        ranked as $runs
+        | ($runs | map(select(labeled | not)) | drop_newest)
+          + ($runs | map(select(labeled and .head_sha != $runs[-1].head_sha)));
       def allowlist:
         $include_paths | split("\n") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0));
 
@@ -98,7 +104,7 @@ superseded_run_ids() {
         )
       | (if $keep_newest == "all" then drop_newest
          elif $keep_newest == "event" then
-           group_by(.event // "") | map(drop_newest) | flatten
+           group_by(.event // "") | map(superseded) | flatten
          else . end)
       | .[].id
     '
@@ -132,10 +138,9 @@ cancel_run() {
 
 # A cancel request does not stop a running step. The runner asks it to end and
 # a step that ignores the signal keeps going, bounded only by its own
-# `timeout-minutes` -- 350 for a deploy. The concurrency group meanwhile holds
-# the newer run on `pending` until the occupant is terminal, not until it is
-# cancel-requested, so a superseded sweep can block the branch for hours after
-# it was told to stop. `force-cancel` is GitHub's escalation for exactly that,
+# `timeout-minutes` -- 350 for a deploy, so a superseded sweep can hold its
+# runners for hours after it was told to stop. `force-cancel` is GitHub's
+# escalation for exactly that,
 # and it is worth the skipped cleanup steps here: the artefacts of a run that
 # has already been superseded are of no use to anyone.
 force_cancel_stragglers() {

@@ -74,10 +74,17 @@ jobs:
           key: ${{ steps.ansible-lint-key.outputs.key }}
 
       - name: 🧹 Run all lint checks via make
+        id: lint
         shell: bash
         run: |
           set -euo pipefail
           make lint 2>&1 | tee /tmp/lint-output.txt
+
+      - name: 🛑 End the installations that have not started
+        if: ${{ failure() && steps.lint.outcome == 'failure' }}
+        uses: ./.github/actions/installation-stop-mark
+        with:
+          check: lint
 
       - name: 💾 Save the ansible-lint stamp of a green run
         if: >-

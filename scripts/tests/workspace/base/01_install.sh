@@ -13,6 +13,12 @@ if command -v pacman >/dev/null; then
 	grep '^XferCommand = /usr/bin/pacman-xfer ' /etc/pacman.conf
 fi
 
+if [[ "${INFINITO_DISTRO:-}" == fedora ]]; then
+	echo "Pointing dnf at the Fedora mirrors of meta/mirrors/fedora.txt: a mirror that fails or crawls gives way to the next."
+	INFINITO_DNF_FEDORA_MIRRORS="$(cut -d' ' -f1 "${REPO_ROOT}/meta/mirrors/fedora.txt" | paste -sd ' ')" \
+		bash "${REPO_ROOT}/scripts/install/dnf-mirrors.sh"
+fi
+
 # shellcheck source=/dev/null
 source <(grep -E '^INFINITO_PACKAGE_INSTALL_SCRIPT=' "${REPO_ROOT}/default.env")
 bash "${REPO_ROOT}/${INFINITO_PACKAGE_INSTALL_SCRIPT:?}"

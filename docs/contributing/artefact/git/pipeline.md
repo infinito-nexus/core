@@ -46,7 +46,7 @@ The input `part` of [entry-manual-steer.yml](../../../../.github/workflows/entry
 
 ## Pipeline Stages 🏗️
 
-The orchestrator runs the following stages in order:
+The orchestrator runs the following stages. Most of them run side by side; [When an installation starts](#when-an-installation-starts-%EF%B8%8F) says what a deploy test waits for.
 
 ### 1. Fork Prerequisites ⏳
 
@@ -58,19 +58,19 @@ The `security-codeql` job runs the CodeQL scan (catalogued in the `Security and 
 
 ### 3. Linting 🧹
 
-The `lint` job runs [call-lint.yml](../../../../.github/workflows/call-lint.yml): `make lint` fans every lint check out in parallel, hadolint on `Dockerfile` included. It MUST pass before the pipeline continues.
+The `lint` job runs [call-lint.yml](../../../../.github/workflows/call-lint.yml): `make lint` fans every lint check out in parallel, hadolint on `Dockerfile` included. It MUST pass. When it is red, no installation starts any more.
 
 ### 4. CI Image Build 🐳
 
-The `build-ci-images` stage uses [call-images-build-ci.yml](../../../../.github/workflows/call-images-build-ci.yml) to build Docker images for the target distributions (`arch`, `debian`, `ubuntu`, `fedora`, `centos`). These images are consumed by all subsequent test jobs.
+The `build-ci-images` stage uses [call-images-build-ci.yml](../../../../.github/workflows/call-images-build-ci.yml) to build Docker images for the target distributions (`arch`, `debian`, `ubuntu`, `fedora`, `centos`). Each image gets its own tag `ci-<sha>-<architecture>` as soon as it is pushed, and a deploy test waits for the one image it deploys. The shared tag `ci-<sha>` follows when every image is there; the DNS tests, the agents tests and a release read that one.
 
 ### 5. Code Tests 🧪
 
-The `test` job runs [call-test.yml](../../../../.github/workflows/call-test.yml): `make test` runs on three runner hosts, one per suite group (integration, unit, lint plus external), and the job fails unless every group passed. It MUST pass `code-quality-gate`.
+The `test` job runs [call-test.yml](../../../../.github/workflows/call-test.yml): `make test` runs on one runner host per suite (unit, lint, external) and on four for the integration suite, each with its own part of the test files, and the job fails unless every one of them passed. It MUST pass `code-quality-gate`.
 
 ### 6. Code Quality Gate 🚦
 
-The `code-quality-gate` requires linting, code tests, and security checks to all pass before deploy tests are triggered.
+The `code-quality-gate` requires linting, code tests, and security checks to all pass. The deploy tests do not wait for it, see [When an installation starts](#when-an-installation-starts-%EF%B8%8F).
 
 ### 7. DNS Tests 🌐
 
@@ -86,7 +86,23 @@ GHCR publication uses the workflow `GITHUB_TOKEN`; optional Docker Hub secrets a
 
 ### 9. Deploy Tests 🚀
 
-The two deploy-test workflows listed in the `Infrastructure tests` table of [workflows.md](../../tools/github/actions/workflows.md) (compose and swarm modes) run in parallel once DNS and mirroring have completed. Both cover all deployment types (`INFINITO_DISCOVER_ALL`, lifecycle-filtered to the `INFINITO_LIFECYCLES` envelope), not just the `web-*` server scope.
+The two deploy-test workflows listed in the `Infrastructure tests` table of [workflows.md](../../tools/github/actions/workflows.md) (compose and swarm modes) run in parallel once mirroring has completed. Both cover all deployment types (`INFINITO_DISCOVER_ALL`, lifecycle-filtered to the `INFINITO_LIFECYCLES` envelope), not just the `web-*` server scope.
+
+#### When an installation starts ⏱️
+
+One row of the deploy matrix is one installation. It waits only for what it uses:
+
+| It waits for | Where |
+|---|---|
+| the selection of the rows, the mirrored images and the vulnerability databases | `needs` of its batch |
+| the image of its own distribution and architecture, tag `ci-<sha>-<architecture>` | the step `⏳ Wait for the image of this installation`, right before the deploy, at most 80 minutes |
+
+- A slow image holds up the installations of that image only. A failed one ends only those, but on a pull request with the chunk gate the first red row cancels the rest of its batch and the gate stops the batches after it.
+- Batch 0 and the batches beside it do not wait for lint or the code tests. Batches that follow one after the other still do, because they wait for batch 0 anyway.
+- A red lint, a red lint suite or a red unit suite ends every installation of the run that has not started. A failed image build ends the ones of that image. The red job leaves a stop mark, an artifact `installation-stop-<attempt>-<source>`, and each installation reads the marks in its first steps, right before it waits for its image, and right after.
+- Such an installation ends red in the step `🛑 End here when the run is already red` and has deployed nothing. No issue names its role, and `--failed` picks it again. An installation that is already deploying runs to its end.
+- The integration and external suites leave no mark. They keep the pull request red like every other check.
+- The pull request stays red until lint, the code tests and every installation are green, because `done` needs all of them.
 
 #### Diff-driven app selection 🎯
 
@@ -142,7 +158,7 @@ The `🧩 Subset` label must exist in the repository's label set and is applied 
 
 #### Marathon label 🏃
 
-By default a PR run stops at its first failure: a failed deploy row cancels the rest of its batch (matrix `fail-fast`), and the `1️⃣ Gate` stops every later batch. Apply the `🏃 Marathon` label to see every failure of a PR in one run instead: [entry-pr-change-orchestrate.yml](../../../../.github/workflows/entry-pr-change-orchestrate.yml) then calls the orchestrator with `chunk_gate: false`, so every row of every batch deploys to its end. The batches then start together, and a row that finds no free runner waits for one, as long as the last row still starts inside the 24 hours of the queue. That makes a full run hours shorter; see [when chunks run side by side](../../../../.github/workflows/README.md#when-chunks-run-side-by-side). The changed roles get no priority line of their own: they rotate through their combinations like every other role, and a manual run with a priority line covers all of them. Lint, code tests and the CI image build still gate the deploys. Adding the label starts a fresh run; removing it changes nothing until the next push.
+By default a PR run stops at its first failure: a failed deploy row cancels the rest of its batch (matrix `fail-fast`), and the `1️⃣ Gate` stops every later batch. Apply the `🏃 Marathon` label to see every failure of a PR in one run instead: [entry-pr-change-orchestrate.yml](../../../../.github/workflows/entry-pr-change-orchestrate.yml) then calls the orchestrator with `chunk_gate: false`, so every row of every batch deploys to its end. The batches then start together, and a row that finds no free runner waits for one, as long as the last row still starts inside the 24 hours of the queue. That makes a full run hours shorter; see [when chunks run side by side](../../../../.github/workflows/README.md#when-chunks-run-side-by-side). The changed roles get no priority line of their own: they rotate through their combinations like every other role, and a manual run with a priority line covers all of them. A red lint or unit suite still ends every row that has not started. Adding the label starts a fresh run; removing it changes nothing until the next push.
 
 ### 10. Installation Tests 📦
 
@@ -160,9 +176,10 @@ A green `done` does not prove a deploy, since a skipped chunk passes it too. For
 
 ## Concurrency 🔀
 
-- PR pipelines use `cancel-in-progress: true` so only the newest run per PR and event type is active. The group does not always reap a long orchestrator sweep, which then leaves the newer run parked on `pending`; [entry-cancel-superseded.yml](../../../../.github/workflows/entry-cancel-superseded.yml) cancels those leftovers through the API, see [cancel/README.md](../../../../scripts/github/cancel/README.md).
-- The orchestrator and the push entry workflow (`entry-push-latest.yml`) cancel in-progress runs on every ref except `main`, which no automatic trigger cancels. A `pull_request_target` run inherits `refs/heads/main` as its ref, so the orchestrator does not cancel there either; per-PR supersession is handled by the entry workflow's own `pr-ci-*` group. See [configuration.md](../../tools/github/actions/configuration.md).
-- The manual entry workflow (`entry-manual-steer.yml`) sets `cancel-in-progress: true` on its own group, and the orchestrator's group cancels for `workflow_dispatch` regardless of ref, so a manual sweep supersedes on both levels, `main` included.
+- Two runs that test different commits never share a concurrency group: the group keys of the push, manual and pull request entries, and of every workflow and job below them, hold the commit. Helpers that test nothing, such as the translation of a pull request, keep one group per pull request. No run and no installation waits behind an older commit, unless `CI_CONCURRENCY_SCOPE` is `repo`.
+- A new commit cancels the run of the commit before it: [entry-cancel-superseded.yml](../../../../.github/workflows/entry-cancel-superseded.yml) ends the older run through the API, see [cancel/README.md](../../../../scripts/github/cancel/README.md).
+- A second run of the same commit enters the same group and cancels the first, for example after a label CI reads.
+- `main` is the exception: its runs keep one group without the commit. No automatic trigger cancels there, except a release push, and a manual run (`entry-manual-steer.yml`) replaces the run in progress. See [configuration.md](../../tools/github/actions/configuration.md).
 
 See [configuration.md](../../tools/github/actions/configuration.md) for all repository variables that control CI behaviour.
 

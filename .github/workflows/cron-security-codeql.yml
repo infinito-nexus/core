@@ -15,7 +15,7 @@ name: "🔐 Scan with CodeQL"
 run-name: "${{ github.event_name == 'schedule' && '⏰ ' || '' }}🔐 Scan with CodeQL"
 
 concurrency:
-  group: codeql-${{ github.repository }}-${{ github.ref }}
+  group: codeql-${{ github.repository }}-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 on:

@@ -176,7 +176,7 @@ jobs:
     needs: discover
 
     concurrency:
-      group: "infinito-agents-saas-${{ matrix.mode }}-${{ matrix.distro }}-${{ matrix.filesystem }}-${{ matrix.apps }}#${{ matrix.variant }}@${{ vars.CI_CONCURRENCY_SCOPE == 'repo' && 'repo' || github.event.pull_request.number || github.ref }}"
+      group: "infinito-agents-saas-${{ matrix.mode }}-${{ matrix.distro }}-${{ matrix.filesystem }}-${{ matrix.apps }}#${{ matrix.variant }}@${{ vars.CI_CONCURRENCY_SCOPE == 'repo' && 'repo' || format('{0}-{1}', github.event.pull_request.number || github.ref, github.event.pull_request.head.sha || github.sha) }}"
       cancel-in-progress: false
       queue: max
 

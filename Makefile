@@ -1259,6 +1259,7 @@ test-external: install
 
 .PHONY: test-integration
 # Run the integration test suite.
+# Param test_part: <number>/<count> runs that part of the suite's test files, empty runs all (default: empty)
 test-integration: install
 	@INFINITO_TEST_TYPE="integration" \
 	INFINITO_COMPILE=0 \

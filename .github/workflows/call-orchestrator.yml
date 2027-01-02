@@ -231,15 +231,9 @@ jobs:
       ${{ !cancelled()
           && inputs.deploy
           && inputs.resume_from_chunk <= 0
-          && (inputs.part == 'deploy' || needs.lint.result == 'success')
-          && (inputs.part == 'deploy' || needs.test.result == 'success')
-          && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success' }}
     needs:
-      - lint
-      - test
-      - build-ci-images
       - images-mirror-missing
       - validate-selection
       - vulnerability-db
@@ -276,15 +270,9 @@ jobs:
           && inputs.deploy
           && !inputs.chunk_gate
           && needs.validate-selection.outputs.beside != '[]'
-          && (inputs.part == 'deploy' || needs.lint.result == 'success')
-          && (inputs.part == 'deploy' || needs.test.result == 'success')
-          && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success' }}
     needs:
-      - lint
-      - test
-      - build-ci-images
       - images-mirror-missing
       - validate-selection
       - vulnerability-db
@@ -345,7 +333,6 @@ jobs:
           && (inputs.chunk_gate || needs.validate-selection.outputs.beside == '[]')
           && (inputs.part == 'deploy' || needs.lint.result == 'success')
           && (inputs.part == 'deploy' || needs.test.result == 'success')
-          && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success'
           && (!inputs.chunk_gate
@@ -354,7 +341,6 @@ jobs:
     needs:
       - lint
       - test
-      - build-ci-images
       - images-mirror-missing
       - validate-selection
       - vulnerability-db
@@ -395,7 +381,6 @@ jobs:
           && (inputs.chunk_gate || needs.validate-selection.outputs.beside == '[]')
           && (inputs.part == 'deploy' || needs.lint.result == 'success')
           && (inputs.part == 'deploy' || needs.test.result == 'success')
-          && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success'
           && (!inputs.chunk_gate
@@ -405,7 +390,6 @@ jobs:
     needs:
       - lint
       - test
-      - build-ci-images
       - images-mirror-missing
       - validate-selection
       - vulnerability-db
@@ -447,7 +431,6 @@ jobs:
           && (inputs.chunk_gate || needs.validate-selection.outputs.beside == '[]')
           && (inputs.part == 'deploy' || needs.lint.result == 'success')
           && (inputs.part == 'deploy' || needs.test.result == 'success')
-          && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success'
           && (!inputs.chunk_gate
@@ -458,7 +441,6 @@ jobs:
     needs:
       - lint
       - test
-      - build-ci-images
       - images-mirror-missing
       - validate-selection
       - vulnerability-db
@@ -500,7 +482,6 @@ jobs:
           && (inputs.chunk_gate || needs.validate-selection.outputs.beside == '[]')
           && (inputs.part == 'deploy' || needs.lint.result == 'success')
           && (inputs.part == 'deploy' || needs.test.result == 'success')
-          && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success'
           && (!inputs.chunk_gate
@@ -512,7 +493,6 @@ jobs:
     needs:
       - lint
       - test
-      - build-ci-images
       - images-mirror-missing
       - validate-selection
       - vulnerability-db
@@ -555,7 +535,6 @@ jobs:
           && (inputs.chunk_gate || needs.validate-selection.outputs.beside == '[]')
           && (inputs.part == 'deploy' || needs.lint.result == 'success')
           && (inputs.part == 'deploy' || needs.test.result == 'success')
-          && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success'
           && (!inputs.chunk_gate
@@ -568,7 +547,6 @@ jobs:
     needs:
       - lint
       - test
-      - build-ci-images
       - images-mirror-missing
       - validate-selection
       - vulnerability-db

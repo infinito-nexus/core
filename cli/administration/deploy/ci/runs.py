@@ -29,6 +29,7 @@ from cli.administration.deploy.ci.job_inputs import parse_inputs
 from utils.cache import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.github import run_name
+from utils.github.installation_stop import conclusion
 from utils.github.variant import axes
 from utils.roles.display import display_names, split_axes
 from utils.symbol_glossary import to_emoji
@@ -113,7 +114,7 @@ def _effective(job: dict) -> str:
     """The job's outcome: its conclusion when completed, else 'running'."""
     if job.get("status") != "completed":
         return "running"
-    return job.get("conclusion") or "running"
+    return conclusion(job) or "running"
 
 
 def cell(state: str) -> str:

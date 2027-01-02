@@ -23,7 +23,7 @@ concurrency:
     ${{ github.event.action == 'labeled'
         && !contains(fromJSON('["🧩 Subset", "🛡️ Trusted", "🏃 Marathon"]'), github.event.label.name)
         && format('pr-label-{0}', github.run_id)
-        || format('pr-ci-{0}-{1}-pr-{2}', github.repository, github.event_name, github.event.pull_request.number) }}
+        || format('pr-ci-{0}-{1}-pr-{2}-{3}', github.repository, github.event_name, github.event.pull_request.number, github.event.pull_request.head.sha) }}
   cancel-in-progress: true
 
 permissions:
@@ -287,6 +287,6 @@ jobs:
       source_ref: ${{ github.event.pull_request.head.sha }}
       source_path: _pr_source
       concurrency_channel: pr-target-mirror-producer
-      concurrency_key: pr-${{ github.event.pull_request.number }}
+      concurrency_key: pr-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
       allow_unsafe_checkout: true
     secrets: inherit

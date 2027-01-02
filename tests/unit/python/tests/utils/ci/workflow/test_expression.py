@@ -41,6 +41,14 @@ class TestEvaluate(unittest.TestCase):
             }
         )
 
+    def test_format_fills_its_places_like_github_writes_values(self) -> None:
+        self._assert_values(
+            {
+                "format('{0}-{1}', inputs.mode, inputs.resume)": "Auto-2",
+                "format('{0}|{1}', inputs.gate, inputs.missing)": "false|",
+            }
+        )
+
     def test_unequal_types_compare_as_numbers_and_text_ignores_case(self) -> None:
         self._assert_values(
             {

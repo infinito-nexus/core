@@ -1,0 +1,20 @@
+---
+# <suite>:
+#   other  seconds a file counts that is not listed
+#   files  {<test file>: <seconds>}, the time of all its cases as the JUnit
+#          report of a CI run sums them
+integration:
+  other: 17
+  files:
+    roles/svc-stack/tests/integration/python/test_body_filter_fold_render.py: 1652
+    roles/sys-service-terminator/tests/integration/python/test_detached_run.py: 573
+    roles/sys-svc-compose/tests/integration/python/test_decommission.py: 748
+    roles/sys-svc-rdbms/tests/integration/python/tasks/test_dedicated_nodes.py: 1324
+    roles/sys-svc-rdbms/tests/integration/python/tasks/test_keep_postgres_major.py: 949
+    roles/sys-svc-rdbms/tests/integration/python/tasks/test_move_postgres.py: 7597
+    roles/test-e2e-cli/tests/integration/python/test_mcp_env_render.py: 1426
+    roles/web-app-openbao/tests/integration/python/test_kv.py: 575
+    roles/web-app-openbao/tests/integration/python/test_kv_handoff.py: 1355
+    tests/integration/cli/administration/inventory/validate/test_legal_bundles.py: 727
+    tests/integration/meta/ci/iterate/test_affected_parity.py: 960
+    tests/integration/scripts/tests/deploy/swarm/routine/test_08_assert_proxy_page.py: 663

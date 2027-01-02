@@ -26,17 +26,14 @@ WORKFLOW = PROJECT_ROOT / ".github/workflows/call-orchestrator.yml"
 DEPLOY = "./.github/workflows/call-test-deploy.yml"
 SELECTION = "validate-selection"
 WORKSPACE = "test-workspace"
-PREREQUISITES = (
-    SELECTION,
-    "lint",
-    "test",
-    "build-ci-images",
-    "images-mirror-missing",
-    "vulnerability-db",
-)
+CONSUMED = (SELECTION, "images-mirror-missing", "vulnerability-db")
+CHECKS = ("lint", "test")
+IMAGES = "build-ci-images"
 PLACES = 434
 MINUTES = {
-    "build-ci-images": 26,
+    "lint": 25,
+    "test": 36,
+    IMAGES: 26,
     WORKSPACE: 116,
     "batch 0": 200,
     "batch 1": 270,
@@ -202,7 +199,7 @@ class TestWithoutTheGate(Batches):
         self.assertEqual(run.results["lint"], SKIPPED)
         found = self.batches(run)
         self.assertEqual(sorted(found), self.indices())
-        self.assertEqual({leg.start for leg in found.values()}, {29.0})
+        self.assertEqual({leg.start for leg in found.values()}, {6.0})
 
 
 class TestWithTheGate(Batches):
@@ -235,9 +232,39 @@ class TestEitherWay(Batches):
                     self.assertEqual(sorted(self.batches(run)), self.indices(first))
                     self.assertEqual(run.results["done"], SUCCESS)
 
-    def test_no_batch_starts_before_the_checks_and_images_are_green(self) -> None:
+    def test_the_first_batches_wait_for_no_check_and_no_image(self) -> None:
+        for gate, first in ((True, ["0"]), (False, self.indices())):
+            with self.subTest(gate=gate):
+                run = self.play(chunk_gate=gate)
+                found = self.batches(run)
+                ready = max(run.ends[job] for job in CONSUMED)
+                for index in first:
+                    self.assertEqual(found[index].start, ready)
+                for job in (*CHECKS, IMAGES):
+                    self.assertLess(ready, run.ends[job])
+
+    def test_a_red_check_or_image_keeps_the_run_red(self) -> None:
         for gate in (True, False):
-            for red in PREREQUISITES:
+            for red in (*CHECKS, IMAGES):
+                with self.subTest(gate=gate, red=red):
+                    run = self.play(chunk_gate=gate, failing=(red,))
+                    self.assertEqual(self.batches(run)["0"].result, SUCCESS)
+                    self.assertEqual(run.results["done"], FAILURE)
+
+    def test_a_red_check_stops_every_batch_still_in_line(self) -> None:
+        for inputs in ({}, {**OPEN, "rows": PLACES + 1}):
+            for red in CHECKS:
+                with self.subTest(inputs=inputs, red=red):
+                    run = self.play(failing=(red,), **inputs)
+                    self.assertEqual(sorted(self.batches(run)), ["0"])
+
+    def test_a_red_image_leaves_the_batches_in_line_to_their_rows(self) -> None:
+        run = self.play(rows=PLACES + 1, failing=(IMAGES,), **OPEN)
+        self.assertEqual(sorted(self.batches(run)), self.indices())
+
+    def test_no_batch_starts_without_what_its_rows_consume(self) -> None:
+        for gate in (True, False):
+            for red in CONSUMED:
                 with self.subTest(gate=gate, red=red):
                     run = self.play(chunk_gate=gate, failing=(red,))
                     self.assertEqual(self.batches(run), {})
@@ -246,7 +273,7 @@ class TestEitherWay(Batches):
     def test_a_cancelled_run_starts_nothing_more_and_ends_red(self) -> None:
         for gate in (True, False):
             with self.subTest(gate=gate):
-                early = self.play(chunk_gate=gate, cancelled_at=10)
+                early = self.play(chunk_gate=gate, cancelled_at=5)
                 self.assertEqual(self.batches(early), {})
                 self.assertEqual(early.results["done"], FAILURE)
                 late = self.play(chunk_gate=gate, cancelled_at=100)
