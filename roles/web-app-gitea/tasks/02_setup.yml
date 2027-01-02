@@ -14,3 +14,9 @@
 - name: ▶️ Execute Workspaces Setup Routine
   include_tasks: setup/workspaces.yml
   when: GITEA_WORKSPACES_ENABLED | bool
+- name: ▶️ Execute Actions Setup Routine
+  include_tasks: setup/actions.yml
+  when: GITEA_ACTIONS_ENABLED | bool
+- name: ▶️ Execute Actions Removal Routine
+  include_tasks: setup/actions_removal.yml
+  when: not (GITEA_ACTIONS_ENABLED | bool)

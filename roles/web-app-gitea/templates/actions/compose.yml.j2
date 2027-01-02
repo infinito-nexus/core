@@ -1,0 +1,101 @@
+{# nocheck: compose-structure  node-local runner project: the base include would add the database, cache and SSO sidecars of Gitea itself beside foreign code #}
+name: "{{ GITEA_ACTIONS_PROJECT }}"
+services:
+  {% set service_name = GITEA_ACTIONS_EGRESS_SERVICE %}
+  {{ service_name }}:
+    {{ lookup('container_image', application_id, service_name, tag_only=True) }}
+    {{ lookup('compose_restart', node_local=True) }}
+    labels:
+      {{ DOCKER_LOG_LABEL }}: {{ application_id | to_json }}
+      infinito.actions.config-sha256: "{{ lookup('template', lookup('path_absolute', 'roles/web-app-gitea/templates/actions/squid.conf.j2')) | hash('sha256') }}"
+    {{ lookup('template', 'roles/sys-svc-container/templates/logging.yml.j2', template_vars={'logging_labels_declared': true}) | indent(4) }}
+    {{ lookup('template', 'roles/sys-svc-container/templates/resource.yml.j2', template_vars={'service_name': service_name}) | indent(4) }}
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+    security_opt:
+      - "no-new-privileges:true"
+    tmpfs:
+      - /var/spool/squid
+      - /var/log/squid:mode=1777
+      - /var/cache/squid
+      - /run
+    volumes: # nocheck: compose-inline-mount-section  host files of a node-local project, not services.yml volumes
+      - "{{ GITEA_ACTIONS_DIR }}/squid.conf:/etc/squid/squid.conf:ro" # nocheck: bind-mount-single-file-swarm-fragile  node-local project, rendered and run on the same host, never stack-deployed
+    {{ lookup('container_healthcheck', service_name) | indent(4) }}
+    {{ lookup('container_networks', internal=GITEA_ACTIONS_NETWORK, egress=True, reach=[entity_name]) | from_yaml | combine({'networks': {GITEA_ACTIONS_NETWORK: {'ipv4_address': GITEA_ACTIONS_NETWORK_CONFIG.egress}}}, recursive=True) | to_nice_yaml(indent=2) | indent(4) }}
+  {% set service_name = GITEA_ACTIONS_ENGINE_SERVICE %}
+  {{ service_name }}:
+    {{ lookup('container_image', application_id, service_name, tag_only=True) }}
+    {{ lookup('compose_restart', node_local=True) }}
+    labels:
+      {{ DOCKER_LOG_LABEL }}: {{ application_id | to_json }}
+      infinito.actions.config-sha256: "{{ lookup('file', lookup('path_absolute', 'roles/web-app-gitea/files/shell/actions/engine.sh')) | hash('sha256') }}"
+    {{ lookup('template', 'roles/sys-svc-container/templates/logging.yml.j2', template_vars={'logging_labels_declared': true}) | indent(4) }}
+    {{ lookup('template', 'roles/sys-svc-container/templates/resource.yml.j2', template_vars={'service_name': service_name}) | indent(4) }}
+    memswap_limit: {{ lookup('applications') | resource_filter(application_id, 'mem_limit', service_name, RESOURCE_MEM_LIMIT) }}
+    runtime: "{{ GITEA_ACTIONS_RUNTIME }}"
+    init: true
+    hostname: "{{ service_name }}"
+    cap_drop:
+      - NET_RAW
+    cap_add:
+      - NET_ADMIN
+      - SYS_ADMIN
+    {{ lookup('container_extra_hosts', extra_hosts=[GITEA_ACTIONS_EGRESS_SERVICE ~ ':' ~ GITEA_ACTIONS_NETWORK_CONFIG.egress]) | indent(4) }}
+    environment: # nocheck: compose-environment-from-env-file  the env file of the role holds the secrets of Gitea, which no part of the runner may see
+      DOCKER_IPTABLES_LEGACY: "1"
+      DOCKER_TLS_CERTDIR: /certs
+      GITEA_ACTIONS_CLIENT_DIR: /client
+      GITEA_ACTIONS_JOB_ARCHIVE: "/images/{{ GITEA_ACTIONS_JOB_ARCHIVE }}"
+    annotations:
+      dev.gvisor.spec.mount.engine.source: "{{ GITEA_ACTIONS_DIR }}/engine"
+      dev.gvisor.spec.mount.engine.type: tmpfs
+      dev.gvisor.spec.mount.engine.share: container
+      dev.gvisor.spec.mount.engine.options: "rw,size={{ GITEA_ACTIONS_DISK }}"
+    entrypoint: ["sh", "/usr/local/bin/engine.sh"]
+    command: ["--bridge=none", "--iptables=false", "--ip6tables=false"]
+    volumes: # nocheck: compose-inline-mount-section  host files of a node-local project, not services.yml volumes
+      - "{{ GITEA_ACTIONS_DIR }}/engine.sh:/usr/local/bin/engine.sh:ro" # nocheck: bind-mount-single-file-swarm-fragile  node-local project, rendered and run on the same host, never stack-deployed
+      - "{{ GITEA_ACTIONS_DIR }}/images:/images:ro"
+      - "{{ GITEA_ACTIONS_DIR }}/engine:/var/lib/docker"
+      - "{{ GITEA_ACTIONS_DIR }}/certs:/client"
+    {{ lookup('container_healthcheck', service_name) | indent(4) }}
+    {{ lookup('container_networks', internal=GITEA_ACTIONS_NETWORK) | indent(4) }}
+  {% set service_name = GITEA_ACTIONS_RUNNER_SERVICE %}
+  {{ service_name }}:
+    {{ lookup('container_image', application_id, service_name, tag_only=True) }}
+    {{ lookup('compose_restart', node_local=True) }}
+    labels:
+      {{ DOCKER_LOG_LABEL }}: {{ application_id | to_json }}
+      infinito.actions.config-sha256: "{{ (lookup('template', lookup('path_absolute', 'roles/web-app-gitea/templates/actions/config.yaml.j2')) ~ lookup('file', lookup('path_absolute', 'roles/web-app-gitea/files/shell/actions/ready.sh')) ~ GITEA_ACTIONS_REGISTRATION_TOKEN) | hash('sha256') }}"
+    {{ lookup('template', 'roles/sys-svc-container/templates/logging.yml.j2', template_vars={'logging_labels_declared': true}) | indent(4) }}
+    {{ lookup('template', 'roles/sys-svc-container/templates/resource.yml.j2', template_vars={'service_name': service_name}) | indent(4) }}
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    environment: # nocheck: compose-environment-from-env-file  the env file of the role holds the secrets of Gitea, which no part of the runner may see
+      CONFIG_FILE: /etc/gitea-runner/config.yaml
+      GITEA_INSTANCE_URL: "{{ GITEA_ACTIONS_INSTANCE_URL }}"
+      GITEA_RUNNER_NAME: "{{ lookup('config', application_id, 'services.' ~ service_name ~ '.name') }}"
+      GITEA_RUNNER_REGISTRATION_TOKEN_FILE: /run/secrets/registration-token
+      DOCKER_HOST: "{{ GITEA_ACTIONS_ENGINE_URL }}"
+      DOCKER_TLS_VERIFY: "1"
+      DOCKER_CERT_PATH: /certs/client
+      HTTP_PROXY: "{{ GITEA_ACTIONS_EGRESS_URL }}"
+      HTTPS_PROXY: "{{ GITEA_ACTIONS_EGRESS_URL }}"
+    volumes: # nocheck: compose-inline-mount-section  host files of a node-local project, not services.yml volumes
+      - "{{ GITEA_ACTIONS_DIR }}/config.yaml:/etc/gitea-runner/config.yaml:ro" # nocheck: bind-mount-single-file-swarm-fragile  node-local project, rendered and run on the same host, never stack-deployed
+      - "{{ GITEA_ACTIONS_DIR }}/ready.sh:/usr/local/bin/ready.sh:ro" # nocheck: bind-mount-single-file-swarm-fragile  node-local project, rendered and run on the same host, never stack-deployed
+      - "{{ GITEA_ACTIONS_DIR }}/registration-token:/run/secrets/registration-token:ro" # nocheck: bind-mount-single-file-swarm-fragile  node-local project, rendered and run on the same host, never stack-deployed
+      - "{{ GITEA_ACTIONS_DIR }}/state:/data"
+      - "{{ GITEA_ACTIONS_DIR }}/certs:/certs/client:ro"
+    {{ lookup('container_healthcheck', service_name) | indent(4) }}
+    {{ lookup('container_networks', internal=GITEA_ACTIONS_NETWORK) | indent(4) }}
+    {{ lookup('depends_on', {GITEA_ACTIONS_EGRESS_SERVICE: 'service_healthy', GITEA_ACTIONS_ENGINE_SERVICE: 'service_healthy'}, mode='compose') }}
+{{ lookup('compose_networks', internal=[GITEA_ACTIONS_NETWORK], internal_only=True, node_local=True) | from_yaml | combine({'networks': {entity_name: {'external': true}, GITEA_ACTIONS_NETWORK: {'ipam': {'config': [{'subnet': GITEA_ACTIONS_NETWORK_CONFIG.subnet, 'ip_range': GITEA_ACTIONS_NETWORK_CONFIG.pool}]}}}}, recursive=True) | to_nice_yaml(indent=2) }}

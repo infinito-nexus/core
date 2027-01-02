@@ -1,0 +1,14 @@
+http_port {{ GITEA_ACTIONS_EGRESS_PORT }}
+cache deny all
+umask 022
+access_log none
+cache_log /var/log/squid/cache.log
+pid_filename /run/squid.pid
+acl gitea_host dstdomain -n {{ GITEA_ACTIONS_INSTANCE_URL | urlsplit('hostname') }}
+acl gitea_port port {{ GITEA_ACTIONS_INSTANCE_URL | urlsplit('port') }}
+http_access allow gitea_host gitea_port
+acl closed dst {{ GITEA_ACTIONS_EGRESS_CLOSED | join(' ') }}
+http_access deny closed
+acl web port 80 443
+http_access deny !web
+http_access allow all

@@ -6,6 +6,7 @@
 const { expect } = require("@playwright/test");
 
 const {
+  apiFetchOnion,
   decodeDotenvQuotedValue,
   gotoOnion,
   performKeycloakLogin,
@@ -55,6 +56,27 @@ async function signIn(page, username, password) {
   ).toHaveAttribute("data-signed-in-username", username, { timeout: resolveTimeout(60_000) });
 }
 
+/**
+ * Args:
+ *   request: the request fixture, which carries no session, so the basic credentials alone authenticate.
+ *   base: Gitea's base URL without a trailing slash.
+ *   account: the account whose login and password sign the call.
+ *   method: HTTP method.
+ *   path: API path below /api/v1.
+ *   data: JSON body, if any.
+ */
+function api(request, base, account, method, path, data) {
+  return apiFetchOnion(request, `${base}/api/v1${path}`, {
+    method,
+    headers: {
+      Accept: "application/json",
+      Authorization: `Basic ${Buffer.from(`${account.login}:${account.password}`).toString("base64")}`,
+    },
+    data,
+    timeout: resolveTimeout(30_000),
+  });
+}
+
 function healthzReadyUrl() {
   return `${gitEaBaseUrl.replace(/\/$/, "")}/healthz/ready`;
 }
@@ -68,6 +90,7 @@ function beforeEach() {
 }
 
 module.exports = {
+  api,
   env: { gitEaBaseUrl },
   healthzReadyUrl,
   loginMethods,

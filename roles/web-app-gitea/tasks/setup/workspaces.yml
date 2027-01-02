@@ -32,7 +32,7 @@
   when: gitea_workspaces_changes.refuse | length > 0
 
 - name: "🔒 Take the site admin flag and the own repository quota from the store account"
-  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/workspaces/api.yml"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/api.yml"
   vars:
     gitea_api_method: PATCH
     gitea_api_path: "/admin/users/{{ GITEA_WORKSPACES_STORE_USERNAME }}"
@@ -42,7 +42,7 @@
   when: gitea_workspaces_changes.align_account
 
 - name: "🏢 Create the private workspace organization with the store account as sole owner"
-  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/workspaces/api.yml"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/api.yml"
   vars:
     gitea_api_method: POST
     gitea_api_path: "/admin/users/{{ GITEA_WORKSPACES_STORE_USERNAME }}/orgs"
@@ -52,7 +52,7 @@
   when: gitea_workspaces_changes.create_organization
 
 - name: "🔒 Make the workspace organization private again"
-  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/workspaces/api.yml"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/api.yml"
   vars:
     gitea_api_method: PATCH
     gitea_api_path: "/orgs/{{ GITEA_WORKSPACES_ORGANIZATION }}"

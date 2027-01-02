@@ -24,6 +24,13 @@
   include_tasks: utils/design.yml
   when: GITEA_DESIGN_ENABLED | bool
 
+- name: "🛡️ Install the isolating runtime the Actions engine runs under"
+  ansible.builtin.include_role:
+    name: svc-virt-kata # nocheck: services-declared-load  the edge would set kata.enabled on the role and place Gitea itself on a sandbox node
+  when:
+    - GITEA_ACTIONS_ENABLED | bool
+    - IS_STACK_HOST | bool
+
 - name: 🚿 Flush handlers to start the Gitea stack
   meta: flush_handlers
 
