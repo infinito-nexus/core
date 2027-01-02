@@ -1,11 +1,15 @@
 const { test, expect } = require("@playwright/test");
 
 const { decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl } = require("./personas");
+const { isServiceEnabled, skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
 const DIALOG = "#infinito-consent[role='dialog']";
 const SETTINGS = "#infinito-consent-settings";
 const CHOICES = "div > button";
+const MENU = "#infinito-menu";
+const LOW_WINDOW = { width: 844, height: 390 };
+const RAISED_TAB = "32px";
 const CONSENT_COOKIE = "infinito_consent";
 const STATISTICS_COOKIE = /^_pk_/;
 
@@ -83,6 +87,60 @@ async function remembered(page, names) {
   return Object.values(names).flat().filter((name) => held.includes(name));
 }
 
+async function colours(button) {
+  return button.evaluate((element) => {
+    const { color, backgroundColor, borderColor } = window.getComputedStyle(element);
+    return { color, backgroundColor, borderColor };
+  });
+}
+
+async function outsideLowerEdge(dialog) {
+  return dialog.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return {
+      left: Math.abs(Math.round(box.left)),
+      right: Math.abs(Math.round(document.documentElement.clientWidth - box.right)),
+      bottom: Math.abs(Math.round(window.innerHeight - box.bottom)),
+    };
+  });
+}
+
+async function expectMenuAbove(page, dialog) {
+  const menu = page.locator(MENU).locator("nav:visible, .tab:visible").first();
+  await expect(menu, "the menu bar or its tab is on the page").toBeVisible();
+  const overlap = async () => {
+    const [own, bar] = await Promise.all([menu.boundingBox(), dialog.boundingBox()]);
+    return Math.round(own.y + own.height - bar.y);
+  };
+  await expect.poll(overlap, { message: "the menu stands above the consent bar" }).toBeLessThanOrEqual(0);
+}
+
+async function unfoldOnLowWindow(page, base) {
+  await page.setViewportSize(LOW_WINDOW);
+  await gotoOnion(page, `${base}/`);
+  await settle(page);
+  const dialog = page.locator(DIALOG);
+  await expect(dialog, "the popup must show on the first visit").toBeVisible();
+  const categories = dialog.locator("summary");
+  if ((await categories.count()) > 0) await categories.click();
+  return dialog;
+}
+
+async function showMenu(page, folded) {
+  const nav = page.locator(`${MENU} nav`);
+  if ((await nav.isHidden()) !== folded) {
+    await page.locator(folded ? `${MENU} .fold` : `${MENU} .tab`).click();
+  }
+  await expect(nav).toBeVisible({ visible: !folded });
+}
+
+async function partInSight(element, frame) {
+  const [own, outer] = await Promise.all([element.boundingBox(), frame.boundingBox()]);
+  const top = Math.max(0, own.y, outer.y);
+  const bottom = Math.min(LOW_WINDOW.height, own.y + own.height, outer.y + outer.height);
+  return Math.max(0, bottom - top) / own.height;
+}
+
 exports.register = function () {
   test.describe("consent popup", () => {
     test.beforeEach(async ({ page }) => {
@@ -97,7 +155,7 @@ exports.register = function () {
       await settle(page);
       const dialog = page.locator(DIALOG);
       await expect(dialog, "the popup must show on the first visit").toBeVisible();
-      await expect(dialog.locator("button").first(), "the popup must focus its first button").toBeFocused();
+      await expect(dialog, "the popup must take the focus itself, so no answer looks chosen").toBeFocused();
       const { ask } = await question(page);
       if (s.before !== s.after) {
         expect(ask, "a level that consent changes is asked about").toContain("statistics");
@@ -111,13 +169,40 @@ exports.register = function () {
         const [decline, allow] = await Promise.all(buttons.map((button) => button.boundingBox()));
         expect(Math.round(decline.width), "allow and decline must look the same").toBe(Math.round(allow.width));
         expect(Math.round(decline.height), "allow and decline must look the same").toBe(Math.round(allow.height));
+        const [declineColours, allowColours] = await Promise.all(buttons.map(colours));
+        expect(declineColours, "allow and decline must have the same colours").toEqual(allowColours);
       }
+      expect(await outsideLowerEdge(dialog), "the bar fills the lower edge of the window").toEqual({ left: 0, right: 0, bottom: 0 });
+      if (isServiceEnabled("menu")) await expectMenuAbove(page, dialog);
       if (s.before === "none") {
         expect(requests, "no request may reach Matomo before consent at level none").toEqual([]);
       }
       if (s.before !== "full") {
         expect((await cookieNames(page)).filter((name) => STATISTICS_COOKIE.test(name)), "no statistics cookie before consent").toEqual([]);
       }
+    });
+
+    test("consent: on a low window the raised tab of the menu stays in sight above the unfolded question", async ({ page }) => {
+      const s = settings();
+      test.skip(!s.popup, "LEGAL_POPUP_ENABLED is not true");
+      skipUnlessServiceEnabled("menu");
+      const dialog = await unfoldOnLowWindow(page, s.base);
+      await showMenu(page, true);
+      await page.locator(MENU).evaluate((host, offset) => host.style.setProperty("--menu-tab-offset", offset), RAISED_TAB);
+      const tab = page.locator(`${MENU} .tab`);
+      expect(await partInSight(tab, tab), "the whole tab stands inside the window").toBe(1);
+      await expectMenuAbove(page, dialog);
+    });
+
+    test("consent: on a low window a list of the menu has room for an entry above the unfolded question", async ({ page }) => {
+      const s = settings();
+      test.skip(!s.popup, "LEGAL_POPUP_ENABLED is not true");
+      skipUnlessServiceEnabled("menu");
+      await unfoldOnLowWindow(page, s.base);
+      await showMenu(page, false);
+      await page.locator(`${MENU} nav .entries button[aria-controls]:visible`).first().click();
+      const list = page.locator(`${MENU} .popup:visible`).first();
+      expect(await partInSight(list.locator("li").first(), list), "the first entry of the list is in sight").toBe(1);
     });
 
     test("consent: decline, allow in the settings, then withdraw", async ({ page }) => {

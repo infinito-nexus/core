@@ -181,6 +181,26 @@
     style.addEventListener("error", show);
   }
 
+  function addEmptySheet(doc, scope) {
+    if (!doc.adoptedStyleSheets) {
+      const element = doc.createElement("style");
+      doc.head.appendChild(element);
+      return (rule) => {
+        element.textContent = rule;
+      };
+    }
+    const sheet = new scope.CSSStyleSheet();
+    doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+    return (rule) => sheet.replaceSync(rule);
+  }
+
+  function tellHeight(doc, host, style, scope) {
+    const fill = addEmptySheet(doc, scope);
+    style.addEventListener("load", () => {
+      fill(`html { --menu-strip: ${scope.getComputedStyle(host).getPropertyValue("--menu-height")}; }`);
+    });
+  }
+
   function raiseTab(host, offset) {
     if (offset > 0) host.style.setProperty("--menu-tab-offset", `${offset}px`);
   }
@@ -211,6 +231,7 @@
     const style = doc.createElement("link");
     style.rel = "stylesheet";
     hideUntilStyled(host, style);
+    tellHeight(doc, host, style, environment.scope);
     style.href = options.stylesheet;
     root.appendChild(style);
 
@@ -336,8 +357,14 @@
     return host;
   }
 
+  function stylesheetAddress(scriptAddress) {
+    const address = new URL("../css/bar.css", scriptAddress);
+    address.search = new URL(scriptAddress).search;
+    return address.href;
+  }
+
   const script = global.document && global.document.currentScript;
-  const stylesheet = script ? new URL("../css/bar.css", script.src).href : "";
+  const stylesheet = script ? stylesheetAddress(script.src) : "";
 
   function initPlatformBar(options) {
     const doc = global.document;
@@ -380,6 +407,8 @@
       rememberFolded,
       splitEntries,
       startFolded,
+      stylesheetAddress,
+      tellHeight,
     };
   }
 })(typeof window !== "undefined" ? window : globalThis);

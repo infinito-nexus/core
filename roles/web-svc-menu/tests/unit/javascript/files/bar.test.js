@@ -44,6 +44,46 @@ test("a style sheet that fails still leaves the legal links reachable", () => {
   assert.equal(display(), undefined);
 });
 
+test("the page learns the height of the bar once its style sheet is there, and the list of its own sheets does not change then", () => {
+  const own = { text: "sheet of the page" };
+  const doc = { adoptedStyleSheets: [own] };
+  const host = {};
+  const style = new EventTarget();
+  const scope = {
+    CSSStyleSheet: class {
+      replaceSync(text) {
+        this.text = text;
+      }
+    },
+    getComputedStyle: (element) => ({ getPropertyValue: (name) => (element === host && name === "--menu-height" ? "40px" : "") }),
+  };
+  bar.tellHeight(doc, host, style, scope);
+  const sheets = [...doc.adoptedStyleSheets];
+  assert.deepEqual(sheets.map((sheet) => sheet.text), [own.text, undefined]);
+  style.dispatchEvent(new Event("load"));
+  style.dispatchEvent(new Event("load"));
+  assert.equal(doc.adoptedStyleSheets.length, sheets.length);
+  assert.equal(doc.adoptedStyleSheets.every((sheet, index) => sheet === sheets[index]), true);
+  assert.deepEqual(doc.adoptedStyleSheets.map((sheet) => sheet.text), [own.text, "html { --menu-strip: 40px; }"]);
+});
+
+test("the page learns the height of the bar also in a browser that cannot construct a style sheet", () => {
+  const added = [];
+  const doc = { createElement: (name) => ({ name }), head: { appendChild: (element) => added.push(element) } };
+  const style = new EventTarget();
+  const scope = {
+    CSSStyleSheet: class {
+      constructor() {
+        throw new TypeError("Illegal constructor");
+      }
+    },
+    getComputedStyle: () => ({ getPropertyValue: () => "40px" }),
+  };
+  bar.tellHeight(doc, {}, style, scope);
+  style.dispatchEvent(new Event("load"));
+  assert.deepEqual(added, [{ name: "style", textContent: "html { --menu-strip: 40px; }" }]);
+});
+
 test("the bar returns when the app replaces the content or the whole body of its page", () => {
   const hidden = [];
   const host = { isConnected: false, style: { setProperty: (name, value) => hidden.push(`${name}:${value}`) } };
@@ -173,6 +213,12 @@ test("a browser that refuses the storage itself still starts and folds the bar",
   assert.equal(bar.startFolded(storage, true), true);
   assert.equal(bar.startFolded(storage, false), false);
   assert.equal(bar.rememberFolded(storage, true), false);
+});
+
+test("the stylesheet carries the version of the script, so a browser never pairs a new script with an old style", () => {
+  const address = (query) => bar.stylesheetAddress(`https://app.example.test/cdn/js/bar.js${query}`);
+  assert.equal(address("?version=7"), "https://app.example.test/cdn/css/bar.css?version=7");
+  assert.equal(address(""), "https://app.example.test/cdn/css/bar.css");
 });
 
 test("a known icon class maps to its own path, an unknown one to the dot", () => {

@@ -76,7 +76,7 @@ class TestCdnCache(unittest.TestCase):
                 "release"
             ]["js"],
             INJ_MENU_DEFINITION_FILE="",
-            INJ_MENU_BAR_SCRIPT_FILE="",
+            INJ_MENU_BAR_VERSION=1,
         )
         menu, script = SOURCE.findall(tags)
         self.assertEqual(_cache_control(menu), ["no-cache"])
