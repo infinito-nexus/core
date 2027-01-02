@@ -10,7 +10,7 @@ This role runs the pre-flight checks of Infinito.Nexus. The constructor stage in
 
 The role runs while `VALIDATE` is true, which by default follows `DEBUG`; `--validate true` turns it on without debugging, `--validate false` on `infinito administration deploy dedicated` skips it together with the inventory validation. Each check has its own switch under `preflight.checks.<check>.enabled` in `meta/services.yml`, and every switch is on by default.
 
-While `MIGRATE` is true (`--migrate`), the constructor first runs `tasks/migrate.yml`, whatever `VALIDATE` says. It stops the compose and swarm stacks on every role network that left its subnet, removes the network and keeps the volumes, so the deploy recreates it on its subnet. In swarm mode it also gives every node a `docker_gwbridge` of the selected flavor.
+While `MIGRATE` is true (`--migrate`), the constructor first runs `tasks/migrate.yml`, whatever `VALIDATE` says. It stops the containers of every compose stack on a role network that left its subnet, moves the network to its subnet and starts the same containers again, so the deploy can still read the data of the old release through them (`tasks/networks/migrate.yml`). In swarm mode `files/python/swarm_services.py` keeps the services on the moved overlay networks in `SYS_PREFLIGHT_SWARM_STATE`, root-only on the manager because their specs hold secrets, and creates networks and services again; one-shot job services are left to the deploy. The swarm migration also gives every node a `docker_gwbridge` of the selected flavor. The network of a role outside the deploy moves too, unless a stack the deploy does not bring back uses it.
 
 ## Features
 
