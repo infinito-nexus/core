@@ -34,15 +34,14 @@ normalize_bool_or_default() {
 
 # Param PYTHON: interpreter that merges the JSON objects (required)
 # Param INFINITO_INVENTORY_EXTRA_VARS: optional JSON object laid over the dev inventory vars
-# Returns: the `init --vars` JSON object on stdout
+# Returns: the `init --vars` JSON object on stdout, the names of the extra vars on stderr
 inventory_vars() {
 	local base='{"RUNTIME": "dev"}'
 	if [[ -z "${INFINITO_INVENTORY_EXTRA_VARS:-}" ]]; then
 		printf '%s\n' "${base}"
 		return 0
 	fi
-	echo ">>> Inventory extra vars merged: ${INFINITO_INVENTORY_EXTRA_VARS}" >&2
 	"${PYTHON:?PYTHON must name the interpreter}" -c \
-		'import json, sys; base = json.loads(sys.argv[1]); base.update(json.loads(sys.argv[2])); print(json.dumps(base))' \
+		'import json, sys; base, extra = map(json.loads, sys.argv[1:]); print(">>> Inventory extra vars merged:", ", ".join(sorted(extra)), file=sys.stderr); print(json.dumps({**base, **extra}))' \
 		"${base}" "${INFINITO_INVENTORY_EXTRA_VARS}"
 }

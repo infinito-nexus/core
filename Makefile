@@ -364,6 +364,15 @@ compose-inner-run:
 compose-inventory-refresh:
 	@bash scripts/tests/deploy/local/reset/inventory.sh
 
+.PHONY: compose-lab
+# Deploy one local test system of core roles and custom roles from their working trees, then print its addresses.
+# Usage: make compose-lab lab=<file> [mode=...]
+# Example: make compose-lab lab=~/labs/shop.yml
+# Param lab: YAML file with custom (absolute role directories in git checkouts), and optionally apps (core roles), disable (core services), variant (matrix round, default 0) and vars (inventory variables)
+# Param mode: initialize | reinstall | update (default: initialize)
+compose-lab: install
+	@"$${PYTHON}" -m cli.administration.deploy.lab $(or $(lab),$(error usage: make compose-lab lab=<file> [mode=...])) --mode '$(or $(mode),initialize)'
+
 .PHONY: compose-network-recreate
 # Recreate the stack's default network after an IPAM change, keeping volumes and reattaching foreign stacks.
 compose-network-recreate: install

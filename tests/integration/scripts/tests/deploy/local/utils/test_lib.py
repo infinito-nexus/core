@@ -39,6 +39,15 @@ class TestInventoryVars(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), {**base, **extra})
 
+    def test_the_log_names_the_extra_vars_without_their_values(self) -> None:
+        extra = {"first_var": "value-one", "second_var": {"nested": "value-two"}}
+        result = _inventory_vars(json.dumps(extra))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name, value in (("first_var", "value-one"), ("second_var", "value-two")):
+            with self.subTest(name=name):
+                self.assertIn(name, result.stderr)
+                self.assertNotIn(value, result.stderr)
+
     def test_invalid_extra_vars_fail(self) -> None:
         result = _inventory_vars("{not json")
         self.assertNotEqual(result.returncode, 0)

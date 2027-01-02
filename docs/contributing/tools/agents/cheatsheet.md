@@ -38,6 +38,7 @@ The run, its stamps and the idle grace are described in the [web-svc-translate R
 | Making CI, a deploy or a gate faster without giving up coverage | `i8-tune-velocity` |
 | Splitting an over-budget CI row into variants that keep its coverage | `i8-variant-split` |
 | Inspecting the variant tree one CI row really deploys | `i8-variant-tree` |
+| Setting up one local test system of official and custom roles from a lab file | `i8-local-lab` |
 | Checking a branch out into a parallel worktree | `i8-worktree-create` |
 | Releasing a parallel worktree, its own deploy stack, its held pool jobs and its slot, while the infra runner and the shared test runners keep running | `i8-worktree-down` |
 | Freeing disk space and `/tmp` that agents filled: toolchain images through `make build-cleanup`, cache space through `make cache-evict`, and the list of stale test runners and of held and orphaned pool job stacks | `i8-cleanup` |

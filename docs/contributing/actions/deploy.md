@@ -4,14 +4,15 @@ Contributor guidance for running deploys against a local development stack on yo
 
 ## Entry Points 🧭
 
-Two layers exist for invoking a local deploy:
+Three layers exist for invoking a local deploy:
 
 | Layer | When to use |
 |---|---|
 | `make compose-deploy` in the [Makefile](../../../Makefile) | Default. Single entry point routed by [main.sh](../../../scripts/tests/deploy/local/deploy/main.sh). For the full Make-variable surface (`apps`, `mode`, `purge`, `type`, `bundles`, `disable`, `full_cycle`, `variant`) run `make help target=compose-deploy`. |
+| `make compose-lab lab=<file>` in the [Makefile](../../../Makefile) | One test system of core roles and custom roles from their own repositories, described by a lab file. The format of the file is in [SKILL.md](../../../agents/skills/i8-local-lab/SKILL.md). |
 | `infinito administration deploy development <subcommand>` (Python CLI) | Direct invocation when you need a flag the make target does not expose, or when you script multi-step flows yourself. |
 
-The make target ultimately calls the same CLI, so any behaviour described here applies to both.
+Both make targets ultimately call the same CLI, so any behaviour described here applies to all three.
 
 ## First-Run Baseline 📦
 

@@ -53,7 +53,7 @@ The `test-e2e-playwright` role discovers Playwright-enabled roles through the pr
 ## Artefact Retention 🎞️
 
 The runner keeps Playwright traces, screenshots, and videos for every test only when the resolved environment variable `INFINITO_PLAYWRIGHT_KEEP` evaluates to `true` (case-insensitive).
-Any other value, including unset or empty, keeps artefacts only when a test fails.
+Any other value, including unset or empty, keeps artefacts only when a test fails, except the one start page picture (`start-page.png`) the guest persona takes of every app it visits.
 
 The propagation chain has four hops:
 

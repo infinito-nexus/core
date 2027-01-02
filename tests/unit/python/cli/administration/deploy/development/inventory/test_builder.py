@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import unittest
 from itertools import pairwise
 from pathlib import Path
@@ -61,6 +62,30 @@ class TestBuildDevInventory(unittest.TestCase):
 
         include_index = first_cmd.index("--include") + 1
         self.assertEqual(first_cmd[include_index], "web-app-keycloak,web-app-nextcloud")
+
+    @patch(
+        "cli.administration.deploy.development.inventory.payload.get_variant_overrides_only",
+        autospec=True,
+        return_value={"web-app-keycloak": [{}], "web-app-nextcloud": [{}]},
+    )
+    @patch(
+        "cli.administration.deploy.development.inventory.builder.should_use_mirrors",
+        autospec=True,
+        return_value=False,
+    )
+    def test_a_failed_provision_names_the_inventory_and_no_value(
+        self,
+        _mirrors_mock: MagicMock,
+        _variants_mock: MagicMock,
+    ) -> None:
+        self.compose.exec.side_effect = subprocess.CalledProcessError(
+            7, ["infinito", "--vars", "value-one"]
+        )
+        spec = make_spec()
+        with self.assertRaises(SystemExit) as stopped:
+            build_dev_inventory(self.compose, spec)
+        self.assertIn(spec.inventory_root(), str(stopped.exception))
+        self.assertNotIn("value-one", str(stopped.exception))
 
     @patch(
         "cli.administration.deploy.development.inventory.payload.get_variant_overrides_only",
