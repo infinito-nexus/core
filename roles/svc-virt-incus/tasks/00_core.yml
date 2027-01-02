@@ -70,6 +70,11 @@
   package_install: # nocheck: package-install waits for the Zabbly repository the role adds first
     id: incus
 
+- name: "📦 Install the btrfs tools the storage pool is created with"
+  package_install: # nocheck: package-install only for a pool on btrfs
+    id: btrfs-tools
+  when: INCUS_STORAGE_POOL.driver == 'btrfs'
+
 - name: "🔍 Look for a running Incus daemon on {{ inventory_hostname }}"
   ansible.builtin.stat:
     path: "{{ INCUS_STORAGE_PATH }}/unix.socket"

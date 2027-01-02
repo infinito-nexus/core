@@ -6,7 +6,7 @@ Usage:
       [--sweep S] [--modes auto]
       [--whitelist "..."] [--named "..."] [--priority "..."] [--lifecycles "..."]
       [--network auto] [--distros "..."] [--filesystem "..."] [--architectures "..."]
-      [--migration auto]
+      [--migration auto] [--agents-bundle false]
 
 This is the pipeline the deploy jobs discover through, and the single place
 the run's shape is decided:
@@ -48,7 +48,7 @@ import sys
 from cli.administration.deploy.development.inventory.planner import (
     plan_dev_inventory_matrix,
 )
-from cli.meta.ci import beside, chunks, query, slots, stages
+from cli.meta.ci import agents_parts, beside, chunks, query, slots, stages
 from utils.cache.applications import get_variants
 from utils.cache.files import PROJECT_ROOT
 from utils.github.variant import (
@@ -142,8 +142,13 @@ def deployed_rounds(app: str) -> tuple[tuple[str, ...], ...]:
 
 
 def with_deployed_services(row: dict) -> dict:
-    """*row* with ``services`` narrowed to what its variant deploys."""
-    return {**row, "services": deployed_rounds(row["name"])[row.get("variant") or 0]}
+    """*row* with ``services`` narrowed to what its variant deploys, or to the
+    round of the agents bundle it runs on
+    (:func:`cli.meta.ci.agents_parts.held`)."""
+    services = row.get("deployed")
+    if services is None:
+        services = deployed_rounds(row["name"])[row.get("variant") or 0]
+    return {**row, "services": services}
 
 
 def entries_of(
@@ -159,15 +164,18 @@ def entries_of(
     filesystems: tuple[str, ...],
     architectures: tuple[str, ...] = pools.ARCHITECTURES,
     migration_mode: str = "disabled",
+    agents_bundle: bool = False,
 ) -> list[dict[str, str]]:
-    """Every candidate row of the sweep, axes assigned, in global order."""
+    """Every candidate row of the sweep, axes assigned, in global order;
+    with *agents_bundle* only the rows the agents bundle deploys."""
+    rows = candidates(
+        modes=modes,
+        whitelist=whitelist,
+        priority=priority,
+        lifecycles=lifecycles,
+    )
     return assigned(
-        candidates(
-            modes=modes,
-            whitelist=whitelist,
-            priority=priority,
-            lifecycles=lifecycles,
-        ),
+        agents_parts.held(rows) if agents_bundle else rows,
         sweep=sweep,
         network_input=network_input,
         vpn_mode=vpn_mode,
@@ -347,6 +355,7 @@ def build_sweep(
     architectures: tuple[str, ...] = pools.ARCHITECTURES,
     offset: int = 0,
     migration_mode: str = "disabled",
+    agents_bundle: bool = False,
 ) -> list[list[dict[str, str]]]:
     """Every chunk of the sweep, priority blocks first."""
     return chunks_of(
@@ -362,6 +371,7 @@ def build_sweep(
             filesystems=filesystems,
             architectures=architectures,
             migration_mode=migration_mode,
+            agents_bundle=agents_bundle,
         ),
         offset,
     )
@@ -397,6 +407,16 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--filesystem", default="")
     parser.add_argument("--architectures", default="")
     parser.add_argument("--offset", default=None)
+    parser.add_argument(
+        "--agents-bundle",
+        choices=("true", "false"),
+        default="false",
+        help=(
+            "true keeps the rows a part of the agents bundle deploys and names "
+            "that part in each; a row outside of the bundle that --named or "
+            "--priority names aborts."
+        ),
+    )
     args = parser.parse_args(argv)
     if args.beside is not None and args.queue_rows is None:
         parser.error("--beside needs --queue-rows true or false")
@@ -435,6 +455,10 @@ def main(argv: list[str] | None = None) -> int:
         "lifecycles": args.lifecycles,
         **chosen,
     }
+    if args.agents_bundle == "true":
+        for tokens in (codec.decode_list(args.named), priority):
+            agents_parts.refuse(tokens)
+        run["agents_bundle"] = True
     if args.beside is not None:
         named = batches_beside(
             entries_of(**run), args.beside, queue_rows=args.queue_rows == "true"
@@ -443,6 +467,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     plan = build_sweep(**run, offset=resolve_offset(args.offset))
     chunk = plan[args.index] if 0 <= args.index < len(plan) else []
+    if args.agents_bundle == "true":
+        chunk = agents_parts.placed(chunk)
     print(json.dumps([{k: v for k, v in e.items() if k not in DROPPED} for e in chunk]))
     return 0
 

@@ -13,6 +13,10 @@ coturn:
   shared: true
   image: coturn/coturn
   version: 4.19.2
+  name: coturn
+  # nocheck: single-replica  the published ports and the media bridge belong to one node, and a client keeps its allocation on the server that granted it
+  replicas: 1
+  stack_host: true
   min_storage: 246MB
   user_auth_enabled: false
   total_quota: 2000

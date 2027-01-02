@@ -1,0 +1,37 @@
+"""A ``meta/networks.yml`` ``local.turn_peer_host`` MUST name a host of the
+role's own IPv4 ``local.subnet`` other than its gateway: coturn relays to
+exactly that address, and Docker refuses a pinned address outside the network."""
+
+from __future__ import annotations
+
+import unittest
+
+from utils.cache.yaml import load_yaml_any
+from utils.networks.address import subnet_host
+from utils.roles.mapping import ROLE_FILE_META_NETWORKS
+
+
+class TestTurnPeersInSubnet(unittest.TestCase):
+    def test_every_turn_peer_is_a_host_of_its_subnet(self):
+        from . import PROJECT_ROOT
+
+        declared: dict[str, tuple[str, object]] = {}
+        for networks_file in sorted(
+            (PROJECT_ROOT / "roles").glob(f"*/{ROLE_FILE_META_NETWORKS}")
+        ):
+            local = (load_yaml_any(str(networks_file)) or {}).get("local")
+            if isinstance(local, dict) and "turn_peer_host" in local:
+                role = networks_file.parent.parent.name
+                declared[role] = (str(local.get("subnet")), local["turn_peer_host"])
+
+        self.assertTrue(declared, "no role declares a turn_peer_host")
+        for role, (subnet, host) in declared.items():
+            with self.subTest(role=role):
+                try:
+                    subnet_host(subnet, host)
+                except (TypeError, ValueError) as exc:
+                    self.fail(f"{role}: turn_peer_host {host!r}: {exc}")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -23,6 +23,14 @@ python -m cli.meta.ci.logs.analyze /tmp/logs/<run-id>
 `download` accepts conclusion filters (`-s` success, `-f` failed, `-c` cancelled, `-k` skipped; none fetches all), `-d` for the destination, and `-j` for the worker count. Agents pass `-d <logdir>/ci/<run-id>` and analyze that directory, per the *Command output logging* rule of [AGENTS.md](../../../../AGENTS.md).
 The per-job logs carry the real failing task and its error, and the artefacts carry the Playwright `error-context.md`, screenshots, and `playwright-junit.xml`.
 
+### A Runner That Went Away 📡
+
+A job that ends with "The hosted runner lost communication with the server" uploads no artefact, and its log stops too early. GitHub receives a job log in pieces of about 2 MiB, and a lost runner never sends the piece it was writing.
+
+- You MUST NOT take the last task of such a log for the cause, nor its last figures for the state of the host at the end. A Swarm row fills one piece in about an hour, a Compose row in a few minutes.
+- Read the `host-metrics` lines for a trend instead. Once a minute they carry the memory, the load, the free disk space and the answer of the GitHub server. A `curl_exit` other than `0` says that the request failed.
+- Read the annotation of the job as well. A runner whose disk ran full names the disk there, although its log looks healthy.
+
 ## Important 🚨
 
 - You MUST NOT debug from screenshots alone. Use raw logs.

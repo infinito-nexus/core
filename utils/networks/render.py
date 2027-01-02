@@ -39,6 +39,17 @@ discovered into the service_registry by ``discover_role_services``. Keys:
    pre-created role overlays nor ``proxy_hops`` change with the switch. A
    switch that is on in a mode of ``UNPROVEN_STREAM_RELAY_MODES`` fails every
    network lookup of the provider and the reverse proxy.
+* ``media_net``: ``subnet`` (required, from the role subnet pool like
+   ``local.subnet``). In every mode of ``modes`` the provider and each consumer
+   define ``<entity>-media``, a bridge on the stack host, and only the services
+   that ask for it with ``lookup('container_networks', media=True)`` join it.
+   A provider most roles use without media names its consumers by an extra
+   flag of ``consumer.flags``.
+   A service on it runs on the stack host (``services.<service>.stack_host``).
+   It is a bridge and no overlay, because a TURN relay sends from the one
+   address its published ports arrive on, and a peer on an overlay has no way
+   back to that address. Like the stream relay it is no role network, so
+   :func:`compute_external_network_roles` leaves it out.
 * ``proxy_resolvable``: beacon flag - the harvested aliases get attached to
    every ``default_net`` provider and every ``collect_proxy_resolvable``
    provider in the same mode.
@@ -56,6 +67,7 @@ if TYPE_CHECKING:
 
 
 from utils.networks.attachments import (
+    MEDIA_NET,
     STREAM_RELAY,
     _coerce_bool,
     _compute_attachments,
@@ -143,7 +155,7 @@ def compute_external_network_roles(
     for att in attachments:
         if att["is_provider"] and att["topology"] == "default_net":
             continue
-        if att["topology"] == STREAM_RELAY:
+        if att["topology"] in (MEDIA_NET, STREAM_RELAY):
             continue
         role = att["role"]
         if role not in roles:
@@ -321,6 +333,7 @@ def render_container_networks(
     serves: tuple[str, ...] = (),
     aliases: list[str] | None = None,
     reach: tuple[str, ...] = (),
+    media: bool = False,
 ) -> str:
     """
     Args:
@@ -346,6 +359,8 @@ def render_container_networks(
             joins each role network named like one of them, so it reaches a
             provider by its service name. Hosts naming no role network are
             reached through ``default``.
+        media: also join every ``media_net`` the role provides or consumes,
+            ``own_network_only`` or not. No service joins one without it.
 
     Returns:
         The per-service ``networks:`` attachment, or ``""`` for none.
@@ -383,8 +398,11 @@ def render_container_networks(
     for att in attachments:
         if att["is_provider"] and att["topology"] == "default_net":
             continue
+        if att["topology"] == MEDIA_NET and not media:
+            continue
         if (
             own_network_only
+            and att["topology"] != MEDIA_NET
             and not att["is_provider"]
             and not (reverse_proxy and att["role"] == REVERSE_PROXY_APPLICATION_ID)
         ):

@@ -71,7 +71,22 @@ class Compose:
         live: bool = False,
         text: bool = True,
         extra_env: dict[str, str] | None = None,
+        limit_s: int | None = None,
     ) -> subprocess.CompletedProcess:
+        """Run one docker compose command.
+
+        Args:
+            args: the command behind `docker compose`.
+            check: raise when it fails.
+            capture: return its output instead of showing it.
+            live: stream its output line by line; takes no limit.
+            text: read its output as text.
+            extra_env: variables on top of the stack's own.
+            limit_s: seconds it may take, None for no limit.
+
+        Raises:
+            TimeoutExpired: it took longer than `limit_s`.
+        """
         cmd = [*compose_argv(self.repo_root), *args]
         env = self._base_env()
         if extra_env:
@@ -87,6 +102,7 @@ class Compose:
                 check=False,
                 capture_output=capture,
                 text=text,
+                timeout=limit_s,
             )
 
         if check and int(r.returncode) != 0:
@@ -277,11 +293,13 @@ class Compose:
         live: bool = False,
         tty: bool | None = None,
         extra_env: dict[str, str] | None = None,
+        limit_s: int | None = None,
     ) -> subprocess.CompletedProcess:
         """Execute inside the infinito container.
 
         tty=None auto-selects (local: True, CI: False).
         live=True streams stdout/stderr.
+        limit_s: seconds it may take, None for no limit.
         """
         if tty is None:
             tty = not self.profile.is_ci()
@@ -304,6 +322,7 @@ class Compose:
             check=check,
             capture=capture,
             live=live,
+            limit_s=limit_s,
         )
 
     def _get_infinito_container_id(self) -> str:

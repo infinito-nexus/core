@@ -13,6 +13,7 @@ from utils.env.handlers.infinito.target_ip import address_in
 
 from .common import make_compose
 from .coredns import CoreDNSCorefileRenderer
+from .target_service import COMMAND_LIMIT_S, RESOLVER, SERVICE, in_target, remove
 
 if TYPE_CHECKING:
     import argparse
@@ -20,8 +21,6 @@ if TYPE_CHECKING:
 
     from .compose import Compose
 
-SERVICE = "target"
-RESOLVER = "target-resolver"
 COREFILE_TEMPLATE = "compose/target/Corefile.tmpl"
 COREFILE = "compose/target/Corefile"
 PROBE_LABEL = "target-probe"
@@ -31,6 +30,7 @@ RESOLVER_TRIES = 30
 RESOLVER_DELAY_S = 2
 SSH_TRIES = 30
 SSH_DELAY_S = 2
+SSH_CONNECT_LIMIT_S = 10
 HOSTNAME_TRIES = 15
 HOSTNAME_DELAY_S = 2
 
@@ -51,7 +51,13 @@ class StackHolder:
     def run(
         self, argv: list[str], *, capture: bool, check: bool
     ) -> subprocess.CompletedProcess:
-        return self.compose.exec(argv, check=check, capture=capture, tty=False)
+        return self.compose.exec(
+            argv,
+            check=check,
+            capture=capture,
+            tty=False,
+            limit_s=COMMAND_LIMIT_S,
+        )
 
 
 class NodeHolder:
@@ -71,7 +77,13 @@ class NodeHolder:
         self, argv: list[str], *, capture: bool, check: bool
     ) -> subprocess.CompletedProcess:
         cmd = ["docker", "exec", self.container, *argv]
-        result = subprocess.run(cmd, capture_output=capture, text=True, check=False)
+        result = subprocess.run(
+            cmd,
+            capture_output=capture,
+            text=True,
+            check=False,
+            timeout=COMMAND_LIMIT_S,
+        )
         if check and result.returncode != 0:
             raise subprocess.CalledProcessError(
                 result.returncode, cmd, output=result.stdout, stderr=result.stderr
@@ -116,6 +128,7 @@ def lab_on(network: str) -> Lab:
         capture_output=True,
         text=True,
         check=True,
+        timeout=COMMAND_LIMIT_S,
     ).stdout.split()
     ipv4 = [subnet for subnet in subnets if ":" not in subnet]
     if len(ipv4) != 1:
@@ -125,14 +138,10 @@ def lab_on(network: str) -> Lab:
     return Lab(network=network, address=address_in(ipv4[0]))
 
 
-def _in_target(
-    compose: Compose, *cmd: str, capture: bool, check: bool
-) -> subprocess.CompletedProcess:
-    return compose.run(["exec", "-T", SERVICE, *cmd], capture=capture, check=check)
-
-
 def _join_lab(compose: Compose, lab: Lab) -> None:
-    container = compose.run(["ps", "-q", SERVICE], capture=True).stdout.strip()
+    container = compose.run(
+        ["ps", "-q", SERVICE], capture=True, limit_s=COMMAND_LIMIT_S
+    ).stdout.strip()
     if not container:
         raise RuntimeError(
             f"compose reports no {SERVICE} container to join {lab.network}"
@@ -150,13 +159,14 @@ def _join_lab(compose: Compose, lab: Lab) -> None:
             container,
         ],
         check=True,
+        timeout=COMMAND_LIMIT_S,
     )
 
 
 def _await_systemd(compose: Compose) -> None:
     state = ""
     for _ in range(SYSTEMD_TRIES):
-        result = _in_target(
+        result = in_target(
             compose, "systemctl", "is-system-running", capture=True, check=False
         )
         state = result.stdout.strip()
@@ -169,7 +179,7 @@ def _await_systemd(compose: Compose) -> None:
 def _answer_the_domain_itself(
     compose: Compose, address: str, resolver: str, domain: str
 ) -> None:
-    _in_target(
+    in_target(
         compose,
         "sh",
         "-c",
@@ -182,9 +192,7 @@ def _answer_the_domain_itself(
     probe = f"{PROBE_LABEL}.{domain}"
     seen = ""
     for _ in range(RESOLVER_TRIES):
-        result = _in_target(
-            compose, "getent", "hosts", probe, capture=True, check=False
-        )
+        result = in_target(compose, "getent", "hosts", probe, capture=True, check=False)
         fields = result.stdout.split()
         seen = fields[0] if fields else ""
         if seen == address:
@@ -217,10 +225,10 @@ def _issue_key(holder: Holder, key: str) -> str:
 
 
 def _authorize(compose: Compose, public_keys: list[str]) -> None:
-    _in_target(
+    in_target(
         compose, "install", "-d", "-m", "700", "/root/.ssh", capture=False, check=True
     )
-    _in_target(
+    in_target(
         compose,
         "sh",
         "-c",
@@ -230,7 +238,7 @@ def _authorize(compose: Compose, public_keys: list[str]) -> None:
         capture=False,
         check=True,
     )
-    _in_target(
+    in_target(
         compose,
         "chmod",
         "600",
@@ -299,6 +307,8 @@ def _await_ssh(holder: Holder, key: str) -> None:
                 "-o",
                 "BatchMode=yes",
                 "-o",
+                f"ConnectTimeout={SSH_CONNECT_LIMIT_S}",
+                "-o",
                 "StrictHostKeyChecking=yes",
                 "-o",
                 f"UserKnownHostsFile={key}.known_hosts",
@@ -340,11 +350,7 @@ def reset_target(compose: Compose, holders: Sequence[Holder], lab: Lab | None) -
         template_relpath=COREFILE_TEMPLATE,
         output_relpath=COREFILE,
     ).render(show_preview=False)
-    compose.run(["rm", "--stop", "--force", "--volumes", SERVICE, RESOLVER])
-    subprocess.run(
-        ["docker", "volume", "rm", "--force", f"{prefix}-target-docker"],
-        check=True,
-    )
+    remove(compose, prefix)
     compose.up_with_retries(["up", "-d", "--build", SERVICE, RESOLVER])
     if lab is not None:
         _join_lab(compose, lab)
@@ -352,7 +358,7 @@ def reset_target(compose: Compose, holders: Sequence[Holder], lab: Lab | None) -
     _await_systemd(compose)
     _answer_the_domain_itself(compose, address, resolver, domain)
     _authorize(compose, [_issue_key(holder, key) for holder in holders])
-    host_keys = _in_target(
+    host_keys = in_target(
         compose,
         "sh",
         "-c",

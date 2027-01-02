@@ -16,8 +16,21 @@
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_image', application_id, 'coturn') }}
     {{ lookup('compose_only', 'container_name', COTURN_CONTAINER) }}
+    {% if IS_SWARM_MODE | bool %}
+    {{ lookup('container_ports',
+              {'service': 'coturn', 'protocol': 'stun_turn',
+               'transport': ['udp', 'tcp'], 'container': 'same', 'mode': 'host'},
+              {'service': 'coturn', 'protocol': 'relay',
+               'transport': 'udp', 'container': 'same', 'mode': 'host',
+               'count': COTURN_TOTAL_QUOTA},
+              *([{'service': 'coturn', 'protocol': 'stun_turn_tls',
+                  'transport': 'tcp', 'container': 'same', 'mode': 'host'}]
+                if COTURN_TLS_ENABLED | bool else [])) | indent(4) }}
+    {{ lookup('container_networks', own_network_only=True, media=True) | indent(4) }}
+    {% else %}
     network_mode: {{ COTURN_NETWORK_MODE }}
-    {% if COTURN_NETWORK_MODE == 'bridge' %}
+    {% endif %}
+    {% if IS_COMPOSE_MODE | bool and COTURN_NETWORK_MODE == 'bridge' %}
     {% if COTURN_TLS_ENABLED | bool %}
     {{ lookup('container_ports',
               {'service': 'coturn', 'protocol': 'stun_turn',
@@ -40,11 +53,13 @@
     {{ lookup('container_volumes', service_name) | indent(4) }}
     command: >
       {% if COTURN_USER_AUTH_ENABLED | bool %}
+      '$${COTURN_REALM:+$${COTURN_USER_NAME:+$${COTURN_USER_PASSWORD:+turnserver}}}'
       --lt-cred-mech
-      --user="${COTURN_USER_NAME}:${COTURN_USER_PASSWORD}"
+      '--user="$${COTURN_USER_NAME}:$${COTURN_USER_PASSWORD}"'
       {% else %}
+      '$${COTURN_REALM:+$${COTURN_STATIC_AUTH_SECRET:+turnserver}}'
       --use-auth-secret
-      --static-auth-secret="${COTURN_STATIC_AUTH_SECRET}"
+      '--static-auth-secret="$${COTURN_STATIC_AUTH_SECRET}"'
       {% endif %}
       --log-file=stdout
       --external-ip={{ networks.internet.ip4 }}
@@ -57,11 +72,18 @@
       {% endfor %}
       --relay-ip={{ COTURN_RELAY_IP }}
       {% endif %}
-      --realm="${COTURN_REALM}"
+      '--realm="$${COTURN_REALM}"'
       --fingerprint
       --total-quota={{ COTURN_TOTAL_QUOTA }}
       --stale-nonce
       --no-multicast-peers
+      --no-tcp-relay
+      {% for denied_peer_range in COTURN_DENIED_PEER_RANGES %}
+      --denied-peer-ip={{ denied_peer_range }}
+      {% endfor %}
+      {% for allowed_peer_ip in COTURN_ALLOWED_PEER_IPS %}
+      --allowed-peer-ip={{ allowed_peer_ip }}
+      {% endfor %}
       --no-cli
       --listening-port={{ COTURN_STUN_TURN_PORT }}
       --min-port={{ COTURN_RELAY_PORT_START }}

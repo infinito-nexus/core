@@ -16,7 +16,8 @@ neither the pin nor the role. Such a pin declares both keys::
           checksum_url: "https://cdn.jsdelivr.net/npm/mermaid@{version}/dist/mermaid.min.js"
 
 ``checksum_url`` carries ``{version}``, which resolves to the version being
-written, and the SHA-256 of what it serves replaces ``checksum_key``.
+written, and the SHA-256 of what it serves replaces ``checksum_key``, a path
+below the entity like ``key`` itself.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ import re
 import urllib.request
 from typing import Any
 
-from utils.update.pins import key_line, top_level_line
+from utils.update.pins import addon_line, key_line, value_at
 
 CHECKSUM_KEY = "checksum_key"
 CHECKSUM_URL = "checksum_url"
@@ -64,7 +65,7 @@ def problems(label: str, key: str, config: dict[str, Any], source: Any) -> list[
     if declared is None:
         return []
     found: list[str] = []
-    if str(declared) not in config:
+    if value_at(config, str(declared)) is None:
         found.append(
             f"{label}.{key}: update.{CHECKSUM_KEY} '{declared}' names no key "
             "beside the version pin"
@@ -91,7 +92,7 @@ def rewrite(lines: list[str], entity: str, source: Any, version: str) -> None:
         return
     url = str(source[CHECKSUM_URL]).replace(PLACEHOLDER, version)
     number = (
-        key_line(lines, entity, declared) if entity else top_level_line(lines, declared)
+        key_line(lines, entity, declared) if entity else addon_line(lines, declared)
     )
     if number is None:
         return

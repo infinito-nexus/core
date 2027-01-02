@@ -48,6 +48,14 @@ PS_ROWS = [
     " 1010  700000 nginx",
     " 1011  600000 sshd",
 ]
+ASKED = "https://forge.test"
+DF_ROWS = [
+    "Filesystem 1048576-blocks  Used Available Capacity Mounted on",
+    "/dev/sda1         147948 62000     85948      42% /",
+    "/dev/sdb1          71000  4000     67000       6% /mnt",
+]
+ANSWERED = "curl_exit=0 http=200 dns_s=0.004 connect_s=0.012 total_s=0.061"
+CUT_OFF = "curl_exit=28 http=000 dns_s=0.000 connect_s=0.000 total_s=10.001"
 
 
 def _stub(stub_dir: Path, name: str, body: str) -> None:
@@ -56,7 +64,17 @@ def _stub(stub_dir: Path, name: str, body: str) -> None:
     stub.chmod(0o755)
 
 
-def _stub_path(tmp: str) -> dict[str, str]:
+def _stub_path(
+    tmp: str, *, network: str = ANSWERED, disks: list[str] = DF_ROWS
+) -> dict[str, str]:
+    """Args:
+        tmp: directory the stubs are written below.
+        network: what curl reports about the one request of a sample.
+        disks: the rows df prints for the filesystems it is asked for.
+
+    Returns:
+        the environment that finds the stubs first.
+    """
     stub_dir = Path(tmp) / "bin"
     stub_dir.mkdir()
     _stub(
@@ -66,10 +84,29 @@ def _stub_path(tmp: str) -> dict[str, str]:
         "printf '%s\\n' " + " ".join(f"'{row}'" for row in PS_ROWS) + "\n",
     )
     _stub(stub_dir, "sleep", 'kill -TERM "$PPID"\n')
-    return {**os.environ, "PATH": f"{stub_dir}{os.pathsep}{os.environ['PATH']}"}
+    _stub(
+        stub_dir, "df", "printf '%s\\n' " + " ".join(f"'{row}'" for row in disks) + "\n"
+    )
+    _stub(
+        stub_dir,
+        "curl",
+        f"printf 'curl-argv:%s\\n' \"$*\" >&2\nprintf ' %s' '{network}'\nexit 28\n",
+    )
+    return {
+        **os.environ,
+        "GITHUB_SERVER_URL": ASKED,
+        "PATH": f"{stub_dir}{os.pathsep}{os.environ['PATH']}",
+    }
 
 
-def _sample(pipeline: str) -> tuple[list[str], str]:
+def _sample(pipeline: str, **host) -> tuple[list[str], str]:
+    """Args:
+        pipeline: shell text that calls the functions of the sampler.
+        host: what the stubs of :func:`_stub_path` answer.
+
+    Returns:
+        the lines on stdout and the text on stderr.
+    """
     with tempfile.TemporaryDirectory() as tmp:
         proc_root = Path(tmp) / "proc"
         (proc_root / "pressure").mkdir(parents=True)
@@ -87,11 +124,12 @@ def _sample(pipeline: str) -> tuple[list[str], str]:
                 "sh",
                 str(SAMPLER),
                 str(proc_root),
+                ASKED,
             ],
             capture_output=True,
             text=True,
             check=True,
-            env=_stub_path(tmp),
+            env=_stub_path(tmp, **host),
         )
     return proc.stdout.splitlines(), proc.stderr
 
@@ -99,7 +137,7 @@ def _sample(pipeline: str) -> tuple[list[str], str]:
 class SampleBlockTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.lines, cls.stderr = _sample('sample_once "$2"')
+        cls.lines, cls.stderr = _sample('sample_once "$2" "$3"')
 
     def test_every_line_opens_with_one_shared_utc_stamp(self) -> None:
         stamps = {line[:21] for line in self.lines}
@@ -130,9 +168,28 @@ class SampleBlockTests(unittest.TestCase):
             ],
         )
 
+    def test_the_free_disk_and_the_network_check_have_a_line_each(self) -> None:
+        self.assertEqual(
+            self._body()[5:7],
+            ["disk /_free_MiB=85948 /mnt_free_MiB=67000", f"net {ANSWERED}"],
+        )
+
+    def test_a_filesystem_both_paths_lie_on_counts_once(self) -> None:
+        lines, _ = _sample(
+            'sample_once "$2" "$3"', disks=[DF_ROWS[0], DF_ROWS[1], DF_ROWS[1]]
+        )
+        self.assertEqual(STAMP.sub("", lines[5]), "disk /_free_MiB=85948")
+
+    def test_the_network_check_ends_by_itself(self) -> None:
+        (asked,) = [
+            line for line in self.stderr.splitlines() if line.startswith("curl-argv:")
+        ]
+        self.assertRegex(asked, r" --max-time [1-9]\d* ")
+        self.assertTrue(asked.endswith(ASKED), asked)
+
     def test_the_ten_largest_processes_follow_with_pid_rss_and_exe(self) -> None:
         self.assertEqual(
-            self._body()[5:],
+            self._body()[7:],
             [
                 "top pid=812 rss_kB=2345678 exe=dockerd",
                 "top pid=1001 rss_kB=1800000 exe=beam.smp",
@@ -155,19 +212,24 @@ class SampleBlockTests(unittest.TestCase):
 
 
 class SummaryLineTests(unittest.TestCase):
-    def test_one_line_carries_memory_memory_pressure_and_the_three_largest(
-        self,
-    ) -> None:
-        lines, _ = _sample('sample_once "$2" | summary_line')
-        self.assertEqual(len(lines), 1, lines)
-        self.assertRegex(lines[0], STAMP)
-        self.assertEqual(
-            STAMP.sub("", lines[0]),
-            "host-metrics mem MemTotal_kB=16384000 MemAvailable_kB=4096000 "
-            "SwapTotal_kB=16777212 SwapFree_kB=9647000 "
-            "psi memory some avg10=30.10 avg60=22.40 full avg10=18.20 avg60=11.00 "
-            "top_rss_kB dockerd=2345678 beam.smp=1800000 gunicorn=1500000",
-        )
+    def test_one_line_carries_every_figure_a_lost_runner_leaves_behind(self) -> None:
+        for network in (ANSWERED, CUT_OFF):
+            with self.subTest(network=network):
+                lines, _ = _sample(
+                    'sample_once "$2" "$3" | summary_line', network=network
+                )
+                self.assertEqual(len(lines), 1, lines)
+                self.assertRegex(lines[0], STAMP)
+                self.assertEqual(
+                    STAMP.sub("", lines[0]),
+                    "host-metrics mem MemTotal_kB=16384000 MemAvailable_kB=4096000 "
+                    "SwapTotal_kB=16777212 SwapFree_kB=9647000 "
+                    "load 3.20 2.90 2.10 5/812 "
+                    "psi memory some avg10=30.10 avg60=22.40 full avg10=18.20 avg60=11.00 "
+                    "disk /_free_MiB=85948 /mnt_free_MiB=67000 "
+                    f"net {network} "
+                    "top_rss_kB dockerd=2345678 beam.smp=1800000 gunicorn=1500000",
+                )
 
 
 class SamplerLoopTests(unittest.TestCase):
@@ -197,7 +259,7 @@ class SamplerLoopTests(unittest.TestCase):
     def test_the_log_file_keeps_the_full_block_without_the_summary(self) -> None:
         self.assertEqual(
             [STAMP.sub("", line).split(" ")[0] for line in self.block],
-            ["mem", "load", "psi", "psi", "psi"] + ["top"] * 10,
+            ["mem", "load", "psi", "psi", "psi", "disk", "net"] + ["top"] * 10,
         )
 
 

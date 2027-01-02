@@ -16,7 +16,7 @@ for container in "$@"; do
 	docker inspect "${container}" >/dev/null 2>&1 || continue
 
 	echo ">>> swarm-cleanup: detach NFS mounts inside ${container}"
-	if ! timeout "${NFS_CONTAINER_TIMEOUT}" docker exec -e NFS_UNMOUNT_TIMEOUT="${NFS_UNMOUNT_TIMEOUT}" "${container}" sh -s <<'SH'
+	if ! timeout "${NFS_CONTAINER_TIMEOUT}" docker exec -i -e NFS_UNMOUNT_TIMEOUT="${NFS_UNMOUNT_TIMEOUT}" "${container}" sh -s <<'SH'
 set -eu
 
 mounts="$(

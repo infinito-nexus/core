@@ -7,18 +7,32 @@ from typing import TYPE_CHECKING, Any
 from utils.annotations.suppress import is_suppressed_at
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml
+from utils.digests import COMMIT
+from utils.docker.image.architecture_tags import architecture_tags
 from utils.docker.registry import manifest_exists
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.security.suppressions import drop_image_tag_entries
 from utils.update import checksum, rolling
 from utils.update.addons import GITHUB_RELEASES_CATALOG, iter_addon_files
 from utils.update.base import is_maintained, is_semver, newer_version
-from utils.update.pins import archive_index, bump_archive, key_line, top_level_line
+from utils.update.pins import (
+    UPDATE_KEY,
+    addon_line,
+    archive_index,
+    bump_archive,
+    holder_of,
+    key_line,
+    names_version,
+    value_at,
+)
+from utils.update.pip import fetch_pypi_versions
 from utils.update.repository import git_ls_remote_tags, git_ref_resolves
 from utils.update.upstream import (
+    COMMIT_PLACEHOLDER,
     http_regex_versions,
     npm_versions,
     registry_v2_tags,
+    release_commit,
     script_versions,
 )
 
@@ -28,10 +42,18 @@ if TYPE_CHECKING:
 
 NOCHECK_MARKER = "version-source"
 UNWATCHED_MARKER = "unwatched-version"
-UPDATE_KEY = "update"
 DEFAULT_KEY = "version"
 REF_KEY = "ref"
-TYPES = ("git_tags", "registry_tags", "npm", "http_regex", "script")
+RELEASE_COMMIT = "release_commit"
+TYPES = (
+    "git_tags",
+    "registry_tags",
+    "npm",
+    "pypi",
+    "http_regex",
+    "script",
+    RELEASE_COMMIT,
+)
 
 
 @dataclass(frozen=True)
@@ -41,7 +63,8 @@ class VersionSourceEntry:
     Args:
         role: role that carries the pin.
         entity: service entity in ``meta/services.yml``, or the addon id.
-        key: pinned key.
+        key: path of the pin below the entity, such as ``version`` or
+            ``upstream.version``.
         current: pinned version.
         source: the ``update:`` block.
         config_path: file that carries the pin.
@@ -51,6 +74,8 @@ class VersionSourceEntry:
             directly or as the base of a ``custom`` build; a bump to a tag
             its registry answers 404 for is withheld, an indeterminate answer
             does not block it.
+        rewrites: the entity's ``architecture_tags``; the tag of every
+            architecture in it is asked for like the pin itself.
         repository: repository the pin checks out when it is the entity's
             ``ref``; a bump to a name it lists as neither branch nor tag, or
             one the lookup cannot confirm, is withheld.
@@ -65,6 +90,7 @@ class VersionSourceEntry:
     line: int
     addon: bool = False
     image: str = ""
+    rewrites: dict[str, Any] | None = None
     repository: str = ""
 
 
@@ -89,6 +115,8 @@ def candidates(entry: VersionSourceEntry, repo_root: Path) -> list[str]:
         found = registry_v2_tags(str(source["image"]), match)
     elif kind == "npm":
         found = npm_versions(str(source["package"]))
+    elif kind == "pypi":
+        found = fetch_pypi_versions(str(source["package"]))
     elif kind == "http_regex":
         found = http_regex_versions(
             source["url"],
@@ -150,6 +178,53 @@ def _not_semver(label: str, pinned: Any) -> str:
     )
 
 
+def _pin_problems(label: str, pinned: str, source: dict[str, Any]) -> list[str]:
+    """Return what keeps the pinned value itself from being moved.
+
+    Args:
+        label: ``<role>/<entity>.<key>`` as it appears in the message.
+        pinned: the pinned value.
+        source: the ``update:`` block.
+    """
+    if source.get("type") != RELEASE_COMMIT:
+        return [] if is_semver(pinned) else [_not_semver(label, pinned)]
+    before, placeholder, after = str(source.get("template", "")).partition(
+        COMMIT_PLACEHOLDER
+    )
+    if not placeholder:
+        return [f"{label}: update.template must carry '{COMMIT_PLACEHOLDER}'"]
+    commit = pinned.removeprefix(before).removesuffix(after)
+    if pinned != f"{before}{commit}{after}" or not COMMIT.fullmatch(commit):
+        return [
+            (
+                f"{label}: '{pinned}' does not name a commit the way update.template "
+                "writes it, so no release is found for it"
+            )
+        ]
+    return []
+
+
+def _left_behind(config: dict[str, Any], key: str) -> list[str]:
+    """Return the keys beside a pin whose text repeats the pinned version.
+
+    Args:
+        config: mapping that carries the pin.
+        key: path of the pin below *config*.
+    """
+    holder, name = holder_of(config, key)
+    pinned = str(value_at(config, key))
+    if not isinstance(holder, dict) or "." not in pinned:
+        return []
+    return [
+        str(other)
+        for other, value in holder.items()
+        if other != name
+        and isinstance(value, str)
+        and not is_semver(value)
+        and names_version(value, pinned)
+    ]
+
+
 def _declaration_problems(
     label: str, config: dict[str, Any], source: Any, owner: str
 ) -> list[str]:
@@ -165,10 +240,11 @@ def _declaration_problems(
         return [f"{label}: update entry is not a mapping"]
     problems: list[str] = []
     key = str(source.get("key", DEFAULT_KEY))
-    if key not in config:
+    pinned = value_at(config, key)
+    if pinned is None:
         problems.append(f"{label}: update.key '{key}' names no key of the {owner}")
-    elif not is_semver(str(config[key])):
-        problems.append(_not_semver(f"{label}.{key}", config[key]))
+    else:
+        problems += _pin_problems(f"{label}.{key}", str(pinned), source)
     if source.get("type") not in TYPES:
         problems.append(
             f"{label}.{key}: unknown update.type "
@@ -176,11 +252,17 @@ def _declaration_problems(
         )
     problems += checksum.problems(label, key, config, source)
     archive = _archive(config) if owner == "addon" else ""
-    if archive and str(config.get(key, "")) not in archive:
+    if archive and str(pinned or "") not in archive:
         problems.append(
             f"{label}.{key}: config.archive does not carry the pinned version, "
             "so a bump would move only one of the two"
         )
+    if owner == "entity" and pinned is not None:
+        problems += [
+            f"{label}.{key}: '{other}' beside it repeats the pinned version, so a "
+            "bump would move only one of the two; read the version from the pin"
+            for other in _left_behind(config, key)
+        ]
     return problems
 
 
@@ -236,8 +318,8 @@ def addon_entries(repo_root: Path) -> list[VersionSourceEntry]:
         lines = read_text(str(addon_path)).splitlines()
         for source in addon_sources(spec):
             key = str(source.get("key", DEFAULT_KEY))
-            current = str(spec.get(key, "")).strip()
-            line = top_level_line(lines, key)
+            current = str(value_at(spec, key) or "").strip()
+            line = addon_line(lines, key)
             if not current or line is None:
                 continue
             if any(
@@ -280,7 +362,7 @@ def service_entries(repo_root: Path) -> list[VersionSourceEntry]:
                 if not isinstance(source, dict):
                     continue
                 key = str(source.get("key", DEFAULT_KEY))
-                current = str(config.get(key, "")).strip()
+                current = str(value_at(config, key) or "").strip()
                 line = key_line(lines, str(entity), key)
                 if not current or line is None:
                     continue
@@ -296,6 +378,7 @@ def service_entries(repo_root: Path) -> list[VersionSourceEntry]:
                         config_path=config_path,
                         line=line,
                         image=config.get("image", "") if key == DEFAULT_KEY else "",
+                        rewrites=config.get("architecture_tags"),
                         repository=str(config.get("repository", ""))
                         if key == REF_KEY
                         else "",
@@ -325,20 +408,34 @@ def _ref_resolves(entry: VersionSourceEntry, ref: str) -> bool:
     return bool(resolved)
 
 
+def _newest(entry: VersionSourceEntry, repo_root: Path) -> str | None:
+    source = entry.source
+    if source.get("type") == RELEASE_COMMIT:
+        return release_commit(
+            str(source["repository"]), str(source["template"]), entry.current
+        )
+    return newer_version(
+        entry.current,
+        candidates(entry, repo_root),
+        assembled=bool(source.get("template")),
+    )
+
+
+def _lacks_image(entry: VersionSourceEntry, version: str) -> bool:
+    tags = [version, *architecture_tags(version, entry.rewrites).values()]
+    return any(manifest_exists(entry.image, tag) is False for tag in tags)
+
+
 def outdated(
     entries: Iterable[VersionSourceEntry], repo_root: Path
 ) -> list[VersionSourceUpdate]:
     """Return one update per entry whose source offers a newer version."""
     updates: list[VersionSourceUpdate] = []
     for entry in entries:
-        newest = newer_version(
-            entry.current,
-            candidates(entry, repo_root),
-            assembled=bool(entry.source.get("template")),
-        )
+        newest = _newest(entry, repo_root)
         if not newest:
             continue
-        if entry.image and manifest_exists(entry.image, newest) is False:
+        if entry.image and _lacks_image(entry, newest):
             continue
         if entry.repository and not _ref_resolves(entry, newest):
             continue

@@ -20,20 +20,34 @@ from __future__ import annotations
 import functools
 import re
 import unittest
+from typing import TYPE_CHECKING, Any
 
 from ansible.parsing.dataloader import DataLoader
 from ansible.plugins.filter.core import to_bool
 from ansible.template import Templar
 from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 
+from tests.utils.role.coturn import is_denied
 from utils.cache.files import read_text
 from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
 
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 ROLE = PROJECT_ROOT / "roles/web-svc-coturn"
 TEMPLATE = ROLE / ROLE_FILE_TEMPL_COMPOSE
 VARS = ROLE / ROLE_FILE_VARS_MAIN
+NETWORK_CIDR_VARS = (
+    "NETWORK_LOOPBACK_CIDR",
+    "NETWORK_LOOPBACK_IPV6_CIDR",
+    "NETWORK_PRIVATE_CIDRS",
+    "NETWORK_INTERNAL_CIDRS",
+    "NETWORK_INTERNAL_IPV6_CIDRS",
+    "NETWORK_SPECIAL_PURPOSE_CIDRS",
+    "NETWORK_NON_PUBLIC_CIDRS",
+)
 
 IP4 = "198.51.100.7"
 IP6 = "2001:db8:1::2"
@@ -51,6 +65,8 @@ RESOLVED = (
     "COTURN_RELAY_IP",
     "COTURN_ADDRESSES_PINNED",
     "COTURN_LISTENING_IPS",
+    "COTURN_DENIED_PEER_RANGES",
+    "COTURN_RELAY_PORT_END",
 )
 
 STUBBED = {
@@ -62,7 +78,7 @@ STUBBED = {
     "COTURN_STUN_TURN_PORT": 3481,
     "COTURN_STUN_TURN_PORT_TLS": 5351,
     "COTURN_RELAY_PORT_START": 20000,
-    "COTURN_RELAY_PORT_END": 39999,
+    "COTURN_RELAY_RANGE_END": 39999,
     "COTURN_TLS_ENABLED": True,
     "COTURN_TLS_CERT_PATH": "/etc/coturn/cert.pem",
     "COTURN_TLS_KEY_PATH": "/etc/coturn/key.pem",
@@ -70,7 +86,7 @@ STUBBED = {
 }
 
 INCLUDES = {
-    "roles/sys-svc-compose/templates/base.yml.j2": "services:\n",
+    "roles/sys-svc-compose/templates/base.yml.j2": "services:\n\n",
     "roles/sys-svc-container/templates/base.yml.j2": "",
 }
 
@@ -78,15 +94,23 @@ _HEALTHCHECK = re.compile(r"turnutils_stunclient -p \d+ (\S+) \|\| nc -z (\S+) \
 
 
 @functools.cache
+def _network_vars() -> dict:
+    """
+    Returns:
+        The variables of ``group_vars/all/08_networks.yml``, loaded once and
+        never mutated.
+    """
+    return DataLoader().load_from_file(
+        str(PROJECT_ROOT / "group_vars/all/08_networks.yml"), trusted_as_template=True
+    )
+
+
 def _network_defaults() -> dict:
     """
     Returns:
-        The ``defaults_networks`` of ``group_vars/all/08_networks.yml``, loaded
-        once and never mutated.
+        The ``defaults_networks`` of ``group_vars/all/08_networks.yml``.
     """
-    return DataLoader().load_from_file(
-        str(PROJECT_ROOT / "group_vars/all/08_networks.yml")
-    )["defaults_networks"]
+    return _network_vars()["defaults_networks"]
 
 
 def render(
@@ -96,6 +120,9 @@ def render(
     facts: dict | None = None,
     mode: str = "compose",
     network: str = "host",
+    peers: tuple[str, ...] = (),
+    lookup: Callable[..., Any] = lambda *_args, **_kwargs: "",
+    **stubs: Any,
 ) -> str:
     """The coturn compose file for one deployment.
 
@@ -105,17 +132,27 @@ def render(
         facts: the host's ``ansible_facts``; ``None`` means a host owning ``OWNED``.
         mode: ``DEPLOYMENT_MODE``.
         network: ``services.coturn.network_mode``.
+        peers: ``COTURN_ALLOWED_PEER_IPS``.
+        lookup: answers the template's lookups; every one is empty by default.
+        stubs: role variables that replace their ``STUBBED`` value.
     """
+    stubbed = {**STUBBED, **stubs}
     inputs = {
         "networks": {"internet": {"ip4": ip4, "ip6": ip6, "dns": ""}},
         "defaults_networks": _network_defaults(),
         "ansible_facts": OWNED if facts is None else facts,
         "DEPLOYMENT_MODE": mode,
         "IS_COMPOSE_MODE": mode == "compose",
+        "IS_SWARM_MODE": mode == "swarm",
         "COTURN_NETWORK_MODE": network,
+        "COTURN_ALLOWED_PEER_IPS": list(peers),
     }
     declared = DataLoader().load_from_file(str(VARS), trusted_as_template=True)
-    templar = Templar(loader=DataLoader(), variables={**declared, **inputs})
+    ranges = {name: _network_vars()[name] for name in NETWORK_CIDR_VARS}
+    templar = Templar(
+        loader=DataLoader(),
+        variables={**ranges, **declared, **stubbed, **inputs},
+    )
     values = {name: templar.template(declared[name]) for name in RESOLVED}
 
     env = Environment(
@@ -126,9 +163,9 @@ def render(
         loader=DictLoader(INCLUDES),
     )
     env.filters["bool"] = to_bool
-    env.globals["lookup"] = lambda *_args, **_kwargs: ""
+    env.globals["lookup"] = lookup
     return env.from_string(read_text(str(TEMPLATE))).render(
-        **STUBBED, **inputs, **values
+        **stubbed, **inputs, **values
     )
 
 
@@ -138,6 +175,71 @@ def listening(rendered: str) -> list[str]:
 
 def relay(rendered: str) -> list[str]:
     return re.findall(r"--relay-ip=(\S+)", rendered)
+
+
+class TestPeersOutsideTheInternetAreDenied(unittest.TestCase):
+    def test_every_non_public_range_is_denied(self) -> None:
+        rendered = render()
+        for peer in (
+            "0.0.0.1",
+            "10.192.3.4",
+            "100.64.0.1",
+            "127.0.0.1",
+            "169.254.169.254",
+            "172.17.0.1",
+            "192.0.0.8",
+            "192.168.1.1",
+            "198.18.0.1",
+            "240.0.0.1",
+            "::1",
+            "::ffff:127.0.0.1",
+            "64:ff9b::a00:1",
+            "64:ff9b:1::a00:1",
+            "2002:a00:1::1",
+            "fd12:3456:789a::1",
+            "fe80::1",
+        ):
+            with self.subTest(peer=peer):
+                self.assertTrue(is_denied(rendered, peer))
+
+    def test_public_peers_stay_reachable(self) -> None:
+        rendered = render()
+        for peer in ("198.51.100.20", "2606:4700:4700::1111"):
+            with self.subTest(peer=peer):
+                self.assertFalse(is_denied(rendered, peer))
+
+    def test_every_mode_carries_the_denylist(self) -> None:
+        for mode, network in (
+            ("compose", "host"),
+            ("compose", "bridge"),
+            ("swarm", "host"),
+        ):
+            with self.subTest(mode=mode, network=network):
+                self.assertTrue(
+                    is_denied(render(mode=mode, network=network), "10.0.0.1")
+                )
+
+
+class TestDeclaredMediaPeersAreAllowed(unittest.TestCase):
+    def test_no_peer_is_allowed_by_default(self) -> None:
+        self.assertEqual(re.findall(r"--allowed-peer-ip=(\S+)", render()), [])
+
+    def test_each_declared_peer_is_allowed_alone(self) -> None:
+        for peers in (("192.168.41.250",), ("192.168.41.250", "192.168.42.7")):
+            with self.subTest(peers=peers):
+                rendered = render(peers=peers)
+                self.assertEqual(
+                    tuple(re.findall(r"--allowed-peer-ip=(\S+)", rendered)), peers
+                )
+                self.assertTrue(is_denied(rendered, "192.168.41.11"))
+
+    def test_tcp_relay_is_off(self) -> None:
+        self.assertIn(
+            "--no-tcp-relay",
+            render(peers=("192.168.41.250",)).split(),
+            "an allowed media peer must not expose its TCP control ports "
+            "through an RFC 6062 relay",
+        )
 
 
 class TestOwnedAddressesArePinned(unittest.TestCase):

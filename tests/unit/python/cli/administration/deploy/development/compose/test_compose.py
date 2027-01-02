@@ -11,6 +11,26 @@ from cli.administration.deploy.development.compose import Compose
 from utils.cache import pin
 
 
+class TestComposeRunLimit(unittest.TestCase):
+    def _run(self, limit_s: int | None) -> subprocess.CompletedProcess:
+        compose = Compose(repo_root=Path("/"), distro="arch")
+        with (
+            patch.object(compose, "_base_env", return_value=dict(os.environ)),
+            patch(
+                "cli.administration.deploy.development.compose.compose_argv",
+                return_value=["sleep"],
+            ),
+        ):
+            return compose.run(["2"], limit_s=limit_s)
+
+    def test_a_command_past_its_limit_is_given_up(self) -> None:
+        with self.assertRaises(subprocess.TimeoutExpired):
+            self._run(1)
+
+    def test_a_command_without_a_limit_ends_by_itself(self) -> None:
+        self.assertEqual(self._run(None).returncode, 0)
+
+
 class TestComposeUpRetries(unittest.TestCase):
     def _compose(self) -> Compose:
         return Compose(repo_root=Path("/tmp/infinito-nexus"), distro="arch")

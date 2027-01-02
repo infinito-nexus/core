@@ -79,7 +79,7 @@ START_STACKS = {
         "test-runner", "long-lived", (), ("check",), ("rest",), "deploy"
     ),
 }
-TARGET_VOLUME_SITE = "cli/administration/deploy/development/target.py"
+TARGET_VOLUME_SITE = "cli/administration/deploy/development/target_service.py"
 CODE_WRAPPER = "scripts/tests/code/wrapper.sh"
 VOLUME_SOURCES = {
     "cli/a.py": 'compose.run(["rm", "--stop", "--volumes", SERVICE])\n',

@@ -46,6 +46,20 @@ Required var:
 
 - `stream_relay`: one entry of `lookup('stream_relay_networks')`, with `name`, `subnet` and `stack`.
 
+### `create/media.yml`: a media network
+
+The swarm deploy handler includes it for every network `lookup('media_networks')` returns, on the provider and on each consumer, so whichever stack deploys first finds the network.
+A media network is a bridge on the stack host with swarm scope, named `<entity>-media`.
+Swarm keeps the subnet of such a bridge per node, so the tasks first create `<entity>-media-config`, a network that holds settings only, and then the bridge from it.
+`docker network inspect` shows no subnet for a network that holds settings only, so its label `nexus.infinito.subnet` names the subnet, and the drift check reads that label.
+Its subnet is the provider's `overlay.media_net.subnet` from the role subnet pool.
+It carries no label of a stack, because Docker refuses every setting of its own on a network that takes them from another one, so `docker stack rm` leaves it in place.
+A network of either name with another driver, scope or subnet fails the deploy; a probe that fails fails it too.
+
+Required var:
+
+- `media_net`: one entry of `lookup('media_networks')`, with `name` and `subnet`.
+
 ## Decision rule 📌
 
 Pick `routine.yml` when "create network → compose-up immediately" is the entire pre-condition chain.

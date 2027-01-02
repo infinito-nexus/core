@@ -53,6 +53,13 @@ joomla:
       enabled: true
   image: joomla
   version: 6.2.2-php8.3-apache
+  update:
+    key: upgrade.bridges.0.version
+    type: registry_tags
+    image: joomla
+    match: "5.4."
+    checksum_key: upgrade.bridges.0.sha256
+    checksum_url: "https://github.com/joomla/joomla-cms/releases/download/{version}/Joomla_{version}-Stable-Update_Package.tar.gz"
   upgrade:
     bridges:
       - version: 5.4.9

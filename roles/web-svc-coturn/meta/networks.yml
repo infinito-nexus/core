@@ -2,3 +2,10 @@
 meshes: []
 local:
   subnet: 192.168.68.0/24
+overlay:
+  modes: [swarm]
+  consumer:
+    kind: services_flags
+    flags: [enabled, shared, media]
+  media_net:
+    subnet: 192.168.105.240/28

@@ -1,14 +1,3 @@
 ---
 btrfs-tools:
-  Archlinux:
-    - btrfs-progs
-  Debian:
-    - btrfs-progs
-  RedHat:
-    - btrfs-progs
-  batch: false
-  centos:
-    names:
-      - btrfs-progs
-    repo:
-      bootstrap_package: epel-release
+  shared: true

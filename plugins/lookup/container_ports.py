@@ -50,13 +50,17 @@ Keys:
 ``publish``
     ``ephemeral`` publishes the container port on a host port docker picks, for
     a service addressed only through the compose network.
+``count``
+    Publish only the first ``count`` ports of a declared ``{start, end}`` range;
+    a range that holds fewer is published whole.
 ``application_id``
     The application whose ``services.<service>.ports`` the term reads; omit to
     read the call's application. A stream relay publishes another
     application's port this way, as ``lookup('stream_relay_ports')`` returns.
 
 A declared value that is a ``{start, end}`` mapping renders as ``start-end`` on
-both sides, so a relay range needs no special term.
+both sides, so a relay range needs no special term. In ``mode: host`` it renders
+one block per port, because the long form of a stack file takes integers only.
 
 In the effective swarm mode (``compose_mode_force`` or ``DEPLOYMENT_MODE``) a
 ``ports`` term that carries an ``ip`` and resolves ``ports.local`` is not
@@ -100,6 +104,7 @@ _TERM_KEYS = frozenset(
         "container",
         "mode",
         "publish",
+        "count",
         "application_id",
     }
 )
@@ -120,6 +125,39 @@ def _rendered(value: Any) -> str:
             return ""
         return f"{_as_str(start)}-{_as_str(end)}"
     return _as_str(value)
+
+
+def _count_of(value: Any) -> int | None:
+    """The ``count`` key as a number, None when the term declares none."""
+    if value is None:
+        return None
+    try:
+        count = int(value)
+    except (TypeError, ValueError):
+        count = 0
+    if count < 1:
+        raise AnsibleError(
+            f"container_ports: count must be a positive number, got {value!r}"
+        )
+    return count
+
+
+def _single_ports(ports: str) -> list[int]:
+    """Every port of a rendered ``port`` or ``start-end`` value, in order."""
+    start, _, end = ports.partition("-")
+    return list(range(int(start), int(end or start) + 1))
+
+
+def _first_ports(ports: str, count: int | None) -> str:
+    """
+    Args:
+        ports: a rendered ``port`` or ``start-end`` value.
+        count: how many ports to keep from the start; None keeps all.
+    """
+    if count is None or "-" not in ports:
+        return ports
+    kept = _single_ports(ports)[:count]
+    return f"{kept[0]}-{kept[-1]}" if len(kept) > 1 else str(kept[0])
 
 
 def _transports_of(term: Mapping) -> list[str]:
@@ -167,6 +205,7 @@ def _normalised(term: Any) -> dict[str, Any]:
         "container": _as_str(term.get("container")) or "internal",
         "mode": _as_str(term.get("mode")) or "ingress",
         "publish": _as_str(term.get("publish")),
+        "count": _count_of(term.get("count")),
         "application_id": _as_str(term.get("application_id")),
     }
     if not normalised["service"] or not normalised["protocol"]:
@@ -217,13 +256,20 @@ def _onion_backend(backends: Any, owner: str, service: str, published: str) -> b
 
 
 def _host_lines(published: str, container: str, transport: str, ip: str) -> list[str]:
-    lines = [
-        f"  - target: {container}",
-        f"    published: {published}",
-        f"    protocol: {transport or 'tcp'}",
-        "    mode: host",
-    ]
-    return [*lines, f"    host_ip: {ip}"] if ip else lines
+    lines: list[str] = []
+    for host_port, target in zip(
+        _single_ports(published), _single_ports(container), strict=True
+    ):
+        lines.extend(
+            [
+                f"  - target: {target}",
+                f"    published: {host_port}",
+                f"    protocol: {transport or 'tcp'}",
+                "    mode: host",
+                *([f"    host_ip: {ip}"] if ip else []),
+            ]
+        )
+    return lines
 
 
 class LookupModule(LookupBase):
@@ -321,10 +367,14 @@ class LookupModule(LookupBase):
                 protocol,
                 required=term["publish"] != "ephemeral",
             )
+            published = _first_ports(published, term["count"])
             if term["container"] == "same":
                 container = published
             else:
-                container = _port(owner, service, "internal", protocol, required=True)
+                container = _first_ports(
+                    _port(owner, service, "internal", protocol, required=True),
+                    term["count"],
+                )
             for transport in transports:
                 if mode == "host":
                     lines.extend(

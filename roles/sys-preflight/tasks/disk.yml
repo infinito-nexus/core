@@ -10,6 +10,7 @@
   ansible.builtin.include_tasks: room.yml
   when:
     - DEPLOY_IS_UPDATE | bool
+    - STORAGE_CONSTRAINED | bool
     - preflight_container_cli.stat.exists
 
 - name: "🛫 Judge the room on / and on the docker root directory"

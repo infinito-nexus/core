@@ -1,6 +1,7 @@
 """Per: subnets declared per-role under
-``meta/networks.yml.local.subnet`` and ``overlay.stream_relay.subnet`` MUST
-be valid, unique, and non-overlapping across the role tree."""
+``meta/networks.yml.local.subnet``, ``overlay.stream_relay.subnet`` and
+``overlay.media_net.subnet`` MUST be valid, unique, and non-overlapping across
+the role tree."""
 
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ import unittest
 
 from utils.cache.yaml import load_yaml_any
 from utils.meta.scan import iter_subnets
-from utils.networks.attachments import STREAM_RELAY
+from utils.networks import MEDIA_NET, STREAM_RELAY
 from utils.roles.mapping import ROLE_FILE_META_NETWORKS
 
 
@@ -30,10 +31,13 @@ class TestNetworksUniqueValidAndMapped(unittest.TestCase):
                 continue
             networks_data = load_yaml_any(str(networks_file)) or {}
             overlay = networks_data.get("overlay")
-            relay = overlay.get(STREAM_RELAY) if isinstance(overlay, dict) else None
+            dedicated = overlay if isinstance(overlay, dict) else {}
             pinned = (
                 (role_path.name, networks_data.get("local")),
-                (f"{role_path.name}:{STREAM_RELAY}", relay),
+                *(
+                    (f"{role_path.name}:{key}", dedicated.get(key))
+                    for key in (STREAM_RELAY, MEDIA_NET)
+                ),
             )
             for owner, block in pinned:
                 if not isinstance(block, dict):
@@ -48,10 +52,16 @@ class TestNetworksUniqueValidAndMapped(unittest.TestCase):
                         f"Invalid subnet for '{owner}': {subnet!r} ({exc})"
                     ) from exc
 
-    def test_a_stream_relay_subnet_is_checked_and_allocated_like_a_role_subnet(self):
-        owner = f"svc-db-openldap:{STREAM_RELAY}"
-        self.assertIn(owner, self.role_to_subnet)
-        self.assertEqual(dict(iter_subnets())[owner], self.role_to_subnet[owner])
+    def test_a_dedicated_subnet_is_checked_and_allocated_like_a_role_subnet(self):
+        for owner in (
+            f"svc-db-openldap:{STREAM_RELAY}",
+            f"web-svc-coturn:{MEDIA_NET}",
+        ):
+            with self.subTest(owner=owner):
+                self.assertIn(owner, self.role_to_subnet)
+                self.assertEqual(
+                    dict(iter_subnets())[owner], self.role_to_subnet[owner]
+                )
 
     def test_unique_subnets(self):
         seen: dict[ipaddress.IPv4Network, str] = {}

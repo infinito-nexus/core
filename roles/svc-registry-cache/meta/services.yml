@@ -52,6 +52,10 @@ cache:
   proxy:
     remote_url: "https://registry-1.docker.io" # nocheck: url
   max_idle_days: 30
+  update:
+    key: multi_proxy.version
+    type: registry_tags
+    image: rpardini/docker-registry-proxy
   multi_proxy:
     image: rpardini/docker-registry-proxy
     version: 0.8.0
@@ -129,15 +133,18 @@ test:
   shared: false
   vendor_images:
     - image: ghcr.io/jwilder/dockerize
+      # nocheck: unwatched-version  pulled by tag and digest to prove a cache hit, never deployed, so any published build serves
       version: v0.17.1
       digest: sha256:87850d910d44ed2ea7796e329bcd23322803bfcb77ef1899c7318b6489684a7d
     - image: quay.io/prometheus/busybox
       version: glibc
       digest: sha256:24ddbcde50e9735cbc9bc44db50711f70394c14e4c755517902053bd8715ab4a
     - image: mcr.microsoft.com/oss/kubernetes/pause
+      # nocheck: unwatched-version  pulled by tag and digest to prove a cache hit, never deployed, so any published build serves
       version: "3.10"
       digest: sha256:2b5d81a9d7f04299f45ed1b6822de018188f463914fcbf5592f39087c9adead1
     - image: registry.gitlab.com/gitlab-org/build/cng/cfssl-self-sign
+      # nocheck: unwatched-version  pulled by tag and digest to prove a cache hit, never deployed, so any published build serves
       version: v19.7.0
       digest: sha256:ce7db340da6de17d943806f45983bb1119879d4eab591c36b710fdce9805c19e
 

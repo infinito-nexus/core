@@ -213,12 +213,13 @@ networks:
     subnet: 192.168.101.112/28        # required; CIDR of the role's docker network
     dns_resolver: 192.168.102.29      # optional, only when a fixed DNS resolver IP is needed (today: mailu)
     outside_pool: true                # optional, only when something outside the repository pins the subnet outside NETWORK_ROLE_SUBNET_POOL (today: bigbluebutton, openpost)
+    turn_peer_host: 250               # optional, only for a media server coturn relays to: host number of its fixed address in the subnet (today: nextcloud)
     former_project: github-runner     # optional, only when an older release started the stack under another compose project; the pre-flight then recreates its network (today: runner)
 ```
 
 The role's name is implied by the path.
 There is NO `web-app-<role>` key inside the file.
-The materialised path is `applications.<role>.networks.local.{subnet,dns_resolver,outside_pool,former_project}`.
+The materialised path is `applications.<role>.networks.local.{subnet,dns_resolver,outside_pool,turn_peer_host,former_project}`.
 `NETWORK_ROLE_SUBNET_EXCEPTION_ROLES` collects every role that sets `outside_pool` through `lookup('role_subnet_exceptions')`.
 
 ## Per-Entity Ports: `meta/services.yml.<entity>.ports` 🚪

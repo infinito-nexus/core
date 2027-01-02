@@ -64,9 +64,15 @@ fediwall:
   image: nginx
   version: 1.31.11-alpine
   custom: true
+  update:
+    key: upstream.version
+    type: git_tags
+    repository: https://github.com/defnull/fediwall.git
+    match: v
+    strip: true
   upstream:
     version: "1.4.0"
-    tarball_url: "https://github.com/defnull/fediwall/releases/download/v1.4.0/fediwall-1.4.0.tgz"
+    tarball_url: "https://github.com/defnull/fediwall/releases/download/v{{ lookup('config', 'web-app-fediwall', 'services.fediwall.upstream.version') }}/fediwall-{{ lookup('config', 'web-app-fediwall', 'services.fediwall.upstream.version') }}.tgz"
   fediverse_siblings:
     - web-app-mastodon
     - web-app-pixelfed

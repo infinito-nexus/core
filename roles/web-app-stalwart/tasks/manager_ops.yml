@@ -41,6 +41,10 @@
 - name: ⏳ Wait for Stalwart database and management API
   include_tasks: 01_wait_for_api.yml
 
+- name: "🧹 Leave the Keycloak directory before anything reloads the settings"
+  include_tasks: oidc_off.yml
+  when: not (STALWART_SSO_ENABLED | bool)
+
 - name: "📣 Send Stalwart's log to the container output"
   include_tasks: tracing.yml
 

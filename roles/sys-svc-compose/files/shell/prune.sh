@@ -28,6 +28,7 @@ if root="$(container info --format '{{.DockerRootDir}}' 2>/dev/null)" &&
     echo "Docker data root ${root} has ${free} MiB free, above ${repeat_below_percent}% of the ${last_free_mib} MiB the last prune of this run kept: prune skipped"
     exit 0
   fi
+  echo "Docker data root ${root} had ${free} MiB free before the prune"
 fi
 
 container container prune -f || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
@@ -37,6 +38,10 @@ container volume prune -f || true  # nocheck: shell-or-true -- grandfathered: wo
 container buildx prune -af || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 container builder prune -af || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 
-if [ -n "${root}" ] && kept="$(free_mib "${root}")" && [ -n "${kept}" ] && [ "${kept}" -lt "${floor_mib}" ]; then
-  echo "Docker data root ${root} kept ${kept} MiB free after the prune, below the ${floor_mib} MiB floor"
+if [ -n "${root}" ] && kept="$(free_mib "${root}")" && [ -n "${kept}" ]; then
+  if [ "${kept}" -lt "${floor_mib}" ]; then
+    echo "Docker data root ${root} kept ${kept} MiB free after the prune, below the ${floor_mib} MiB floor"
+  else
+    echo "Docker data root ${root} has ${kept} MiB free after the prune"
+  fi
 fi

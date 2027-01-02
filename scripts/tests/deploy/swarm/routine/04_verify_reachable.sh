@@ -7,12 +7,12 @@ source "${SCRIPT_DIR}/../utils/_context.sh"
 
 mapfile -t PORTS < <(
 	docker exec "${MGR}" docker service inspect "${SERVICE_NAME}" \
-		--format '{{ range .Endpoint.Ports }}{{ .PublishedPort }}{{ "\n" }}{{ end }}' 2>/dev/null |
-		grep -v '^$' || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
+		--format '{{ range .Endpoint.Ports }}{{ .PublishedPort }}/{{ .Protocol }}{{ "\n" }}{{ end }}' 2>/dev/null |
+		sed -n 's,/tcp$,,p'
 )
 
 if [ "${#PORTS[@]}" -eq 0 ]; then
-	echo "${SERVICE_NAME}: no published ports, skipping reachability probe"
+	echo "${SERVICE_NAME}: no published TCP ports, skipping reachability probe"
 	exit 0
 fi
 

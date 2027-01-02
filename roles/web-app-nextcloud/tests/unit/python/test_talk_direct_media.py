@@ -64,8 +64,10 @@ JANUS_BRIDGE = (
     + """
     expose:
       - "<NEXTCLOUD_HPB_JANUS_PORT>"
-    <lookup container_networks () {'own_network_only': True, 'provider_self_alias': False}>"""
+    <lookup container_networks () {'media': True, 'own_network_only': True, 'provider_self_alias': False}>"""
 )
+
+PINNED = " {'nextcloud': {'ipv4_address': <NEXTCLOUD_HPB_JANUS_TURN_PEER>}}"
 
 DIRECT_PORT = (
     '    ports:\n      - "203.0.113.7:61000-61999:61000-61999/udp"\n    expose:'
@@ -146,6 +148,17 @@ def _bool(value):
     return str(value).strip().lower() in {"y", "yes", "true", "on", "1"}
 
 
+FILTERS = {
+    "bool": _bool,
+    "to_json": json.dumps,
+    "path_join": lambda parts: "/".join(str(part) for part in parts),
+    "from_yaml": lambda block: {"block": block},
+    "combine": lambda base, extra, recursive: {**base, **extra},
+    "to_nice_yaml": lambda data, indent: f"{data['block']} {data['networks']}",
+    "dirname": lambda value: f"<dirname {value}>",
+}
+
+
 def _render(template_text: str, *, direct: bool, mode: str, network: str) -> str:
     applications = {"web-app-nextcloud": {"services": SERVICES}}
     env = Environment(
@@ -168,12 +181,10 @@ def _render(template_text: str, *, direct: bool, mode: str, network: str) -> str
         undefined=_Marker,
         autoescape=select_autoescape(default_for_string=False),
     )
-    env.filters["bool"] = _bool
-    env.filters["to_json"] = json.dumps
-    env.filters["path_join"] = lambda parts: "/".join(str(part) for part in parts)
-    env.filters["dirname"] = lambda value: f"<dirname {value}>"
+    env.filters.update(FILTERS)
     variables = {
         "application_id": "web-app-nextcloud",
+        "entity_name": "nextcloud",
         "NEXTCLOUD_PROXY_SERVICE": "proxy",
         "NEXTCLOUD_SERVICE": "nextcloud",
         "NEXTCLOUD_CRON_SERVICE": "cron",
@@ -248,9 +259,10 @@ def _cells():
 def _expected_janus(cell) -> str:
     if cell["mode"] == "compose" and cell["network"] == "host":
         return JANUS_HOST
+    bridge = JANUS_BRIDGE + (PINNED if cell["mode"] == "compose" else "")
     if cell["direct"]:
-        return JANUS_BRIDGE.replace("    expose:", DIRECT_PORT)
-    return JANUS_BRIDGE
+        return bridge.replace("    expose:", DIRECT_PORT)
+    return bridge
 
 
 def _template() -> str:

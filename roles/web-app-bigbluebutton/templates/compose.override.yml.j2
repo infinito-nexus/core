@@ -101,6 +101,10 @@ services:
       --realm=${DOMAIN}
       --fingerprint
       --no-multicast-peers
+      --no-tcp-relay
+{% for denied_peer_range in BBB_DENIED_PEER_RANGES %}
+      --denied-peer-ip={{ denied_peer_range }}
+{% endfor %}
       --no-cli
       --external-ip=${EXTERNAL_IPv4}
       --min-port={{ BBB_RELAY_PORT_START }}

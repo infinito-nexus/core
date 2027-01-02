@@ -31,6 +31,8 @@ if args[0] == "info":
 elif "prune" in args:
     with (base / "prunes").open("a") as prunes:
         prunes.write(" ".join(args[:2]) + "\\n")
+    print("deleted: sha256:" + "0f" * 32)
+    print("f0" * 32)
 """
 FAKE_DF = """\
 #!{python}
@@ -168,6 +170,16 @@ class TestDisk(unittest.TestCase):
                 result, _ = _check(before=FULL, after=ROOMY, settling=settling)
                 self.assertEqual(result.returncode == 0, passes, result.stdout)
                 self.assertEqual("92 % full" in result.stdout, not passes)
+
+    def test_the_log_shows_the_free_space_before_and_after_the_prune(self) -> None:
+        for after in (ROOMY, FULL):
+            with self.subTest(after=after):
+                result, _ = _check(before=FULL, after=after)
+                self.assertIn("12200 MiB free before the prune", result.stdout)
+                self.assertIn(
+                    f"{after['free_mib']} MiB free after the prune", result.stdout
+                )
+                self.assertNotIn("0f0f", result.stdout)
 
     def test_a_host_with_room_keeps_its_docker_data(self) -> None:
         result, prunes = _check(before=ROOMY, after=ROOMY)

@@ -112,7 +112,11 @@ and sends no password update, so an account that already exists keeps the
 credentials it holds.
 
 With SSO disabled the role uses the Internal directory and the bot's derived
-account password.
+account password. When an earlier deploy had SSO enabled, the role first takes
+the Keycloak directory out of Stalwart's settings (`tasks/oidc_off.yml`), so
+neither a start nor a reload waits for Keycloak any more. A directory an
+administrator added stays. An account that only a sign-in through Keycloak
+created holds no password until an administrator sets one.
 
 ### First sign-in
 
@@ -132,7 +136,7 @@ Groups and setting stay in Stalwart when SSO is turned off.
 
 `services.stalwart.login.method` declares `sso`, `native` and `2fa`:
 
-- `sso` gates `STALWART_SSO_ENABLED` together with `services.sso.enabled`, so it decides whether the authentication singleton points at the Keycloak OIDC directory (`tasks/06_oidc.yml`) and whether Roundcube logs in over OAuth (`templates/roundcube-oauth.inc.php.j2`). Turning it off on a server that already uses the OIDC directory does not point the singleton back at the Internal directory.
+- `sso` gates `STALWART_SSO_ENABLED` together with `services.sso.enabled`, so it decides whether the authentication singleton points at the Keycloak OIDC directory (`tasks/06_oidc.yml`) and whether Roundcube logs in over OAuth (`templates/roundcube-oauth.inc.php.j2`). Turning it off on a server that already uses the OIDC directory points the singleton back at the Internal directory and removes the Keycloak directory (`tasks/oidc_off.yml`).
 - `native` is the Internal directory password. Under SSO it only steers Roundcube: `oauth_login_redirect` sends the sign-in straight to Keycloak while `native` is off and shows the password form next to the SSO button while it is on. Without SSO the Internal directory is the only sign-in, so the stack guard [`tasks/utils/stack/guard.yml`](tasks/utils/stack/guard.yml) refuses `native: false` there.
 - `2fa` is the TOTP second factor accounts enrol in the WebUI Account Manager. Stalwart offers it only under the Internal directory and has no server switch for it, so the stack guard refuses a value that differs from "SSO off". Stalwart cannot require the second factor either, so `login.method.2fa.enforced` only offers it here.
 - **Break-glass:** the recovery admin `STALWART_ADMIN_USER` always signs in through Stalwart's own form at `/account/login`, with and without SSO; `tests/e2e/playwright/test-login-native.js` proves it in every mode.

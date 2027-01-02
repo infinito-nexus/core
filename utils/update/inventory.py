@@ -179,7 +179,8 @@ def source_pins(repo_root: Path) -> list[Pin]:
     Returns:
         Every pin that names its upstream in an ``update:`` block. Its source
         writes the value, so a release number stays fixed even on a branch
-        named after it and moves with the pins sharing that source.
+        named after it and moves with the pins sharing that source, and so
+        does the commit of a release.
     """
     return [
         Pin(
@@ -187,7 +188,8 @@ def source_pins(repo_root: Path) -> list[Pin]:
             path=entry.config_path,
             line=entry.line,
             value=entry.current,
-            moving=not is_semver(entry.current),
+            moving=not is_semver(entry.current)
+            and entry.source.get("type") != source.RELEASE_COMMIT,
             tags=functools.partial(source.candidates, entry, repo_root),
         )
         for entry in source.collect_entries(repo_root)

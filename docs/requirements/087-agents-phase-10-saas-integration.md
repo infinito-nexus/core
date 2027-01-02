@@ -2,7 +2,7 @@
 
 ## User Story
 
-As an operator, I want the agents bundle deployed together with every app of the deploy matrix and the agents' end-to-end chains proven locally through act with local models only, so that the first CI deploy of `feature/agents` starts from a stack that is already green on the developer machine.
+As an operator, I want every app and variant the agents bundle deploys tested together with the agents and the agents' end-to-end chains proven locally through act with local models only, so that the first CI deploy of `feature/agents` starts from a stack that is already green on the developer machine.
 
 ## Scope
 
@@ -16,7 +16,7 @@ As an operator, I want the agents bundle deployed together with every app of the
 ### Local setup and integration workflows
 
 - [ ] `inventories/bundles/servers/agents/` deploys the complete agent infrastructure against localhost with `make compose-deploy`, and its README describes how.
-- [ ] `call-test-agents-saas.yml` deploys every app of the `call-test-deploy.yml` matrix together with the agents bundle, runs every Playwright spec of the deployed app and every agent scenario with local models only; the CI runs the matrix in parallel, and `make agents-integration` runs the same file through act one app after the other.
+- [ ] `call-test-agents-saas.yml` has a row for every app and variant the agents bundle deploys, deploys the part of the bundle that holds it, runs every Playwright spec of the deployed app and, on the part that deploys the agents, every agent scenario with local models only; the CI runs the matrix in parallel, and `make agents-integration` runs the same file through act one app after the other.
 - [ ] `call-test-agents-saas.yml` runs nightly and on manual dispatch, and is a required check before `feature/agents` merges into `main`; phase pull requests into `feature/agents` are gated only by their own criteria.
 - [ ] No request of a `call-test-agents-saas.yml` run reaches an external model provider (gateway log).
 - [ ] Only the end-to-end scenarios, the `judge_answers` negative control and the Claude Code path call a live model, and that model supports tool calling.

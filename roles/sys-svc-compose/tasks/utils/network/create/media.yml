@@ -1,0 +1,88 @@
+---
+- name: "🔍 List networks named '{{ media_net.name }}'"
+  ansible.builtin.command:
+    argv:
+      - container
+      - network
+      - ls
+      - --filter
+      - "name={{ media_net.name }}"
+      - --format
+      - "{{ '{{json .}}' }}"
+  register: sys_svc_compose_media_ls
+  changed_when: false
+
+- name: "🔎 Note which parts of '{{ media_net.name }}' exist"
+  ansible.builtin.set_fact:
+    sys_svc_compose_media_present: >-
+      {{ sys_svc_compose_media_ls.stdout_lines | map('from_json') | map(attribute='Name')
+         | select('in', [media_net.name, media_net.name ~ '-config']) | list }}
+
+- name: "🔎 Check the existing parts of '{{ media_net.name }}'"
+  when: sys_svc_compose_media_present | length > 0
+  vars:
+    sys_svc_compose_media_parts: "{{ sys_svc_compose_media_inspect.stdout | from_json }}"
+  block:
+    - name: "🔍 Inspect the parts of '{{ media_net.name }}'"
+      ansible.builtin.command:
+        argv: "{{ ['container', 'network', 'inspect'] + sys_svc_compose_media_present }}"
+      register: sys_svc_compose_media_inspect
+      changed_when: false
+
+    - name: "🛑 Fail on drift of the settings of '{{ media_net.name }}'"
+      ansible.builtin.assert:
+        that:
+          - item.ConfigOnly | bool
+          - (item.Labels or {}).get('nexus.infinito.subnet') == media_net.subnet
+        fail_msg: >-
+          Network '{{ item.Name }}' exists but holds no settings for a bridge on
+          {{ media_net.subnet }}. Remove the stacks on '{{ media_net.name }}', then that
+          network and '{{ item.Name }}', and deploy again; the deploy creates them.
+        quiet: true
+      loop: "{{ sys_svc_compose_media_parts | selectattr('Name', 'equalto', media_net.name ~ '-config') | list }}"
+      loop_control:
+        label: "{{ item.Name }}"
+
+    - name: "🛑 Fail on drift of '{{ media_net.name }}'"
+      ansible.builtin.assert:
+        that:
+          - item.Driver == 'bridge'
+          - item.Scope == 'swarm'
+          - (item.ConfigFrom or {}).get('Network') == media_net.name ~ '-config'
+        fail_msg: >-
+          Network '{{ item.Name }}' exists but is no swarm bridge with the settings of
+          '{{ media_net.name }}-config'. Remove the stacks on it, then the network, and
+          deploy again; the deploy creates it.
+        quiet: true
+      loop: "{{ sys_svc_compose_media_parts | selectattr('Name', 'equalto', media_net.name) | list }}"
+      loop_control:
+        label: "{{ item.Name }}"
+
+- name: "✅ Create the settings of '{{ media_net.name }}' on the stack host"
+  ansible.builtin.command:
+    argv: "{{ sys_svc_compose_media_config_argv }}"
+  vars:
+    sys_svc_compose_media_config_argv: >-
+      {{ ['container', 'network', 'create', '--config-only', '--subnet', media_net.subnet,
+          '--label', 'nexus.infinito.subnet=' ~ media_net.subnet]
+         + (['--opt', 'com.docker.network.driver.mtu=' ~ (SYS_DOCKER_DAEMONM_MTU | int)]
+            if SYS_DOCKER_DAEMONM_MTU is defined and SYS_DOCKER_DAEMONM_MTU | int > 0 else [])
+         + [media_net.name ~ '-config'] }}
+  when: (media_net.name ~ '-config') not in sys_svc_compose_media_present
+  changed_when: true
+
+- name: "✅ Create the media bridge '{{ media_net.name }}'"
+  ansible.builtin.command:
+    argv:
+      - container
+      - network
+      - create
+      - --driver
+      - bridge
+      - --scope
+      - swarm
+      - --config-from
+      - "{{ media_net.name }}-config"
+      - "{{ media_net.name }}"
+  when: media_net.name not in sys_svc_compose_media_present
+  changed_when: true

@@ -38,15 +38,20 @@ for _net in ${_occupants}; do
 		--format '{{range .Containers}}{{.Name}} {{end}}' 2>/dev/null)"
 	echo ">>> lab-reclaim: ${_net} holds ${INFINITO_SWARM_LAB_SUBNET}:${_nodes:+ ${_nodes}}"
 
-	if [ -n "${_nodes// /}" ]; then
-		# shellcheck disable=SC2086
-		if ! timeout 300 bash "${_here}/../unmount/nfs_mounts.sh" ${_nodes}; then
+	_lab_nodes="$(docker ps -a --filter "label=${INFINITO_SWARM_TEST_LABEL}" --format '{{.Names}}')"
+	_detach=()
+	for _node in ${_nodes}; do
+		if printf '%s\n' "${_lab_nodes}" | grep -qxF "${_node}"; then
+			_detach+=("${_node}")
+		fi
+	done
+	if [ "${#_detach[@]}" -gt 0 ]; then
+		if ! timeout 300 bash "${_here}/../unmount/nfs_mounts.sh" "${_detach[@]}"; then
 			echo ">>> lab-reclaim: nfs detach reported failures on ${_net}; continuing to removal"
 		fi
 	fi
 	bash "${_here}/../unmount/host_state.sh" "${DIR_VAR_LIB}"
 
-	_lab_nodes="$(docker ps -a --filter "label=${INFINITO_SWARM_TEST_LABEL}" --format '{{.Names}}')"
 	for _node in ${_nodes}; do
 		if ! printf '%s\n' "${_lab_nodes}" | grep -qxF "${_node}"; then
 			echo ">>> lab-reclaim: ${_node} is no lab node; detaching it from ${_net} instead"
