@@ -1,6 +1,6 @@
 """Lookup ``network_ownership``: the docker networks of a host that do not
-belong to their entity, and the own networks the pre-flight or a migration
-recreates.
+belong to their entity, and the networks the pre-flight recreates or a
+migration moves.
 
     {{ lookup('network_ownership', probe, group_names).errors }}
 
@@ -10,7 +10,8 @@ Args:
 
 Returns:
     ``{"errors": [...], "recreatable": [{"name": ..., "owners": [...]}],
-    "relocatable": [...]}`` over every role the deploy may run on the host
+    "relocatable": {name: [subnet, ...]}, "borrowed": {name: [subnet, ...]}}``
+    over every role the deploy may run on the host
     (:func:`utils.roles.invocations.deploy_closure`) that declares
     ``networks.local.subnet``, next to the IPv6 /64 its network renders
     (:func:`utils.networks.lookup_context.context_subnet6`): ``recreatable``
@@ -18,8 +19,10 @@ Returns:
     every declaring role this deploy runs, which a whitelist narrows to its
     ``application_closure``, ``errors`` holds the messages of
     :func:`utils.preflight.networks.ownership_errors` for every other network,
-    and ``relocatable`` names the networks of
-    :func:`utils.preflight.networks.relocatable_networks`.
+    and ``relocatable`` holds the networks of
+    :func:`utils.preflight.networks.relocatable_networks` with the subnets
+    they move to. ``borrowed`` holds the same over the roles the host does not
+    deploy: a consumer creates the network of such a role to join it.
 """
 
 from __future__ import annotations
@@ -128,9 +131,10 @@ class LookupModule(LookupBase):
 
         groups = [str(group) for group in group_names]
         ctx = build_context(self, variables)
+        applications = self._lookup("applications", [], ctx)
         try:
             roles = deploy_closure(
-                self._lookup("applications", [], ctx),
+                applications,
                 groups,
                 project_root=PROJECT_ROOT,
                 host_types=types_from_group_names(groups),
@@ -142,6 +146,10 @@ class LookupModule(LookupBase):
         declared = self._declared(roles, ctx)
         former = self._former(roles, ctx)
         rebuilt = self._rebuilt(roles, ctx)
+        foreign = {str(network.get("Name", "")) for network in networks} - set(declared)
+        borrowed = self._declared(
+            {role for role in applications if entity_name(role) in foreign}, ctx
+        )
         recreatable = {
             name: owners
             for name, owners in recreatable_networks(networks, declared, former).items()
@@ -160,5 +168,6 @@ class LookupModule(LookupBase):
                     for name, owners in sorted(recreatable.items())
                 ],
                 "relocatable": relocatable_networks(networks, declared),
+                "borrowed": relocatable_networks(networks, borrowed),
             }
         ]
