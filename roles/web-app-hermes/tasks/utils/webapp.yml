@@ -1,0 +1,106 @@
+---
+- name: "🔍 Resolve the node and the container of {{ application_id }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  vars:
+    resolve_service_key: "{{ entity_name }}"
+    resolve_output_prefix: HERMES
+    resolve_compose_cid: "{{ HERMES_CONTAINER }}"
+
+- name: "⏳ Wait until the gateway of {{ application_id }} serves the Webapp"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - "{{ HERMES_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      - hermes
+      - webapp
+      - --status
+  register: hermes_webapp_status
+  retries: 120
+  delay: 5
+  until: "'Serving at' in hermes_webapp_status.stdout"
+  changed_when: false
+  delegate_to: "{{ HERMES_HOST_NODE }}"
+  run_once: true
+
+- name: "🔍 Look for older chats of {{ application_id }} the Webapp cannot go on with"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - "{{ HERMES_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      - hermes
+      - sessions
+      - adopt
+      - --dry-run
+  register: hermes_sessions_older
+  retries: 10
+  delay: 30
+  until: hermes_sessions_older.rc == 0
+  changed_when: false
+  delegate_to: "{{ HERMES_HOST_NODE }}"
+  run_once: true
+
+- name: "💾 Keep a copy of the older chats of {{ application_id }}"
+  when: hermes_sessions_older.stdout is search('Dry run')
+  block:
+    - name: "🔍 Look for the copy an earlier deploy of {{ application_id }} made of them"
+      ansible.builtin.command:
+        argv:
+          - container
+          - exec
+          - "{{ HERMES_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+          - find
+          - "{{ lookup('volume', application_id, 'hermes_data').target }}"
+          - -maxdepth
+          - "3"
+          - -path
+          - "*/state-snapshots/*-{{ HERMES_ADOPTION_COPY_LABEL }}/state.db"
+      register: hermes_adoption_copy
+      changed_when: false
+      delegate_to: "{{ HERMES_HOST_NODE }}"
+      run_once: true
+
+    - name: "💾 Copy the chats of {{ application_id }} once before the gateway takes them over"
+      ansible.builtin.command:
+        argv:
+          - container
+          - exec
+          - "{{ HERMES_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+          - hermes
+          - backup
+          - --quick
+          - --label
+          - "{{ HERMES_ADOPTION_COPY_LABEL }}"
+      register: hermes_adoption_copied
+      when: hermes_adoption_copy.stdout | length == 0
+      changed_when: true
+      failed_when: >-
+        hermes_adoption_copied.rc != 0
+        or hermes_adoption_copied.stdout is not search('State snapshot created')
+        or hermes_adoption_copied.stdout is search('CRITICAL')
+      delegate_to: "{{ HERMES_HOST_NODE }}"
+      run_once: true
+
+- name: "💬 Let the older chats of {{ application_id }} go on in the Webapp"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - "{{ HERMES_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      - hermes
+      - sessions
+      - adopt
+  register: hermes_sessions_adopt
+  retries: 10
+  delay: 30
+  until: hermes_sessions_adopt.rc == 0
+  changed_when: hermes_sessions_adopt.stdout is search('Adopted [1-9]')
+  delegate_to: "{{ HERMES_HOST_NODE }}"
+  run_once: true
+
+- name: "📣 Name the older chats of {{ application_id }} that cannot go on"
+  ansible.builtin.debug:
+    msg: "{{ hermes_sessions_adopt.stdout_lines | select('match', 'Skipped ') | list }}"
+  when: hermes_sessions_adopt.stdout is search('Skipped [1-9]')
+  run_once: true

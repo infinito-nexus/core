@@ -28,6 +28,7 @@ BASE = {
     "application_id": "svc-db-mariadb",
     "service_name": "mariadb",
     "RUNTIME": "local",
+    "SANDBOX_NODE_LABEL": "kata-capable",
     "DOCKER_RESTART_POLICY": "unless-stopped",
     "RESOURCE_CPUS": "1",
     "RESOURCE_HOST_CPUS": "8",
@@ -68,6 +69,8 @@ def _render(resources=None, **overrides) -> str:
             return "replicas: 1"
         if name == "roles_with_placement":
             return ["svc-db-mariadb", "svc-db-openldap"]
+        if name == "config":
+            return False
         raise AssertionError(f"unexpected lookup: {name}")
 
     environment.globals["lookup"] = _lookup

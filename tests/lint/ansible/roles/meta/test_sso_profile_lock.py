@@ -117,7 +117,7 @@ NONE_NEEDED: dict[str, str] = {
     "web-app-flowise": "one instance account behind the gate",
     "web-app-friendica": "LDAP read at account creation only",
     "web-app-fusiondirectory": "edits LDAP live",
-    "web-app-hermes": "one shared dashboard account",
+    "web-app-hermes": "one shared Webapp account",
     "web-app-keycloak": "identity provider, the write-back target",
     "web-app-lam": "edits LDAP live",
     "web-app-mailu": "display name: end of life, no fixes",

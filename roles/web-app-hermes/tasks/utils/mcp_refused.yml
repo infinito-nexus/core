@@ -1,0 +1,40 @@
+---
+- name: "🔍 Resolve the node and the container of {{ application_id }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  vars:
+    resolve_service_key: "{{ entity_name }}"
+    resolve_output_prefix: HERMES
+    resolve_compose_cid: "{{ HERMES_CONTAINER }}"
+
+- name: "🔎 Read since when the agent of {{ application_id }} runs"
+  ansible.builtin.command:
+    argv:
+      - container
+      - inspect
+      - --type
+      - container
+      - --format
+      - "{{ '{{.State.StartedAt}}' }}"
+      - "{{ HERMES_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+  register: hermes_started
+  changed_when: false
+  delegate_to: "{{ HERMES_HOST_NODE }}"
+  run_once: true
+
+- name: "🔎 Read which MCP servers the agent of {{ application_id }} gave up on"
+  ansible.builtin.command:
+    argv:
+      - container
+      - logs
+      - --since
+      - "{{ hermes_started.stdout | trim }}"
+      - "{{ HERMES_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+  register: hermes_mcp_log
+  changed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  delegate_to: "{{ HERMES_HOST_NODE }}"
+  run_once: true
+
+- name: "♻️ Let the agent of {{ application_id }} ask the MCP servers again"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/web-app-hermes/tasks/utils/restart.yml') }}"
+  when: (hermes_mcp_log.stdout ~ hermes_mcp_log.stderr) is search(HERMES_MCP_REFUSED_PATTERN)

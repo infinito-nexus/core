@@ -45,7 +45,7 @@ exports.register = function (shared) {
       await gotoOnion(page, `${baseUrl}/`);
       await expect(
         page.locator("form.provider-form, a.provider-btn").first(),
-        "Expected the dashboard's own sign-in surface behind the proxy, not a gateway error page",
+        "Expected the Webapp's own sign-in page behind the proxy, not a gateway error page",
       ).toBeVisible({ timeout: resolveTimeout(60_000) });
       return;
     }
@@ -54,16 +54,13 @@ exports.register = function (shared) {
     expect((await health.json()).status, "Expected /health to report an ok status").toBe("ok");
   });
 
-  test("administrator: the identity provider button opens the dashboard without its password", async ({ page }) => {
+  test("administrator: the identity provider button opens the Webapp without its password", async ({ page }) => {
     skipUnlessServiceEnabled("webui");
     skipUnlessServiceEnabled("sso");
     // nocheck: playwright-sso-ldap-gate -- gates on the issuer's scheme inside the sso gate; an onion realm has an http issuer
-    test.skip(!oidcIssuerUrl.startsWith("https://"), "the dashboard takes an HTTPS issuer only and shows no button for this realm");
+    test.skip(!oidcIssuerUrl.startsWith("https://"), "the Webapp takes an HTTPS issuer only and shows no button for this realm");
     await shared.openSignIn(page);
     await page.locator("a.provider-btn").first().click();
-    await expect(
-      page.locator("#app-sidebar"),
-      "Expected the dashboard after signing in through its own Keycloak client",
-    ).toBeVisible({ timeout: resolveTimeout(90_000) });
+    await shared.openTalk(page);
   });
 };

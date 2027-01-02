@@ -1,0 +1,44 @@
+---
+- name: "♻️ Restart {{ application_id }} (compose)"
+  ansible.builtin.command:
+    argv:
+      - container
+      - restart
+      - "{{ HERMES_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+  changed_when: true
+  delegate_to: "{{ HERMES_HOST_NODE }}"
+  run_once: true
+  when: IS_COMPOSE_MODE
+
+- name: "♻️ Restart {{ application_id }} (swarm)"
+  ansible.builtin.command: "container service update --force {{ lookup('container_service', application_id, entity_name) }}"
+  changed_when: true
+  timeout: "{{ lookup('timeout', 900) | int }}"
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  when: IS_SWARM_MODE
+
+- name: "🔍 Resolve the container the restart of {{ application_id }} left running"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  vars:
+    resolve_service_key: "{{ entity_name }}"
+    resolve_output_prefix: HERMES
+    resolve_compose_cid: "{{ HERMES_CONTAINER }}"
+
+- name: "⏳ Wait until the restarted {{ application_id }} is healthy"
+  ansible.builtin.command:
+    argv:
+      - container
+      - inspect
+      - --type
+      - container
+      - --format
+      - "{{ '{{.State.Health.Status}}' }}"
+      - "{{ HERMES_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+  register: hermes_restarted
+  retries: 120
+  delay: 5
+  until: hermes_restarted.stdout | trim == 'healthy'
+  changed_when: false
+  delegate_to: "{{ HERMES_HOST_NODE }}"
+  run_once: true

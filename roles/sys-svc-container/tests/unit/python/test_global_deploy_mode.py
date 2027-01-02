@@ -84,7 +84,7 @@ class TestGlobalDeployMode(unittest.TestCase):
         rendered = render("svc-net-tor", "tor", services)
         self.assertIn("mode: global", rendered)
         self.assertNotIn("replicas:", rendered)
-        self.assertEqual(constraints(rendered), [])
+        self.assertEqual(constraints(rendered), ["node.labels.kata-capable != true"])
 
     def test_a_global_service_keeps_every_constraint_but_the_node_role(self):
         services = {

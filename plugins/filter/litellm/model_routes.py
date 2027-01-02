@@ -21,6 +21,7 @@ def _local_route(
         "rpm": 1000,
         "max_tokens": max_tokens,
         "timeout": timeout,
+        "num_retries": 0,
     }
     if api_key:
         params["api_key"] = api_key
@@ -40,6 +41,7 @@ def litellm_model_routes(
     timeout,
     mock_provider,
     router_alias=None,
+    ollama_context=None,
 ):
     """Every model LiteLLM publishes, as ``{alias, params, context, traits}``.
 
@@ -68,6 +70,10 @@ def litellm_model_routes(
             listable and MUST never answer: it raises, because a router that
             silently served the default would hide its own failure behind a
             plausible reply.
+        ollama_context: window in tokens for an Ollama entry that declares no
+            ``context``. It is sent as ``num_ctx`` and published, so the
+            gateway can refuse a prompt the model would only see cut. Empty
+            leaves such an entry without a window, which nothing checks.
 
     Returns:
         The routes in publication order: Ollama, then LM Studio, then declared,
@@ -86,7 +92,7 @@ def litellm_model_routes(
                 ollama_url,
                 max_tokens=max_tokens,
                 timeout=timeout,
-                context=model.get("context"),
+                context=model.get("context") or ollama_context or None,
                 traits=model.get("traits"),
             )
         )

@@ -29,6 +29,7 @@ DOCKER_ARCHITECTURES = {"x86_64", "aarch64", "armv7l", "ppc64le", "s390x"}
 
 APPLICATION_ID = "web-app-example"
 PINNED_ARCH = "aarch64"
+KEEP_OFF_SANDBOX = "node.labels.kata-capable != true"
 SERVICES = {
     "example": {"name": "example"},
     "pinned": {"platform_arch": PINNED_ARCH},
@@ -58,10 +59,12 @@ def _swarm_constraints(service_name: str) -> list[str]:
         "applications": {APPLICATION_ID: {"services": SERVICES}},
         "compose_replicas": "replicas: 1",
         "roles_with_placement": [],
+        "config": False,
     }
     env.globals["lookup"] = lambda name, *_args, **_kwargs: answers[name]
     rendered = env.get_template(DEPLOY_TEMPLATE.name).render(
         RUNTIME="local",
+        SANDBOX_NODE_LABEL="kata-capable",
         DOCKER_RESTART_POLICY="unless-stopped",
         RESOURCE_CPUS="1",
         RESOURCE_HOST_CPUS="8",
@@ -102,9 +105,10 @@ def _declared_arches() -> dict[str, str]:
 class TestPlatformArchConstraint(unittest.TestCase):
     def test_renderer_consumes_platform_arch(self) -> None:
         self.assertEqual(
-            _swarm_constraints("pinned"), [f"node.platform.arch == {PINNED_ARCH}"]
+            _swarm_constraints("pinned"),
+            [f"node.platform.arch == {PINNED_ARCH}", KEEP_OFF_SANDBOX],
         )
-        self.assertEqual(_swarm_constraints("example"), [])
+        self.assertEqual(_swarm_constraints("example"), [KEEP_OFF_SANDBOX])
 
     def test_declared_arches_are_docker_values(self) -> None:
         for location, arch in _declared_arches().items():
