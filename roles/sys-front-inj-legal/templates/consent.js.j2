@@ -7,33 +7,86 @@
 (function () {
   "use strict";
   var LABELS = {{ labels | to_json }};
-  var script = document.currentScript;
-  var config = JSON.parse(script.getAttribute("data-config"));
+  var config = JSON.parse(document.currentScript.getAttribute("data-config"));
   var preferred = ((navigator.languages && navigator.languages[0]) || navigator.language || "en").toLowerCase();
   var text = LABELS[preferred.indexOf("de") === 0 ? "de" : "en"];
   var DIALOG_ID = "infinito-consent";
   var ROOM_ID = "infinito-consent-room";
   var LOG_WAIT_MS = 2000;
   var AI_NOTICE_ID = "infinito-ai-notice";
+  var DAY = 86400;
+  var MAX_AGE = {{ LEGAL_CONSENT_MAX_AGE }};
   var MARKS = ["seen", "ai"];
   var CATEGORIES = ["statistics", "preferences"];
   var ALLOW = { statistics: text.consent_allow, preferences: text.consent_allow_preferences };
   var DECLINE = { statistics: text.consent_decline, preferences: text.consent_decline_preferences };
   var NOTHING = { cookie: [], local_storage: [], session_storage: [] };
+  var BOX = { position: "fixed", left: "1em", right: "1em", zIndex: "2147483646", border: "1px solid currentColor",
+    borderRadius: "0.5em", background: "var(--bs-body-bg, #ffffff)", color: "var(--bs-body-color, #111111)" };
+  var handed = document.documentElement.getAttribute("data-infinito-consent");
+  var newest = "";
+  var met = {};
   var STATISTICS = Object.assign({}, NOTHING, config.remove_keys, { cookie: config.remove });
 
-  function read() {
+  function raw() {
     var match = document.cookie.match(new RegExp("(?:^|;\\s*)" + config.cookie + "=([^;]*)"));
-    if (!match) { return null; }
-    var parts = match[1].split("~");
-    var grants = {};
-    var marks = {};
+    return match ? match[1] : null;
+  }
+
+  function parse(value) {
+    var parts = value.split("~");
+    var day = value.match(/~day=([^~]*)/);
+    var count = value.match(/~count=(\d+)/);
+    var choice = { id: parts[0], grants: {}, marks: {}, day: day && day[1], count: count ? Number(count[1]) : 1 };
     parts.slice(1).forEach(function (part) {
       var pair = part.split("=");
-      (MARKS.indexOf(pair[0]) >= 0 ? marks : grants)[pair[0]] = pair[1] === "1";
+      if (["", "day", "count"].indexOf(pair[0]) >= 0) { return; }
+      (MARKS.indexOf(pair[0]) >= 0 ? choice.marks : choice.grants)[pair[0]] = pair[1] === "1";
     });
-    return { id: parts[0], grants: grants, marks: marks };
+    met[choice.day || today()] = Math.max(choice.count, met[choice.day || today()] || 0);
+    return choice;
   }
+
+  function age(day) {
+    var begun = new Date(day + "T00:00:00Z");
+    return begun >= 0 && begun.toISOString().indexOf(day + "T") === 0 ? Math.floor((Date.now() - begun) / 1000 / DAY) : -1;
+  }
+
+  function valid(value) {
+    var choice = value ? parse(value) : null;
+    var days = choice && choice.day !== null ? age(choice.day) : 0;
+    return days >= 0 && days * DAY <= MAX_AGE ? choice : null;
+  }
+
+  function today() { return new Date().toISOString().slice(0, 10); }
+
+  function weight(choice) { return (choice.grants.statistics ? 2 : 0) + (choice.grants.preferences ? 1 : 0); }
+
+  function rank(value) {
+    var choice = valid(value);
+    if (!choice) { return ""; }
+    return [choice.marks.seen ? 1 : 0, choice.day || "", ("0000000" + choice.count).slice(-8), 9 - weight(choice), choice.marks.ai ? 1 : 0, value].join(" ");
+  }
+
+  function take(value) {
+    var held = rank(newest);
+    if (rank(value) > held && (held.charAt(0) === "1" || !weight(parse(value)))) { newest = value; }
+  }
+
+  function stored() {
+    if (handed === null) { return raw(); }
+    take(raw());
+    return newest;
+  }
+
+  function hear(event) {
+    event.changed.forEach(function (cookie) {
+      if (cookie.name === config.cookie) { take(cookie.value); }
+    });
+    putBack();
+  }
+
+  function read() { return valid(stored()); }
 
   function newId() {
     if (window.crypto && window.crypto.randomUUID) { return window.crypto.randomUUID(); }
@@ -44,11 +97,31 @@
 
   function write(choice) {
     var flags = Object.assign({}, choice.grants, choice.marks);
-    var value = [choice.id].concat(Object.keys(flags).map(function (key) {
+    save([choice.id].concat(Object.keys(flags).map(function (key) {
       return key + "=" + (flags[key] ? "1" : "0");
-    })).join("~");
+    }), "day=" + (choice.day || today()), choice.count > 1 ? "count=" + choice.count : []).join("~"));
+  }
+
+  function save(value) {
+    if (handed !== null) { newest = value; }
     document.cookie = config.cookie + "=" + value + "; domain=" + config.domain +
-      "; path=/; max-age=31536000; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
+      "; path=/; max-age=" + Math.min(MAX_AGE, MAX_AGE + (1 - age(parse(value).day)) * DAY) + "; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
+  }
+
+  function putBack() {
+    var value = stored();
+    if (rank(value) > rank(raw())) { save(value); }
+  }
+
+  function takeOverChoice() {
+    if (handed !== null) {
+      newest = valid(handed) ? handed : "";
+      putBack();
+      if (window.cookieStore) { window.cookieStore.addEventListener("change", hear); }
+      new MutationObserver(putBack).observe(document.documentElement, { childList: true, subtree: true });
+    }
+    var choice = read();
+    if (choice && choice.day === null) { write(choice); }
   }
 
   function log(choice) {
@@ -134,31 +207,31 @@
     return update;
   }
 
+  function nobody() { return { id: newId(), grants: {}, marks: {}, day: null, count: 1 }; }
+
   function decide(update) {
-    var previous = read();
-    var before = previous ? previous.grants : {};
-    var grants = Object.assign({}, before, update);
-    var marks = Object.assign({}, previous ? previous.marks : {}, { seen: true });
-    var choice = { id: previous ? previous.id : newId(), grants: grants, marks: marks };
+    var previous = read() || nobody();
+    var grants = Object.assign({}, previous.grants, update);
+    var anew = Object.keys(previous.grants).every(function (category) { return category in update; });
+    var day = (!anew && previous.day) || today();
+    var choice = { id: previous.id, grants: grants, marks: Object.assign({}, previous.marks, { seen: true }), day: day,
+      count: (met[day] || 0) + 1 };
     write(choice);
     clean(grants);
     // Exception: a reload aborts the pending request, and the choice never reaches the consent log.
     log(choice).then(function () {
-      if (config.measured && level(before) !== level(grants)) {
+      if (config.measured && level(previous.grants) !== level(grants)) {
+        putBack();
         location.reload();
       }
     });
   }
 
+  function make(tag, properties) { return Object.assign(document.createElement(tag), properties); }
+
   function button(label, onClick) {
-    var element = document.createElement("button");
-    element.type = "button";
-    element.textContent = label;
-    element.style.minWidth = "10em";
-    element.style.padding = "0.5em 1em";
-    element.style.margin = "0.25em";
-    element.style.font = "inherit";
-    element.style.cursor = "pointer";
+    var element = make("button", { type: "button", textContent: label });
+    Object.assign(element.style, { minWidth: "10em", padding: "0.5em 1em", margin: "0.25em", font: "inherit", cursor: "pointer" });
     element.addEventListener("click", onClick);
     return element;
   }
@@ -176,10 +249,7 @@
     var room = document.createElement("div");
     room.id = ROOM_ID;
     room.setAttribute("aria-hidden", "true");
-    room.style.position = "absolute";
-    room.style.left = "0";
-    room.style.width = "1px";
-    room.style.visibility = "hidden";
+    Object.assign(room.style, { position: "absolute", left: "0", width: "1px", visibility: "hidden" });
     document.body.appendChild(room);
     var fit = function () {
       var position = window.scrollY;
@@ -205,8 +275,7 @@
   }
 
   function paragraph(content) {
-    var element = document.createElement("p");
-    element.textContent = content;
+    var element = make("p", { textContent: content });
     element.style.margin = "0 0 0.5em";
     return element;
   }
@@ -219,27 +288,21 @@
   }
 
   function wide(element) {
-    element.style.minWidth = "0";
-    element.style.width = "100%";
-    element.style.margin = "0";
+    Object.assign(element.style, { minWidth: "0", width: "100%", margin: "0" });
     return element;
   }
 
   function pick(categories) {
     var details = document.createElement("details");
     details.style.marginTop = "0.5em";
-    var summary = document.createElement("summary");
-    summary.textContent = text.consent_pick;
+    var summary = make("summary", { textContent: text.consent_pick });
     summary.style.cursor = "pointer";
     details.appendChild(summary);
     var update = answer(categories, false);
     categories.forEach(function (category) {
       var label = document.createElement("label");
-      label.style.display = "block";
-      label.style.margin = "0.5em 0";
-      var input = document.createElement("input");
-      input.type = "checkbox";
-      input.name = category;
+      Object.assign(label.style, { display: "block", margin: "0.5em 0" });
+      var input = make("input", { type: "checkbox", name: category });
       input.addEventListener("change", function () { update[category] = input.checked; });
       label.appendChild(input);
       label.appendChild(document.createTextNode(" " + text["category_" + category]));
@@ -257,47 +320,23 @@
     dialog.setAttribute("aria-modal", "false");
     dialog.setAttribute("aria-labelledby", DIALOG_ID + "-title");
     dialog.setAttribute("aria-describedby", DIALOG_ID + "-text");
-    var style = dialog.style;
-    style.position = "fixed";
-    style.left = "1em";
-    style.right = "1em";
-    style.bottom = "56px";
-    style.boxSizing = "border-box";
-    style.maxWidth = "24em";
-    style.maxHeight = "min(75dvh, calc(100dvh - 72px))";
-    style.overflowY = "auto";
-    style.margin = "0";
-    style.padding = "1em";
-    style.zIndex = "2147483646";
-    style.background = "var(--bs-body-bg, #ffffff)";
-    style.color = "var(--bs-body-color, #111111)";
-    style.border = "1px solid currentColor";
-    style.borderRadius = "0.5em";
-    style.boxShadow = "0 0.25em 1em rgba(0, 0, 0, 0.3)";
+    Object.assign(dialog.style, BOX, { bottom: "56px", boxSizing: "border-box", maxWidth: "24em", overflowY: "auto",
+      maxHeight: "min(75dvh, calc(100dvh - 72px))", margin: "0", padding: "1em", boxShadow: "0 0.25em 1em rgba(0, 0, 0, 0.3)" });
 
-    var title = document.createElement("h2");
-    title.id = DIALOG_ID + "-title";
-    title.textContent = text.consent_title;
-    title.style.fontSize = "1.2em";
-    title.style.margin = "0 0 0.5em";
+    var title = make("h2", { id: DIALOG_ID + "-title", textContent: text.consent_title });
+    Object.assign(title.style, { fontSize: "1.2em", margin: "0 0 0.5em" });
     var several = categories.length > 1;
-    var body = document.createElement("div");
-    body.id = DIALOG_ID + "-text";
+    var body = make("div", { id: DIALOG_ID + "-text" });
     if (categories.length) { body.appendChild(paragraph(text.consent_text)); }
     categories.map(about).forEach(function (element) { body.appendChild(element); });
     var closing = paragraph((categories.length ? text.consent_scope : text.consent_inform_text) + " ");
     if (config.cookies_url) {
-      var list = document.createElement("a");
-      list.href = config.cookies_url;
-      list.textContent = text.consent_list;
-      closing.appendChild(list);
+      closing.appendChild(make("a", { href: config.cookies_url, textContent: text.consent_list }));
     }
     body.appendChild(closing);
     var actions = document.createElement("div");
     if (categories.length) {
-      actions.style.display = "grid";
-      actions.style.gridTemplateColumns = "1fr 1fr";
-      actions.style.gap = "0.5em";
+      Object.assign(actions.style, { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5em" });
       [[several ? text.consent_decline_all : DECLINE[categories[0]], false],
         [several ? text.consent_allow_all : ALLOW[categories[0]], true]].forEach(function (option) {
         actions.appendChild(wide(button(option[0], function () { close(); decide(answer(categories, option[1])); })));
@@ -322,16 +361,10 @@
     var inputs = [];
     CATEGORIES.forEach(function (category) {
       var group = document.createElement("fieldset");
-      var legend = document.createElement("legend");
-      legend.textContent = text["category_" + category];
-      group.appendChild(legend);
+      group.appendChild(make("legend", { textContent: text["category_" + category] }));
       [[true, text.consent_allowed], [false, text.consent_declined]].forEach(function (option) {
         var label = document.createElement("label");
-        var input = document.createElement("input");
-        input.type = "radio";
-        input.name = category;
-        input.value = option[0] ? "1" : "0";
-        input.checked = grants[category] === option[0];
+        var input = make("input", { type: "radio", name: category, value: option[0] ? "1" : "0", checked: grants[category] === option[0] });
         inputs.push(input);
         label.appendChild(input);
         label.appendChild(document.createTextNode(" " + option[1]));
@@ -377,12 +410,9 @@
   }
 
   function rememberAiNotice() {
-    var previous = read();
-    write({
-      id: previous ? previous.id : newId(),
-      grants: previous ? previous.grants : {},
-      marks: Object.assign({}, previous ? previous.marks : {}, { ai: true })
-    });
+    var choice = read() || nobody();
+    choice.marks.ai = true;
+    write(choice);
   }
 
   function aiNotice() {
@@ -392,19 +422,7 @@
     note.id = AI_NOTICE_ID;
     note.setAttribute("role", "region");
     note.setAttribute("aria-label", text.legal_ai);
-    var style = note.style;
-    style.position = "fixed";
-    style.left = "1em";
-    style.right = "1em";
-    style.top = "1em";
-    style.maxWidth = "40em";
-    style.margin = "0 auto";
-    style.padding = "0.75em 1em";
-    style.zIndex = "2147483646";
-    style.background = "var(--bs-body-bg, #ffffff)";
-    style.color = "var(--bs-body-color, #111111)";
-    style.border = "1px solid currentColor";
-    style.borderRadius = "0.5em";
+    Object.assign(note.style, BOX, { top: "1em", maxWidth: "40em", margin: "0 auto", padding: "0.75em 1em" });
     var body = document.createElement("p");
     body.style.margin = "0 0 0.5em";
     body.textContent = text.ai_notice_text + " ";
@@ -435,6 +453,27 @@
     open(CATEGORIES);
   }
 
+  function undecided() {
+    var grants = granted();
+    return asked().filter(function (category) { return grants[category] === undefined; });
+  }
+
+  function due() {
+    var choice = read();
+    return undecided().length > 0 || !choice || !choice.marks.seen;
+  }
+
+  function ask() {
+    open(undecided());
+    if (!window.cookieStore) { return; }
+    var question = document.getElementById(DIALOG_ID);
+    window.cookieStore.addEventListener("change", function answered() {
+      if (due()) { return; }
+      window.cookieStore.removeEventListener("change", answered);
+      if (document.getElementById(DIALOG_ID) === question) { close(); }
+    });
+  }
+
   window.infinitoConsent = { open: function () { open(asked()); } };
 
   function start() {
@@ -443,13 +482,10 @@
     var target = document.getElementById("infinito-consent-settings");
     if (target) { settings(target); }
     if (!settingsReachThisSite()) { document.addEventListener("click", openInsteadOfSettings); }
-    var choice = read();
-    var grants = granted();
-    var undecided = asked().filter(function (category) { return grants[category] === undefined; });
-    var due = undecided.length > 0 || !choice || !choice.marks.seen;
-    if (config.popup && due && window.top === window.self && !target) { open(undecided); }
+    if (config.popup && due() && window.top === window.self && !target) { ask(); }
   }
 
+  takeOverChoice();
   clean(granted());
   window.addEventListener("pagehide", function () { clean(granted()); });
 

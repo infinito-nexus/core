@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from functools import reduce
 from operator import getitem
 from typing import TYPE_CHECKING, Any
@@ -100,6 +101,48 @@ def ai_is_off(application: dict[str, Any]) -> bool:
     )
 
 
+def days_of(services: dict[str, Any], path: str) -> int:
+    """
+    Args:
+        services: the ``services`` of a role, merged or as ``meta/services.yml``.
+        path: the ``days`` of a ``retention``, dotted.
+
+    Returns:
+        The number of days the setting at the path holds.
+
+    Raises:
+        ValueError: the path leads to no whole number of days from 1 on.
+    """
+    try:
+        value = reduce(getitem, path.split("."), services)
+    except (KeyError, TypeError):
+        value = None
+    if isinstance(value, bool) or not re.fullmatch(r"[1-9][0-9]*", str(value)):
+        raise ValueError(
+            f"services.{path} must be a whole number of days from 1 on, not {value!r}"
+        )
+    return int(value)
+
+
+def _counted(
+    declaration: dict[str, Any], application: dict[str, Any]
+) -> dict[str, Any]:
+    return {
+        **declaration,
+        "processing": [
+            {
+                **entry,
+                "retention": {
+                    "days": days_of(application["services"], entry["retention"]["days"])
+                },
+            }
+            if isinstance(entry.get("retention"), dict)
+            else entry
+            for entry in declaration["processing"]
+        ],
+    }
+
+
 def in_use(application: dict[str, Any], listed: bool) -> dict[str, Any]:
     """
     Args:
@@ -189,7 +232,8 @@ def collect(
             ``utils.legal.providers.named_by_hand``.
 
     Returns:
-        ``roles`` (deployed role mapped to its ``legal`` declaration),
+        ``roles`` (deployed role mapped to its ``legal`` declaration, where a
+        ``retention`` that names a setting holds the number of days in force),
         ``sites`` (role with a web face, one that declares ``native_entry``,
         mapped to its canonical domain), ``further`` (such a role mapped to
         every other domain it answers on), ``shared`` (role mapped to the
@@ -265,7 +309,7 @@ def _declared(
     applications: dict[str, Any], every: list[str], listed: Collection[str]
 ) -> dict[str, dict[str, Any]]:
     return {
-        app: in_use(applications[app], app in listed)
+        app: _counted(in_use(applications[app], app in listed), applications[app])
         for app in every
         if isinstance(applications.get(app, {}).get("legal"), dict)
     }

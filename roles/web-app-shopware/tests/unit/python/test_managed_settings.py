@@ -258,7 +258,7 @@ def _parameters(script: str, method: str) -> dict[str, str]:
     Returns:
         the type of every parameter of the method, by name
     """
-    declared = re.search(rf"function {method}\((.*)\)", script).group(1)
+    declared = re.search(rf"(?s)function {method}\((.*?)\)", script).group(1)
     return {name: kind for kind, name in re.findall(r"(\w+) \$(\w+)", declared)}
 
 
@@ -321,6 +321,7 @@ class TestSignInLog(unittest.TestCase):
             wanted = {
                 f"Abstract{route}": "@.inner",
                 SIGNIN_LOG.rsplit("\\", 1)[1]: f"@{SIGNIN_LOG}",
+                "EntityRepository": "@document.repository",
             }
             with self.subTest(name=name):
                 self.assertEqual(f"{namespace}\\{route}", services[name]["decorates"])

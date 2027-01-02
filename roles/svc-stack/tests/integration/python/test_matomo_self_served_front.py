@@ -237,6 +237,7 @@ def _extra_vars(lua_dir: Path, first_dir: Path, report: Path) -> dict:
         "MASK_CREDENTIALS_IN_LOGS": False,
         "DOMAIN_PRIMARY": "example",
         "LEGAL_CONSENT_COOKIE": "infinito_consent",
+        "LEGAL_CONSENT_MAX_AGE": 31536000,
         "lua_dir": str(lua_dir),
         "first_dir": str(first_dir),
         "consumer_domains": sorted(DOMAINS.values()),

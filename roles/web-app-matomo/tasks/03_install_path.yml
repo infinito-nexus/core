@@ -112,6 +112,9 @@
       run_once: true
       no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
+- name: "🗓️ Matomo | Converge the number of days a single visit is kept"
+  include_tasks: utils/visit_days.yml
+
 - name: "🧹 Matomo | Drop the site list cache of every host before re-injecting"
   ansible.builtin.set_fact:
     matomo_site_cache:

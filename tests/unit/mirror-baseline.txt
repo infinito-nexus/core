@@ -45,7 +45,6 @@ roles/sys-front-inj-dashboard/templates/iframe/init_one_liner.js.j2
 roles/sys-front-inj-design/templates/js/design.js.j2
 roles/sys-front-inj-javascript/templates/profile_lock.js.j2
 roles/sys-front-inj-logout/templates/logout_one_liner.js.j2
-roles/sys-front-inj-matomo/templates/matomo-tracking.js.j2
 roles/sys-service/files/shell/debug.sh
 roles/sys-svc-compose/files/shell/swarm/job_state.sh
 roles/sys-svc-compose/files/shell/swarm/service_converged.sh

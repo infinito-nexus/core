@@ -41,6 +41,8 @@ WEBSERVER_HTTP2_ENABLED: true
 LEGAL_CONSENT_COOKIE: "infinito_consent"
 LEGAL_CONSENT_DOMAIN: "{{ DOMAIN_PRIMARY if ('.' ~ domain).endswith('.' ~ DOMAIN_PRIMARY) else ((domain.split('.')[-2:] | join('.')) if (domain | network_of) == 'tor' else domain) }}"
 LEGAL_CONSENT_ENDPOINT: "/.infinito/legal/consent"
+LEGAL_CONSENT_MAX_AGE: 31536000
+LEGAL_CONSENT_HANDOVER_SECONDS: 5 # longest time a sign-out answer may take to still hand the consent choice back
 
 # Response security headers of every vhost; an app overrides any key under `security_headers` in its meta/server.yml.
 WEBSERVER_SECURITY_HEADERS:

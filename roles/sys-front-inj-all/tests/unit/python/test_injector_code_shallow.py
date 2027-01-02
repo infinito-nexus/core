@@ -76,7 +76,11 @@ def _config(variables, application_id, key, *default):
         return default[0]
     if key == "services.menu.folded":
         return variables["_folded"]
-    if key in ("services.menu.tab_offset", "services.menu.tab_docked"):
+    if key in (
+        "services.menu.tab_offset",
+        "services.menu.tab_docked",
+        "services.menu.full_height",
+    ):
         return default[0]
     if (application_id, key) != ("svc-net-tor", "services.tor.node"):
         raise AssertionError(f"unexpected config key: {application_id!r} {key!r}")
@@ -176,6 +180,7 @@ def _matomo_variants(base: dict, network: str) -> list[dict]:
             "matomo_tracking_before_consent": before,
             "matomo_tracking_after_consent": "full",
             "LEGAL_CONSENT_COOKIE": "infinito_consent",
+            "LEGAL_CONSENT_MAX_AGE": 31536000,
         }
         for scope in ("root", "domain")
         for before in ("none", "anonymous")

@@ -126,6 +126,33 @@ class TestDeclarationProblems(unittest.TestCase):
                 self.assertEqual(len(found), problems, found)
                 self.assertTrue(all("ai.direct: `demo.bridge`" in p for p in found))
 
+    def test_the_days_of_a_retention_must_stand_in_the_role(self):
+        (self.role / ROLE_FILE_META_LEGAL).write_text(
+            _SILENT.replace(
+                "processing: []",
+                "processing:\n"
+                "  - purpose: account\n"
+                "    data: [identity]\n"
+                "    basis: contract\n"
+                "    retention: {days: demo.kept}\n"
+                "    recipients: []\n"
+                "    evidence: roles/web-app-demo/README.md",
+            ),
+            encoding="utf-8",
+        )
+        services = self.role / ROLE_FILE_META_SERVICES
+        for demo, problems in (
+            ("demo: {kept: 30}", 0),
+            ("demo: {kept: soon}", 1),
+            ("demo: {}", 1),
+            ("other: {}", 1),
+        ):
+            with self.subTest(demo=demo):
+                services.write_text(f"{demo}\n", "utf-8")
+                found = declaration_problems(self.role, VOCABULARY)
+                self.assertEqual(len(found), problems, found)
+                self.assertTrue(all("services.demo.kept" in p for p in found))
+
 
 class TestScriptRoute(unittest.TestCase):
     def setUp(self):

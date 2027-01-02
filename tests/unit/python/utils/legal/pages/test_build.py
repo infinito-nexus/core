@@ -248,7 +248,11 @@ class TestCookiesAndLicences(unittest.TestCase):
             )
         )
         self.assertEqual(
-            [block["p"] for block in unasked if block not in asked], ["cookies_unasked"]
+            [block["p"] for block in unasked if block not in asked],
+            ["cookies_unasked", "cookies_lapsed"],
+        )
+        self.assertEqual(
+            [block["p"] for block in asked if block not in unasked], ["cookies_year"]
         )
 
     def test_licence_rows_come_from_license_meta(self):

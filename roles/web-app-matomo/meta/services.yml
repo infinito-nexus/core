@@ -49,6 +49,7 @@ matomo:
     scope: sub
     before_consent: none
     after_consent: full
+    retention_days: 180
   token:
     description: Created by {{ SOFTWARE_NAME }}
   excluded_ips: "{{ networks.internet.values() | list }}"

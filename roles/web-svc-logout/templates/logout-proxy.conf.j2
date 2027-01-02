@@ -1,3 +1,8 @@
+{%- set conductor_origin = lookup('tls', 'web-svc-logout', 'url.origin') -%}
+{%- set aca_origin = conductor_origin ~ " always" -%}
+{%- set aca_credentials = "'true' always" -%}
+{%- set aca_methods = "'GET, OPTIONS' always" -%}
+{%- set aca_headers = "'Accept, Authorization' always" -%}
 location = /logout {
     {{ lookup('proxy_pass', 'web-svc-logout', 'logout', 'http', tail='/logout') }}
     {% include 'roles/sys-svc-proxy/templates/headers/forwarded_base.conf.j2' %}
@@ -5,18 +10,45 @@ location = /logout {
 
     {% include 'roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2' %}
     {% include 'roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2' %}
-
-    {%- set aca_origin = lookup('tls', 'web-svc-logout', 'url.origin') ~ " always" -%}
-    {%- set aca_credentials = "'true' always" -%}
-    {%- set aca_methods = "'GET, OPTIONS' always" -%}
-    {%- set aca_headers = "'Accept, Authorization' always" -%}
-    {%- include 'roles/sys-svc-proxy/templates/headers/access_control_allow.conf.j2' -%}
+    {% include 'roles/sys-svc-proxy/templates/headers/access_control_allow.conf.j2' %}
 
     add_header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0" always;
     add_header Pragma "no-cache" always;
     add_header Expires "0" always;
 
+{% if 'web-svc-legal' in group_names %}
+    absolute_redirect off;
+    header_filter_by_lua_block {
+        local is_html = false
+        {% include 'roles/sys-svc-proxy/templates/headers/security_headers.lua.j2' %}
+        local choice = ngx.var.arg_consent or ""
+        local prompt = ngx.now() - ngx.req.start_time() <= {{ LEGAL_CONSENT_HANDOVER_SECONDS }}
+        if prompt and ngx.status == 200 and ngx.var.http_origin == "{{ conductor_origin }}" and choice:find("^[%w=~-]+$") then
+            ngx.status = 302
+            ngx.header["Location"] = "{{ LEGAL_CONSENT_ENDPOINT }}/kept?choice=" .. choice
+        end
+    }
+
+{% endif %}
     if ($request_method = OPTIONS) {
       return 204;
     }
 }
+{% if 'web-svc-legal' in group_names %}
+location = {{ LEGAL_CONSENT_ENDPOINT }}/kept {
+    {% include 'roles/sys-svc-proxy/templates/headers/access_control_allow.conf.j2' %}
+
+    add_header Cache-Control "no-store" always;
+    header_filter_by_lua_block {
+        local is_html = false
+        {% include 'roles/sys-svc-proxy/templates/headers/security_headers.lua.j2' %}
+        {% include 'roles/web-svc-logout/templates/consent_given.lua.j2' %}
+
+        local choice, seconds = given(ngx.var.arg_choice)
+        if choice and not given(ngx.var.cookie_{{ LEGAL_CONSENT_COOKIE }}) and ngx.var.http_origin == "{{ conductor_origin }}" then
+            ngx.header["Set-Cookie"] = "{{ LEGAL_CONSENT_COOKIE }}=" .. choice .. "; Domain={{ LEGAL_CONSENT_DOMAIN }}; Path=/; Max-Age=" .. seconds .. "; SameSite=Lax{{ '; Secure' if lookup('tls', domain, 'protocols.web') == 'https' else '' }}"
+        end
+    }
+    return 204;
+}
+{% endif %}

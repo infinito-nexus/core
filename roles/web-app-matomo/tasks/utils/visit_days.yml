@@ -1,0 +1,44 @@
+---
+- name: "🗓️ Matomo retention | Keep a single visit for {{ MATOMO_VISIT_DAYS }} days"
+  ansible.builtin.shell:
+    cmd: >- # nocheck: container-exec-resolver  MATOMO_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
+      container exec -i --user {{ MATOMO_RUNTIME_OWNER | quote }}
+      -e MATOMO_CONSOLE -e MATOMO_SITE_URL -e MATOMO_VISIT_DAYS -e MATOMO_RETENTION_MODE
+      {{ MATOMO_LOCAL_CID | quote }} php
+    stdin: "{{ lookup('file', 'php/' ~ MATOMO_RETENTION_PROGRAM) }}"
+  environment:
+    MATOMO_CONSOLE: "{{ MATOMO_CONSOLE }}"
+    MATOMO_SITE_URL: "{{ MATOMO_SITE_URL }}"
+    MATOMO_VISIT_DAYS: "{{ MATOMO_VISIT_DAYS }}"
+    MATOMO_RETENTION_MODE: days
+  register: matomo_visit_days
+  changed_when: (matomo_visit_days.stdout_lines | last | from_json).changed
+  delegate_to: "{{ MATOMO_HOST_NODE }}"
+
+- name: "⚠️ Matomo retention | Say that this update deletes old visits"
+  debug:
+    msg: >-
+      Matomo will delete every single visit that is older than {{ matomo_retention.days }} days.
+      The next run of the timer makes the reports that are still missing, and Matomo starts to delete only after
+      a run that made all of them. A segment whose reports are made only when somebody looks at it is left out:
+      save it as one processed in advance to keep them. To keep the visits longer, set
+      services.matomo.tracking.retention_days of {{ application_id }} in the inventory and deploy again.
+  when:
+    - (matomo_install_state.stdout | trim) == 'installed'
+    - matomo_retention.pending
+  vars:
+    matomo_retention: "{{ matomo_visit_days.stdout_lines | last | from_json }}"
+
+- name: "⚠️ Matomo retention | Warn that a setting of Matomo wins over the inventory"
+  debug:
+    msg: >-
+      A setting under Administration > Privacy in Matomo, saved by an administrator or capped by a privacy policy,
+      wins over the inventory: Matomo {{ matomo_deletes }}, while the privacy page names {{ MATOMO_VISIT_DAYS }} days.
+      Save the number of the inventory and a deletion every day there, or set
+      services.matomo.tracking.retention_days of {{ application_id }} to the number that applies.
+  when: matomo_retention.refused or matomo_retention.days != MATOMO_VISIT_DAYS | int or matomo_retention.every != 1
+  vars:
+    matomo_retention: "{{ matomo_visit_days.stdout_lines | last | from_json }}"
+    matomo_deletes: >-
+      {{ 'deletes no visit' if matomo_retention.refused
+      else 'deletes visits after %d days, once in %d days' | format(matomo_retention.days, matomo_retention.every) }}

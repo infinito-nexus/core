@@ -254,6 +254,12 @@ def _onward(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [block for i, block in enumerate(said) if block not in said[:i]]
 
 
+def _retention(value: str | dict[str, int]) -> dict[str, Any]:
+    if isinstance(value, dict):
+        return term("retention_days", days=value["days"])
+    return term(f"retention_{value}")
+
+
 def _site(
     app: str, providers: list[str], roles: dict[str, dict[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -267,7 +273,7 @@ def _site(
             term(f"purpose_{entry['purpose']}"),
             terms([f"data_{item}" for item in entry["data"]]),
             term(f"basis_{entry['basis']}"),
-            term(f"retention_{entry['retention']}"),
+            _retention(entry["retention"]),
             _recipient_cell(entry, roles[source]["ai"]["models"]),
             source,
         ]

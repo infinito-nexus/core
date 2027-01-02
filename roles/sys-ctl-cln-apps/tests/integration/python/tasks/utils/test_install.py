@@ -62,6 +62,10 @@ class TestInstall(unittest.TestCase):
                     "tasks": [
                         *map(_install, ROLES_WITH_FILES),
                         _install(
+                            "web-app-matrix",
+                            garbage_collector_container_key="synapse",
+                        ),
+                        _install(
                             "web-app-gitea",
                             garbage_collector_environment={"OWN_KEY": "own value"},
                         ),
@@ -126,6 +130,20 @@ class TestInstall(unittest.TestCase):
             with self.subTest(application_id=application_id):
                 paths = self.installed(application_id, "GARBAGE_COLLECTOR_PATHS")
                 self.assertRegex(paths, r"^/[^\s{]+( /[^\s{]+)*$")
+
+    def test_the_files_are_looked_for_in_the_container_that_holds_them(self) -> None:
+        for application_id, container, service in (
+            ("web-app-matrix", "matrix-synapse", "synapse"),
+            ("web-app-pretix", "pretix", "pretix"),
+        ):
+            with self.subTest(application_id=application_id):
+                self.assertEqual(
+                    (container, service),
+                    (
+                        self.installed(application_id, "GARBAGE_COLLECTOR_CONTAINER"),
+                        self.installed(application_id, "GARBAGE_COLLECTOR_SERVICE_KEY"),
+                    ),
+                )
 
     def test_a_role_with_its_own_script_keeps_it_and_its_environment(self) -> None:
         self.assertEqual(self.script("web-app-gitea"), read_text(str(OWN_SCRIPT)))

@@ -53,12 +53,18 @@ test("declining removes the statistics cookies, stores and logs the choice", () 
   assert.equal(page.dialog(), null);
 });
 
-test("a choice made on another site removes this site's statistics cookies only when it declined", () => {
+test("a choice made on another site removes this site's statistics cookies and keys only when it declined", () => {
   for (const [label, kept] of [["decline", false], ["allow", true]]) {
     const elsewhere = loadPage();
     elsewhere.click(label);
-    const page = loadPage({ cookies: { ...Object.fromEntries(elsewhere.jar), "_pk_id.1": "a" } });
+    const stores = {
+      localStorage: { "device-1": "a", theme: "b" },
+      sessionStorage: { visit: "c", draft: "d" },
+    };
+    const page = loadPage({ cookies: { ...Object.fromEntries(elsewhere.jar), "_pk_id.1": "a" }, stores });
     assert.equal(page.jar.has("_pk_id.1"), kept);
+    assert.deepEqual(Object.keys(stores.localStorage), kept ? ["device-1", "theme"] : ["theme"]);
+    assert.deepEqual(Object.keys(stores.sessionStorage), kept ? ["visit", "draft"] : ["draft"]);
   }
 });
 

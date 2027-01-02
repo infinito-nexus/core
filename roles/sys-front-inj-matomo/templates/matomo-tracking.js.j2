@@ -1,7 +1,15 @@
 (function() {
   var id = document.currentScript.getAttribute("data-matomo-site-id");
-  var decision = document.cookie.match(/(?:^|;\s*){{ LEGAL_CONSENT_COOKIE }}=[^;]*~statistics=([01])/);
-  var level = decision ? (decision[1] === "1" ? "{{ matomo_tracking_after_consent }}" : "none") : "{{ matomo_tracking_before_consent }}";
+  var held = "; {{ LEGAL_CONSENT_COOKIE }}=" + document.documentElement.getAttribute("data-infinito-consent");
+  var decision = (document.cookie + held).match(/(?:^|;\s*){{ LEGAL_CONSENT_COOKIE }}=([^;]*~statistics=([01])[^;]*)/);
+  var day = decision && decision[1].match(/~day=([^~]*)/);
+  if (day) {
+    var begun = new Date(day[1] + "T00:00:00Z");
+    var real = begun >= 0 && begun.toISOString().indexOf(day[1] + "T") === 0;
+    var age = Math.floor((Date.now() - begun) / 864e5);
+    if (!real || age < 0 || age * 86400 > {{ LEGAL_CONSENT_MAX_AGE }}) { decision = null; }
+  }
+  var level = decision ? (decision[2] === "1" ? "{{ matomo_tracking_after_consent }}" : "none") : "{{ matomo_tracking_before_consent }}";
   if (!id || level === "none") { return; }
   var _paq = window._paq = window._paq || [];
   if (level === "anonymous") {

@@ -70,7 +70,8 @@ xwiki:
         MASTODON_GARBAGE_COLLECTOR_DAYS_ROUTINE: "{{ lookup('config', application_id, 'services.mastodon.garbage_collector.days.routine') }}"
   ```
 
-- A `files` role passes `garbage_collector_service_key` only, the installer reads `days` and `paths` from its declaration.
+- A `files` role passes no `garbage_collector_environment`, the installer reads `days` and `paths` from its declaration.
+- A role whose files lie in the container of another of its services MUST name that service in `garbage_collector_container_key`, as `web-app-matrix` does with `synapse`.
 - The installer copies the script to `DIR_GARBAGE_COLLECTOR_MANIFESTS/<application_id>/garbage_collector.sh` and writes `garbage_collector.env` with `DEPLOYMENT_MODE`, `GARBAGE_COLLECTOR_CONTAINER`, `GARBAGE_COLLECTOR_STACK`, `GARBAGE_COLLECTOR_SERVICE_KEY` and every `garbage_collector_environment` pair.
 - The dispatcher resolves `GARBAGE_COLLECTOR_ADDRESS` before it calls the script, and skips the application with exit 0 when no container of it runs on the node; a service without any running container is skipped with a warning.
 - The installer writes the per-role `compose_mode_force` as `DEPLOYMENT_MODE` when the role sets one.

@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
-from utils.legal.facts import ai_services, direct_way
+from utils.legal.facts import ai_services, days_of, direct_way
 from utils.legal.schema import validate
 from utils.roles.mapping import (
     ROLE_FILE_META_DOMAINS,
@@ -56,6 +56,7 @@ def declaration_problems(role_dir: Path, vocabulary: dict[str, Any]) -> list[str
     problems = validate(declaration, vocabulary, has_web_face(role_dir))
     if not problems:
         problems = _unknown_service(role_dir, declaration["ai"])
+        problems += _unknown_days(role_dir, declaration)
         problems += _missing_script(role_dir, declaration)
         problems += _moving_links(role_dir, declaration)
     return [f"{role_dir.name}: {problem}" for problem in problems]
@@ -87,6 +88,20 @@ def _unknown_way(services: dict[str, Any], facts: dict[str, Any]) -> list[str]:
             f"{ROLE_FILE_META_SERVICES}"
         )
     ]
+
+
+def _unknown_days(role_dir: Path, declaration: dict[str, Any]) -> list[str]:
+    services = load_yaml_any(
+        str(role_dir / ROLE_FILE_META_SERVICES), default_if_missing={}
+    )
+    problems = []
+    for index, entry in enumerate(declaration["processing"]):
+        if isinstance(entry["retention"], dict):
+            try:
+                days_of(services, entry["retention"]["days"])
+            except ValueError as error:
+                problems.append(f"processing[{index}].retention: {error}")
+    return problems
 
 
 def _strings(node: Any) -> Iterator[str]:

@@ -1,4 +1,5 @@
 const { test, expect } = require("./onion-test");
+const { expectFieldAboveOpenBar } = require("./_bar");
 const { resolveTimeout } = require("./timeouts");
 
 // Synapse refills rc_login on its own clock, so the onion multiplier must not stretch these waits.
@@ -79,6 +80,7 @@ exports.register = function (shared) {
         .locator("div[role='textbox'][contenteditable='true'], textarea[aria-label*='message' i], div[aria-label*='message' i][contenteditable='true']")
         .last();
       await expect(composer, "admin: message composer must appear").toBeVisible({ timeout: resolveTimeout(60_000) });
+      await expectFieldAboveOpenBar(adminPage, composer);
       await composer.click();
 
       // Element keeps the DM in a pending "Send your first message to invite …"

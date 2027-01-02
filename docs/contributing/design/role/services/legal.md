@@ -38,7 +38,7 @@ python3 -m cli.contributing.role.legal web-app-gitea web-app-nextcloud
 | `purpose` | Key of `purposes`. |
 | `data` | Non-empty list of keys of `data`. |
 | `basis` | Key of `bases`. |
-| `retention` | Key of `retention`. |
+| `retention` | Key of `retention`, or `{days: <path>}` while a setting of the role holds the number: the dotted path below its services, such as `matomo.tracking.retention_days`. The page then names the number in force, also when an inventory sets another one. |
 | `recipients` | List of `{name, country}` with an ISO 3166-1 alpha-2 country; `safeguard` (key of `safeguards`) is required exactly when the country lies outside the EU and the EEA. Optional `onward`, a mapping of `country` and `safeguard`: the country outside the EU and the EEA the recipient can send the data on to, which the privacy notice says at the site and lists among the transfers. `[]` when the data stays on the instance. `instance` when the operator chooses the AI or upstream provider, see [Recipients of the AI providers](#recipients-of-the-ai-providers). |
 | `evidence` | The upstream document (URL) or the setting of the role (e.g. `services.gitea.mirror`) the entry rests on. |
 

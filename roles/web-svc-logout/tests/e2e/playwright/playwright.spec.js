@@ -17,6 +17,7 @@ test.use({ ignoreHTTPSErrors: true });
 require("./test-design").register();
 require("./test-logout-choices").register();
 require("./test-logout-device").register();
+require("./test-logout-consent").register();
 require("./test-logout-backchannel").register();
 
 const appBaseUrl = decodeDotenvQuotedValue(process.env.APP_BASE_URL);

@@ -64,6 +64,8 @@ class _Page:
 
     def cell(self, value: Any) -> str:
         if isinstance(value, dict) and "term" in value:
+            if "args" in value:
+                return self.say(value["term"], value["args"])
             return self.word(value["term"])
         if isinstance(value, dict) and "terms" in value:
             return ", ".join(self.word(key) for key in value["terms"])

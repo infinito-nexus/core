@@ -72,9 +72,9 @@ final class SignInLog
 
     /**
      * @param callable(): mixed $route the route that compares the e-mail address and zip code of a guest order
-     * @param bool $signedIn whether the visitor is a customer, whom Shopware may let in without that comparison
+     * @param null|callable(): bool $compared whether that comparison let the visitor in, asked once the route has answered; null when nothing else can
      */
-    public function guest(Request $request, callable $route, bool $signedIn = false): mixed
+    public function guest(Request $request, callable $route, ?callable $compared = null): mixed
     {
         $account = $request->query->all()['email'] ?? $request->request->all()['email'] ?? null;
 
@@ -87,9 +87,11 @@ final class SignInLog
         try {
             return $response = $route();
         } finally {
-            if ($response === null || !$signedIn) {
-                $this->write('guest', $account, $response !== null);
-            }
+            self::safely(function () use ($response, $compared, $account): void {
+                if ($response === null || $compared === null || $compared()) {
+                    $this->write('guest', $account, $response !== null);
+                }
+            });
         }
     }
 

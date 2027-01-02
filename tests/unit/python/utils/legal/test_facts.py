@@ -15,6 +15,7 @@ from utils.legal.facts import (
 from utils.legal.providers import choosing
 
 DEPLOYED = ["web-app-gitea", "web-app-chat"]
+NO_DAYS = (0, -1, 1.5, True, "", "soon", None, [30])
 
 
 class TestCollect(unittest.TestCase):
@@ -51,6 +52,29 @@ class TestCollect(unittest.TestCase):
             self.facts["shared"],
             {"web-app-chat": [], "web-app-gitea": ["web-app-keycloak"]},
         )
+
+    def test_a_retention_holds_the_days_its_setting_has_now(self):
+        for value, days in ((180, 180), (30, 30), ("90", 90)):
+            with self.subTest(value=value):
+                apps = applications()
+                gitea = apps["web-app-gitea"]
+                gitea["legal"]["processing"][1]["retention"] = {"days": "demo.kept"}
+                gitea["services"]["demo"] = {"kept": value}
+                roles = collect(apps, DEPLOYED, DOMAINS, [])["roles"]
+                self.assertEqual(
+                    [e["retention"] for e in roles["web-app-gitea"]["processing"]],
+                    ["account", {"days": days}],
+                )
+
+    def test_a_retention_without_a_number_of_days_stops_the_pages(self):
+        for services in ({}, {"demo": {}}, *({"demo": {"kept": v}} for v in NO_DAYS)):
+            with self.subTest(services=services):
+                apps = applications()
+                gitea = apps["web-app-gitea"]
+                gitea["legal"]["processing"][1]["retention"] = {"days": "demo.kept"}
+                gitea["services"].update(services)
+                with self.assertRaisesRegex(ValueError, "services.demo.kept"):
+                    collect(apps, DEPLOYED, DOMAINS, [])
 
     def test_licences_come_from_license_meta(self):
         self.assertEqual(

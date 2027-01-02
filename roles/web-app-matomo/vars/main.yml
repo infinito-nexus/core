@@ -1,5 +1,6 @@
 ---
 application_id: "web-app-matomo"
+system_service_id: "{{ application_id }}"
 domain: "{{ lookup('domain',application_id) }}"
 http_port: "{{ lookup('config', application_id, 'services.matomo.ports.local.http') }}"
 entity_name: "{{ application_id | entity_name }}"
@@ -45,6 +46,10 @@ MATOMO_TRACKING_LEVELS:
   - "{{ lookup('config', application_id, 'services.matomo.tracking.after_consent') }}"
 MATOMO_IP_ANONYMIZE: "{{ 'anonymous' in MATOMO_TRACKING_LEVELS }}"
 MATOMO_IP_MASK_BYTES: 2
+MATOMO_VISIT_DAYS: "{{ lookup('config', application_id, 'services.matomo.tracking.retention_days') }}"
+MATOMO_TIMER_HOSTS: "{{ groups[application_id] | default([inventory_hostname]) }}"
+MATOMO_RETENTION_PROGRAM: "visit_retention.php"
+MATOMO_RETENTION_SCRIPT_DIR: "{{ [DIR_SCRIPTS_SYSTEMCTL, application_id] | path_join }}"
 
 MATOMO_TOKEN_DESCRIPTION: "{{ lookup('config', application_id, 'services.matomo.token.description') }}"
 

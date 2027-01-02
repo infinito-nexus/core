@@ -217,6 +217,24 @@ class TestAi(unittest.TestCase):
                 self.assertEqual(len(found), problems, found)
                 self.assertTrue(all(p.startswith("ai.direct: ") for p in found))
 
+    def test_a_retention_may_name_the_setting_that_holds_its_days(self):
+        for value, problems in (
+            ({"days": "statistics.kept.days"}, 0),
+            ({"days": 180}, 1),
+            ({"days": "statistics"}, 1),
+            ({"days": "https://api.acme.example"}, 1),
+            ({"days": "statistics.kept", "months": 6}, 1),
+            ({}, 1),
+        ):
+            with self.subTest(value=value):
+                declaration = gitea()
+                declaration["processing"][0]["retention"] = value
+                found = _web(declaration)
+                self.assertEqual(len(found), problems, found)
+                self.assertTrue(
+                    all(p.startswith("processing[0].retention: ") for p in found)
+                )
+
     def test_a_pin_is_true_beside_a_service(self):
         for facts, problems in (
             ({"service": "litellm", "pinned": True}, []),

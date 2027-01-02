@@ -77,6 +77,7 @@ def rendered_gate_vhost() -> str:
         LOGOUT_INSTANCES=[{"network": "clearnet", "label": ""}],
         LOGOUT_CONDUCTOR_BOOTSTRAP_UPSTREAM="/bootstrap-upstream.js",
         proxy_internal_port=80,
+        group_names=[APP],
     )
 
 

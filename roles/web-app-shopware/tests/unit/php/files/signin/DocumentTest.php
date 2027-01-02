@@ -6,7 +6,9 @@ use App\InfinitoRbac\DocumentSignInLog;
 use App\InfinitoRbac\SignInLog;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Shopware\Core\Checkout\Customer\CustomerEntity;
 use Shopware\Core\Checkout\Document\SalesChannel\AbstractDocumentRoute;
+use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
 use Shopware\Core\System\SalesChannel\SalesChannelContext;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -42,14 +44,21 @@ final class DocumentRouteOfShopware extends AbstractDocumentRoute
 
 final class DocumentTest extends TestCase
 {
-    private static function logged(AbstractDocumentRoute $route): DocumentSignInLog
+    private const ACCEPTED = "signin result=ok way=guest account=\"gus@example.test\" address=\"203.0.113.7\"\n";
+
+    /**
+     * @param array<string, ?string> $customers the customer of the order by document id
+     */
+    private static function logged(AbstractDocumentRoute $route, array $customers = ['document' => 'gus']): DocumentSignInLog
     {
-        return new DocumentSignInLog($route, new SignInLog(new RequestStack(new Request(clientIp: '203.0.113.7')), 256));
+        $log = new SignInLog(new RequestStack(new Request(clientIp: '203.0.113.7')), 256);
+
+        return new DocumentSignInLog($route, $log, new EntityRepository($customers));
     }
 
     public static function visitors(): array
     {
-        return ['guest' => [null], 'customer who does not own the order' => [new stdClass()]];
+        return ['guest' => [null], 'customer who does not own the order' => [new CustomerEntity('ada')]];
     }
 
     #[DataProvider('visitors')]
@@ -85,22 +94,58 @@ final class DocumentTest extends TestCase
         $written = PhpStreams::during(fn () => $this->assertSame($document, self::logged($shopware)->download(...$arguments)));
 
         $this->assertSame($arguments, $shopware->asked);
-        $this->assertSame(['php://stderr' => "signin result=ok way=guest account=\"gus@example.test\" address=\"203.0.113.7\"\n"], $written);
+        $this->assertSame(['php://stderr' => self::ACCEPTED], $written);
     }
 
-    public function testACustomerWhoSendsTheAddressOfSomebodyElseGetsNoAcceptedLine(): void
+    public function testACustomerWhoOpensTheDocumentOfAnotherOrderWithItsCredentialsGetsTheAcceptedLine(): void
     {
         $route = self::logged(new DocumentRouteOfShopware(new Response()));
         $request = new Request(query: ['email' => 'gus@example.test']);
+        $context = new SalesChannelContext(new CustomerEntity('ada'));
 
-        $this->assertSame([], PhpStreams::during(static fn () => $route->download('document', $request, new SalesChannelContext(new stdClass()), 'code')));
+        $this->assertSame(
+            ['php://stderr' => self::ACCEPTED],
+            PhpStreams::during(static fn () => $route->download('document', $request, $context, 'code'))
+        );
+    }
+
+    public function testTheCustomerOfTheOrderWhoSendsAnyAddressGetsNoAcceptedLine(): void
+    {
+        $route = self::logged(new DocumentRouteOfShopware(new Response()));
+        $request = new Request(query: ['email' => 'someone@example.test']);
+        $context = new SalesChannelContext(new CustomerEntity('gus'));
+
+        $this->assertSame([], PhpStreams::during(static fn () => $route->download('document', $request, $context, 'code')));
+    }
+
+    public function testAnAddressNobodyComparedGetsNoAcceptedLineForTheOrderOfADeletedCustomer(): void
+    {
+        $route = self::logged(new DocumentRouteOfShopware(new Response()), ['document' => null]);
+        $request = new Request(query: ['email' => 'anyone@example.test']);
+
+        $this->assertSame([], PhpStreams::during(static fn () => $route->download('document', $request, new SalesChannelContext(), 'code')));
+    }
+
+    public function testAFailedLookUpOfTheCustomerKeepsNoDocumentBack(): void
+    {
+        $document = new Response('%PDF');
+        $route = self::logged(new DocumentRouteOfShopware($document), []);
+        $request = new Request(query: ['email' => 'gus@example.test']);
+        $context = new SalesChannelContext(new CustomerEntity('ada'));
+
+        $report = PhpStreams::broken(
+            fn () => $this->assertSame($document, $route->download('document', $request, $context, 'code')),
+            new LogicException('nothing is written')
+        );
+
+        $this->assertStringContainsString('the sign-in log failed: RuntimeException', $report);
     }
 
     public function testADocumentWithoutCredentialsIsNoSignIn(): void
     {
         $route = self::logged(new DocumentRouteOfShopware(new Response()));
 
-        $this->assertSame([], PhpStreams::during(static fn () => $route->download('document', new Request(), new SalesChannelContext(new stdClass()))));
+        $this->assertSame([], PhpStreams::during(static fn () => $route->download('document', new Request(), new SalesChannelContext(new CustomerEntity('ada')))));
     }
 
     public function testShopwareStillReachesTheRouteBehindTheLog(): void
