@@ -11,10 +11,13 @@ preflight_address_plan = PLUGIN.preflight_address_plan
 preflight_disk_usage = PLUGIN.preflight_disk_usage
 preflight_hosts_union = PLUGIN.preflight_hosts_union
 preflight_ip_families = PLUGIN.preflight_ip_families
+preflight_kept_networks = PLUGIN.preflight_kept_networks
 preflight_migration_stacks = PLUGIN.preflight_migration_stacks
 preflight_plan_agreement = PLUGIN.preflight_plan_agreement
 preflight_port_cgroups = PLUGIN.preflight_port_cgroups
 preflight_port_conflicts = PLUGIN.preflight_port_conflicts
+preflight_stack_containers = PLUGIN.preflight_stack_containers
+preflight_swarm_borrowed = PLUGIN.preflight_swarm_borrowed
 preflight_swarm_gateway_plan = PLUGIN.preflight_swarm_gateway_plan
 preflight_swarm_migration_stacks = PLUGIN.preflight_swarm_migration_stacks
 preflight_swarm_networks = PLUGIN.preflight_swarm_networks
@@ -41,11 +44,14 @@ class TestPreflightFilters(unittest.TestCase):
                 "preflight_disk_usage",
                 "preflight_hosts_union",
                 "preflight_ip_families",
+                "preflight_kept_networks",
                 "preflight_migration_stacks",
                 "preflight_network_strangers",
                 "preflight_plan_agreement",
                 "preflight_port_cgroups",
                 "preflight_port_conflicts",
+                "preflight_stack_containers",
+                "preflight_swarm_borrowed",
                 "preflight_swarm_gateway_plan",
                 "preflight_swarm_migration_stacks",
                 "preflight_swarm_networks",
@@ -255,6 +261,19 @@ class TestPreflightFilters(unittest.TestCase):
                 "strangers": ["container 'probe' on network 'postgres'"],
             },
         )
+        self.assertEqual(
+            preflight_kept_networks(results, "/opt/compose", ["matomo"], ["postgres"]),
+            ["postgres"],
+        )
+
+    def test_the_stack_containers_read_the_container_listing(self):
+        self.assertEqual(
+            preflight_stack_containers(
+                ["app\t/opt/compose/matomo", "db\t/opt/compose/matomo", "other\t"],
+                ["/opt/compose/matomo"],
+            ),
+            ["db", "app"],
+        )
 
     def test_an_empty_loop_plans_nothing(self):
         self.assertEqual(
@@ -312,6 +331,10 @@ class TestPreflightFilters(unittest.TestCase):
                 "stranded": [],
                 "strangers": [],
             },
+        )
+        swarm = {"stdout": json.dumps([{"Name": "matomo", "Scope": "swarm"}])}
+        self.assertEqual(
+            preflight_swarm_borrowed(results, swarm, ["matomo"], []), ["matomo"]
         )
 
     def test_a_swarm_without_services_plans_nothing(self):
