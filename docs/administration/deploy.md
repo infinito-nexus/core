@@ -43,9 +43,9 @@ infinito administration deploy dedicated /etc/infinito.nexus/inventories/product
   --migrate
 ```
 
-Before the network check of the pre-flight, the migration runs `compose down` on every compose stack in `/opt/compose/` that has a container on a moved network, which keeps named volumes and bind mounts, and removes the moved networks. The deploy's backup copies the volumes of those stacks and leaves the stacks down. The deploy then recreates each network on its new subnet and starts the stacks again. On a host whose networks match their subnets, `--migrate` changes nothing.
+Before the network check of the pre-flight, the migration stops the containers of every compose stack in `/opt/compose/` that has a container on a moved network, gives each moved network its new subnet and starts the same containers again. It removes no container and no volume, so the deploy finds every application of the old release running and can read its data before it updates it. When a network cannot move, the migration restores it, starts the containers again and ends the deploy. A network of an application that the deploy leaves out moves too when only stacks of this deploy use it; otherwise it stays as it is. On a host whose networks match their subnets, `--migrate` changes nothing.
 
-In Swarm mode every node of the swarm MUST be in the play. The manager removes the services of every stack with a service on a moved overlay network, every node stops its compose stacks on moved networks, and the manager then removes the moved overlay networks. When `NETWORK_IP_FAMILIES` changed, the migration also gives every node a `docker_gwbridge` of the new flavor, see [IPv6](configuration/ipv6.md#swarm-).
+In Swarm mode every node of the swarm MUST be in the play. The manager writes down the services of every stack with a service on a moved overlay network, removes them, creates the overlay networks on their new subnets and then the same services again. Until they are back, `/var/lib/infinito-node/preflight/swarm-services.json` on the manager holds them, readable by root only, and the next deploy with `--migrate` finishes an interrupted migration from it. Every node stops its compose stacks on moved networks with `compose down`, which keeps named volumes and bind mounts, and the deploy starts them again. When `NETWORK_IP_FAMILIES` changed, the migration also gives every node a `docker_gwbridge` of the new flavor, see [IPv6](configuration/ipv6.md#swarm-).
 
 The migration refuses:
 
@@ -53,7 +53,7 @@ The migration refuses:
 - a container on a moved network that no compose stack in `/opt/compose/` and no swarm stack holds. Stop and remove it, then deploy with `--migrate` again;
 - a swarm service outside every stack that the migration would have to stop. Remove it with `docker service rm`, then deploy with `--migrate` again.
 
-An anonymous volume does not follow its container. The roles keep their data in named volumes, so this concerns only a container you added yourself.
+In Swarm mode an anonymous volume does not follow its container. The roles keep their data in named volumes, so this concerns only a container you added yourself.
 
 ## Rotate Credentials 🔑
 
