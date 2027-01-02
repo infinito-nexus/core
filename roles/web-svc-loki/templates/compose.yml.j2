@@ -22,7 +22,7 @@
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     command:
       - run
-      - --server.http.listen-addr=127.0.0.1:12345
+      - --server.http.listen-addr={{ NETWORK_LOOPBACK_IPV4 }}:12345
       - --storage.path=/var/lib/alloy/data
       - --disable-reporting
       - "{{ LOKI_GATEWAY_CONFIG_DOCKER }}"

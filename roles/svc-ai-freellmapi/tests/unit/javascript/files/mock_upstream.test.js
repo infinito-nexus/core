@@ -161,3 +161,11 @@ test("serves the model catalog and health, rejects unknown paths and bad JSON", 
     assert.ok((await bad.json()).error.message);
   });
 });
+
+test("the server names no address, so Node serves every family the kernel has", (t) => {
+  const listen = t.mock.fn();
+  t.mock.method(http, "createServer", () => ({ listen }));
+  t.mock.property(process, "env", { PORT: "3002", MOCK_MODEL: MODEL });
+  mock.main();
+  assert.deepEqual(listen.mock.calls.map((call) => call.arguments), [[3002]]);
+});

@@ -3,7 +3,8 @@
 #
 # Expects from test.sh: BULK_BYTES, PING_COUNT, SSH_TIMEOUT, PYTHON,
 # REPO_ROOT, DIR, WORK, INV, the inventory of the running scenario,
-# deploy_mesh(), and on() from lib/hosts.sh.
+# FIREWALL_TABLE, the nft table the role loads, deploy_mesh(), and on()
+# from lib/hosts.sh.
 
 SSH_ARGS=()
 
@@ -22,6 +23,37 @@ load_mesh_ssh_args() {
 
 address() {
 	mesh_helper address "${INV}/host_vars" "$1" "$2"
+}
+
+address6() {
+	mesh_helper address6 "${INV}/host_vars" "$1" "$2"
+}
+
+ip_family() {
+	if [[ "$1" == *:* ]]; then
+		printf -- '-6'
+	else
+		printf -- '-4'
+	fi
+}
+
+host_route() {
+	if [[ "$1" == *:* ]]; then
+		printf '%s/128' "$1"
+	else
+		printf '%s/32' "$1"
+	fi
+}
+
+routes_of() {
+	local host="$1" mesh="$2" key="$3"
+	on "${host}" wg show "${mesh}" allowed-ips |
+		awk -v key="${key}" '$1 == key { out = $2; for (i = 3; i <= NF; i++) out = out "," $i; print out }'
+}
+
+drop_count() {
+	on "$1" nft list chain inet "${FIREWALL_TABLE}" "mesh_$2" |
+		awk '/counter packets [0-9]+ bytes [0-9]+ drop/ { for (i = 1; i < NF; i++) if ($i == "packets") print $(i + 1) }'
 }
 
 conf_path() {
@@ -76,7 +108,21 @@ mtu_leaves() {
 }
 
 pings() {
-	on "$1" ping -c "${PING_COUNT}" -W 2 "$2" >/dev/null 2>&1
+	local family=()
+	if [[ "$2" == *:* ]]; then
+		family=(-6)
+	fi
+	on "$1" ping "${family[@]}" -c "${PING_COUNT}" -W 2 "$2" >/dev/null 2>&1
+}
+
+forwards_ipv6() {
+	[[ "$(on "$1" cat /proc/sys/net/ipv6/conf/all/forwarding)" == 1 ]]
+}
+
+fits_unfragmented() {
+	local from="$1" target="$2" mesh="$3" header="$4" mtu
+	mtu="$(on "${from}" cat "/sys/class/net/${mesh}/mtu")"
+	on "${from}" ping "$(ip_family "${target}")" -c 2 -W 2 -M "do" -s "$((mtu - header))" "${target}" >/dev/null 2>&1
 }
 
 ssh_to() {
@@ -105,9 +151,29 @@ ssh_never_connects() {
 }
 
 refused_by_wireguard() {
-	local from="$1" target="$2" via="$3" output
-	on "${from}" ip route add "${target}/32" dev "${via}"
-	output="$(on "${from}" ping -c 1 -W 2 "${target}" 2>&1)"
-	on "${from}" ip route del "${target}/32" dev "${via}"
+	local from="$1" target="$2" via="$3" family route output
+	family="$(ip_family "${target}")"
+	route="$(host_route "${target}")"
+	on "${from}" ip "${family}" route add "${route}" dev "${via}"
+	output="$(on "${from}" bash -c "echo probe >/dev/udp/${target}/9" 2>&1)"
+	on "${from}" ip "${family}" route del "${route}" dev "${via}"
 	[[ "${output}" == *"Required key not available"* ]]
+}
+
+dropped_by_hub() {
+	local spoke="$1" hub="$2" mesh="$3" target="$4" family route key routes before after reached=0
+	family="$(ip_family "${target}")"
+	route="$(host_route "${target}")"
+	key="$(on "${hub}" wg show "${mesh}" public-key)"
+	routes="$(routes_of "${spoke}" "${mesh}" "${key}")"
+	before="$(drop_count "${hub}" "${mesh}")"
+	on "${spoke}" wg set "${mesh}" peer "${key}" allowed-ips "${routes},${route}"
+	on "${spoke}" ip "${family}" route add "${route}" dev "${mesh}"
+	if on "${spoke}" ping "${family}" -c "${PING_COUNT}" -W 2 "${target}" >/dev/null 2>&1; then
+		reached=1
+	fi
+	on "${spoke}" ip "${family}" route del "${route}" dev "${mesh}"
+	on "${spoke}" wg set "${mesh}" peer "${key}" allowed-ips "${routes}"
+	after="$(drop_count "${hub}" "${mesh}")"
+	[[ "${reached}" == 0 && -n "${before}" && -n "${after}" ]] && ((after - before >= PING_COUNT))
 }

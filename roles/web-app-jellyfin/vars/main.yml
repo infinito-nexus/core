@@ -5,6 +5,7 @@ JELLYFIN_NAME: "{{ lookup('config', application_id, 'services.jellyfin.name') }}
 
 JELLYFIN_BASE_URL: "{{ lookup('tls', application_id, 'url.base') }}"
 JELLYFIN_API: "http://127.0.0.1:{{ lookup('config', application_id, 'services.jellyfin.ports.internal.http') }}"
+JELLYFIN_NETWORK_SETTINGS: "{{ {'KnownProxies': NETWORK_TRUSTED_PROXY_CIDRS} | combine({'EnableIPv6': true, 'AutoDiscovery': false} if ':' in lookup('bind_any', application_id) else {}) }}"
 
 JELLYFIN_ADMIN_USERNAME: "{{ lookup('users', 'platform_administrator').username }}"
 JELLYFIN_ADMIN_PASSWORD: "{{ lookup('users', 'platform_administrator').password }}"

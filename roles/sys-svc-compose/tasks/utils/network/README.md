@@ -1,7 +1,7 @@
 # Network utils 🕸️
 
 Reusable task files for creating Docker networks in a uniform way.
-Both helpers derive the docker-side network name from `role_id | entity_name` and the subnet from `meta/server.yml.networks.local.subnet`, so the name and the subnet pinning live in exactly one place.
+Both helpers derive the docker-side network name from `role_id | entity_name` and the subnets from `lookup('role_subnets', network_role_id)`: the IPv4 subnet `lookup('applications')` derives from the role's `meta/networks.yml` `index` and `NETWORK_ROLE_INDEX_POOL`, and the IPv6 /64 that [dual_stack.py](../../../../../utils/networks/dual_stack.py) adds for a `verified` role, so the name and the subnet pinning live in exactly one place.
 
 Ad-hoc `community.docker.docker_network` calls or `docker network create` / `container network create` shell-outs in role tasks are forbidden by [test_network_create_via_util.py](../../../../../tests/lint/ansible/modules/test_network_create_via_util.py).
 
@@ -38,7 +38,7 @@ The wrapper loads the docker-python deps, calls `create.yml` for the role's own 
 
 The swarm deploy handler includes it for every network `lookup('stream_relay_networks')` returns, on the reverse proxy and on the provider, so whichever stack deploys first finds the network.
 The handler runs the lookup only in swarm, so a compose flush pays nothing for it.
-A relay network belongs to no role network: its name is `<entity>-relay`, its subnet is the provider's `overlay.stream_relay.subnet` from the role subnet pool, and it carries the stack namespace of the provider, so `docker stack rm <entity>` removes it with the provider's stack.
+A relay network belongs to no role network: its name is `<entity>-relay`, its subnet is the provider's `overlay.stream_relay.subnet`, derived from its `index` slot in the role index pool like a `local.subnet`, and it carries the stack namespace of the provider, so `docker stack rm <entity>` removes it with the provider's stack.
 A network of that name that is not an attachable swarm overlay on that subnet, with the configured encryption and namespace, fails the deploy; a probe that fails fails it too.
 Encryption is the presence of the `encrypted` option, whatever its value, so the option is left out when `swarm.network.encryption` is off.
 

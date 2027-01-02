@@ -1,5 +1,5 @@
 bin_dir = "/usr/local/bin"
-listen_addr = "0.0.0.0:{{ GITLAB_GITALY_PORT }}"
+listen_addr = "{{ lookup('bind_any', application_id, GITLAB_GITALY_PORT) }}"
 
 [[storage]]
 name = "default"

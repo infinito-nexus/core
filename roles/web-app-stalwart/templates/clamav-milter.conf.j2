@@ -1,6 +1,6 @@
 # Bridges Stalwart's DATA-stage milter (inet) to the local clamd. The
 # clamav/clamav image's clamd listens on /tmp/clamd.sock by default.
-MilterSocket inet:{{ STALWART_CLAMAV_MILTER_PORT }}
+MilterSocket {{ 'inet6' if query('bind_any', application_id, families=True) | length > 1 else 'inet' }}:{{ STALWART_CLAMAV_MILTER_PORT }}
 MilterSocketMode 660
 ClamdSocket unix:/tmp/clamd.sock
 OnInfected Reject

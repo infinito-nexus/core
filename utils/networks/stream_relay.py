@@ -52,11 +52,12 @@ def stream_relay_networks(
     Returns:
         One dict per relay network in registry order, empty when the role
         relays nothing in this mode: ``name`` (``<entity>-relay``), the
-        provider's pinned ``stream_relay.subnet``, and ``stack``, the
-        provider's entity, whose stack namespace the network carries.
+        provider's ``stream_relay.subnet``, derived from its ``index`` in
+        the role index pool, and ``stack``, the provider's entity, whose
+        stack namespace the network carries.
 
     Raises:
-        ValueError: a relayed provider pins no ``stream_relay.subnet``.
+        ValueError: a relayed provider has no ``stream_relay.subnet``.
     """
     networks: list[dict[str, str]] = []
     for entry, attachment in _relays(

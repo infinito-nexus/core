@@ -1,6 +1,7 @@
 # covers: cli/administration/inventory/mesh/inventory.py cli/administration/inventory/mesh/keys.py cli/administration/inventory/mesh/model.py cli/administration/inventory/mesh/plan.py
 from __future__ import annotations
 
+import ipaddress
 import unittest
 
 from cli.administration.inventory.mesh.inventory import assert_no_subnet_overlap
@@ -66,6 +67,36 @@ class TestAddressing(unittest.TestCase):
         swarm = {m.address for m in plan_mesh(SWARM, TOPOLOGY).members}
         data = {m.address for m in plan_mesh(DATA, TOPOLOGY).members}
         self.assertEqual(swarm & data, set())
+
+
+DUAL_DATA = MeshSpec(
+    name="data",
+    subnet="10.100.1.0/24",
+    listen_port=51821,
+    overlay="dual",
+    subnet6="fd12:3456:789a:2101::/64",
+)
+
+
+class TestDualAddressing(unittest.TestCase):
+    def test_every_ipv6_address_sits_at_the_offset_of_its_ipv4_twin(self):
+        ipv4 = ipaddress.IPv4Network(DUAL_DATA.subnet)
+        ipv6 = ipaddress.IPv6Network(DUAL_DATA.subnet6)
+        for member in plan_mesh(DUAL_DATA, TOPOLOGY).members:
+            with self.subTest(host=member.host):
+                self.assertEqual(
+                    int(ipaddress.IPv4Address(member.address)) - int(ipv4[0]),
+                    int(ipaddress.IPv6Address(member.address6)) - int(ipv6[0]),
+                )
+
+    def test_a_kept_ipv4_address_keeps_its_ipv6_twin(self):
+        mesh = plan_mesh(DUAL_DATA, TOPOLOGY, addresses={"nfs-server": "10.100.1.42"})
+        self.assertEqual("fd12:3456:789a:2101::2a", mesh.member("nfs-server").address6)
+
+    def test_an_ipv4_mesh_holds_no_ipv6_address(self):
+        self.assertEqual(
+            {""}, {member.address6 for member in plan_mesh(DATA, TOPOLOGY).members}
+        )
 
 
 class TestAddressPersistence(unittest.TestCase):

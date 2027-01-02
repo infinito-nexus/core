@@ -1,0 +1,40 @@
+---
+services:
+  nfs-server:
+    networks:
+      lab:
+        ipv6_address: "${INFINITO_SWARM_NFS_IP6:?run utils/topology/export.sh first}"
+
+  swarm-mgr-01:
+    networks:
+      lab:
+        ipv6_address: "${INFINITO_SWARM_MGR_IP6:?run utils/topology/export.sh first}"
+
+  swarm-wrk-01:
+    networks:
+      lab:
+        ipv6_address: "${INFINITO_SWARM_WRK1_IP6:?run utils/topology/export.sh first}"
+
+  swarm-wrk-02:
+    networks:
+      lab:
+        ipv6_address: "${INFINITO_SWARM_WRK2_IP6:?run utils/topology/export.sh first}"
+
+  backup-host:
+    networks:
+      lab:
+        ipv6_address: "${INFINITO_SWARM_BACKUP_IP6:?run utils/topology/export.sh first}"
+
+  proxmox-host:
+    networks:
+      lab:
+        ipv6_address: "${INFINITO_SWARM_PROXMOX_IP6:?run utils/topology/export.sh first}"
+
+networks:
+  lab:
+    enable_ipv6: true
+    ipam:
+      config: !override
+        - subnet: "${INFINITO_SWARM_LAB_SUBNET:?run utils/topology/export.sh first}"
+        - subnet: "${INFINITO_SWARM_LAB_SUBNET6:?run utils/topology/export.sh first}"
+          ip_range: "${INFINITO_SWARM_LAB_IP_RANGE6:?run utils/topology/export.sh first}"

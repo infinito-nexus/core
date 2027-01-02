@@ -1,7 +1,9 @@
 server_names_hash_bucket_size 128;
 
 server {
-    listen 80;
+{% for target in query('bind_any', application_id, 80, families=True) %}
+    listen {{ target }};
+{% endfor %}
     server_name {{ SEAWEEDFS_FILER_DOMAIN }};
     client_max_body_size {{ SEAWEEDFS_UPLOAD_MAX_SIZE }};
 
@@ -12,7 +14,9 @@ server {
 }
 
 server {
-    listen 80;
+{% for target in query('bind_any', application_id, 80, families=True) %}
+    listen {{ target }};
+{% endfor %}
     server_name {{ SEAWEEDFS_MASTER_DOMAIN }};
 
     location / {
@@ -22,7 +26,9 @@ server {
 }
 
 server {
-    listen 80 default_server;
+{% for target in query('bind_any', application_id, 80, families=True) %}
+    listen {{ target }} default_server;
+{% endfor %}
     server_name _;
 
     location = /{{ SEAWEEDFS_CONSOLE_HEALTH_PATH }} {

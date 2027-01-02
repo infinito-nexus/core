@@ -124,12 +124,25 @@ async function pickScheme(page, clicks) {
   }
 }
 
+async function codeWithLogo(page, previous) {
+  let html = "";
+  await expect
+    .poll(
+      async () => {
+        html = await page.locator(QR).first().innerHTML();
+        return html !== previous && html.includes("<image");
+      },
+      { timeout: resolveTimeout(10_000), message: "mini-qr: the QR code must be drawn with its logo" },
+    )
+    .toBe(true);
+  return html;
+}
+
 async function setData(page, text) {
-  const code = page.locator(QR).first();
-  const before = narrow(page) ? null : await code.innerHTML();
+  const before = narrow(page) ? null : await codeWithLogo(page, null);
   await page.locator("#data").fill(text);
   if (before === null) return;
-  await expect.poll(() => code.innerHTML(), { timeout: resolveTimeout(10_000) }).not.toBe(before);
+  await codeWithLogo(page, before);
 }
 
 async function openExport(page) {

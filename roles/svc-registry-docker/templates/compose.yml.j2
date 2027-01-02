@@ -6,7 +6,7 @@
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {% if not IS_SWARM_MODE %}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
-    {{ lookup('container_ports', ['docker', 'registry']) | indent(4) }}
+    {{ lookup('container_ports', ['docker', 'registry', DOCKER_BIND_HOST]) | indent(4) }}
     {% endif %}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {% if IS_SWARM_MODE %}

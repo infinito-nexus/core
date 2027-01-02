@@ -10,7 +10,8 @@ target. It is not a real product and has no upstream homepage.
 ## Overview
 
 This role deploys the fixture with Docker Compose behind the standard front
-proxy, building a small custom nginx image from the tree under `files/app`.
+proxy, building a small custom nginx image from the tree under `files/app` and
+the server block in `templates/nginx.conf.j2`.
 The role refuses to run unless the inventory sets `AGENT_FIXTURE_BUNDLE: true`;
 only the agents test bundle (`inventories/bundles/servers/agents`) sets that
 flag, so the fixture never comes up on a real host and any other inventory
@@ -25,7 +26,7 @@ fails hard before the fixture's vhost or container exists.
   backend.
 - **Seeded instance findings:** A third-party web font from `fonts.googleapis.com`
   in `files/app/html/index.html`, a session cookie set before consent and a
-  missing `X-Content-Type-Options` header in `files/app/config/nginx.conf`.
+  missing `X-Content-Type-Options` header in `templates/nginx.conf.j2`.
 - **Seeded login throttle:** A `limit_req` throttle in front of `/login`, paired
   with the weak test credential and lockout policy in
   `files/app/fixtures/seeded-credentials.yml`, so credential brute forcing stays

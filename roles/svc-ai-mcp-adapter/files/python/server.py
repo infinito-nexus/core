@@ -24,7 +24,7 @@ Environment:
     ADAPTER_UPSTREAM_PATH_KEY:   secret URL segment for a provider that keys its
                                  endpoint by path instead of by header.
     ADAPTER_UPSTREAM_PATH_SUFFIX: segment trailing that key, e.g. ``sse``.
-    ADAPTER_PORT:                port to listen on.
+    ADAPTER_HOST, ADAPTER_PORT:  bind address and port, see :func:`listener.serve`.
 """
 
 from __future__ import annotations
@@ -38,10 +38,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 import auth
 import firewall
+import listener
 import passthrough
 import policy
 import sse
@@ -76,7 +77,6 @@ UPSTREAM_URL = policy.upstream_url(
     os.environ.get("ADAPTER_UPSTREAM_PATH_SUFFIX", ""),
 )
 UPSTREAM_HOST = policy.upstream_host(CONTRACT)
-PORT = int(os.environ["ADAPTER_PORT"])
 
 policy.assert_no_drift(CONTRACT)
 
@@ -492,8 +492,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)  # noqa: S104 - container-internal listener, reached only through its own network
-    server.serve_forever()
+    listener.serve(Handler)
 
 
 if __name__ == "__main__":

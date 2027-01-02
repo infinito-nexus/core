@@ -1,7 +1,7 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.234.0/24
+  index: 234
 overlay:
   modes: [compose, swarm]
   topology: shared_net
@@ -42,3 +42,5 @@ cache:
       revision: "f8d333a098d19b4fd9a8b18f94170487ad3f821d"
       sha256: "d1aa8c3697d3e35674f97b5b7e9c99d22b010f528e80140257d97316be90d044"
       bytes: "564"
+ipv6:
+  state: verified

@@ -39,13 +39,15 @@ from tests.utils.knot_keys import (
     digest,
     ds_output,
     ds_record,
+    hostvars,
+    ipv6_addresses,
 )
+from tests.utils.templating import render_binds
 from utils.cache.files import PROJECT_ROOT, read_text
 
 KNOT_DIR = PROJECT_ROOT / "roles" / "svc-dns-knot" / "templates"
 ZONE_TEMPLATE = read_text(str(KNOT_DIR / "zone.j2"))
-KNOT_CONF = read_text(str(KNOT_DIR / "knot.conf.j2"))
-LISTEN = re.compile(r"^\s*listen:\s*\[([^\]]*)\]", re.MULTILINE)
+LISTEN = re.compile(r"^  listen: \[ (.+) \]$", re.MULTILINE)
 STAGING = "staging.example.org"
 STAGING_ZONE = f"ws.{STAGING}"
 CO_UK = "example.co.uk"
@@ -60,10 +62,11 @@ def answers(zone, zones):
     }
 
 
-def zone_file(template, ip4s):
+def zone_file(template, ip4s, ip6s):
     """Args:
         template: the text of ``templates/zone.j2`` of ``svc-dns-knot``.
         ip4s: ``KNOT_ADDRESSES``, the primary first.
+        ip6s: ``KNOT_ADDRESSES_V6`` of the same hosts.
 
     Returns:
         ``(targets, a, aaaa)``: the absolute NS targets, and ``{target:
@@ -75,7 +78,10 @@ def zone_file(template, ip4s):
         autoescape=jinja2.select_autoescape(default_for_string=False),
     )
     text = environment.from_string(template).render(
-        KNOT_ZONE=ZONE, KNOT_ADDRESSES=list(ip4s), application_id="svc-dns-knot"
+        KNOT_ZONE=ZONE,
+        KNOT_ADDRESSES=list(ip4s),
+        KNOT_ADDRESSES_V6=ip6s,
+        application_id="svc-dns-knot",
     )
     targets, a, aaaa = [], {}, {}
     for fields in (line.split() for line in text.splitlines()):
@@ -88,43 +94,52 @@ def zone_file(template, ip4s):
     return targets, a, aaaa
 
 
-def listens_on_ipv6(conf):
+def listeners(dual_stack):
     """Args:
-        conf: the text of ``templates/knot.conf.j2`` of ``svc-dns-knot``.
+        dual_stack: whether the network of ``svc-dns-knot`` is dual-stack.
 
     Returns:
-        Whether an address the server listens on is an IPv6 address.
+        The addresses ``templates/knot.conf.j2`` makes the server listen on.
     """
+    conf = render_binds("svc-dns-knot", "knot.conf.j2", dual_stack)
     (listen,) = LISTEN.findall(conf)
-    return any(":" in entry.strip().split("@")[0] for entry in listen.split(","))
+    return listen.split(", ")
 
 
-def delegation_findings(records, ip4s, template, conf):
+def delegation_findings(records, template, dual_stack=False):
     """Args:
-        records: the ``cloudflare_records`` entries of a delegation.
-        ip4s: the IPv4 addresses of the knot group, the primary first.
+        records: the ``cloudflare_records`` entries of a delegation of
+            ``HOSTS``.
         template: the text of ``templates/zone.j2``.
-        conf: the text of ``templates/knot.conf.j2``.
+        dual_stack: whether every host runs ``standard``.
 
     Returns:
-        One message per gap: NS targets or glue A other than the zone file's,
-        an AAAA in the glue or the zone file while knot listens on IPv4 only,
-        a record outside the parent zone, and not exactly one DS of the
-        subzone.
+        One message per gap: NS targets, glue A or glue AAAA other than the
+        zone file's, an AAAA in the glue or the zone file while knot listens
+        on IPv4 only, a record outside the parent zone, and not exactly one
+        DS of the subzone.
     """
     findings = []
-    targets, zone_a, zone_aaaa = zone_file(template, ip4s)
+    targets, zone_a, zone_aaaa = zone_file(
+        template, addresses(HOSTS).values(), ipv6_addresses(HOSTS, dual_stack)
+    )
     ns = [r["value"] for r in records if r["type"] == "NS" and r["name"] == ZONE]
     if ns != targets:
         findings.append(f"NS {ns} differ from the zone file {targets}")
     a = {r["name"]: r["content"] for r in records if r["type"] == "A"}
     if a != zone_a:
         findings.append(f"glue A {a} differs from the zone file {zone_a}")
-    aaaa = sorted(r["name"] for r in records if r["type"] == "AAAA")
-    if not listens_on_ipv6(conf) and (aaaa or zone_aaaa):
+    aaaa = {
+        r["name"]: r["content"]
+        for r in records
+        if r["type"] == "AAAA" and r.get("state") != "absent"
+    }
+    if aaaa != zone_aaaa:
+        findings.append(f"glue AAAA {aaaa} differs from the zone file {zone_aaaa}")
+    if "::@53" not in listeners(dual_stack) and (aaaa or zone_aaaa):
         findings.append(
-            f"AAAA glue {aaaa} and zone file AAAA {sorted(zone_aaaa)} while knot "
-            f"listens on IPv4 only"
+            f"AAAA glue {sorted(aaaa)} and zone file AAAA {sorted(zone_aaaa)} "
+            f"while knot listens on IPv4 only"
         )
     outside = sorted({r["zone"] for r in records} - {PARENT})
     if outside:
@@ -180,8 +195,8 @@ def cloudflare_rr(record):
             "digest": record["value"].lower(),
         }
         return {**rr, "data": data, "content": " ".join(map(str, data.values()))}
-    content = record["content"] if record["type"] == "A" else record["value"]
-    return {**rr, "content": content}
+    field = "content" if record["type"] in ("A", "AAAA") else "value"
+    return {**rr, "content": record[field]}
 
 
 def knotc(rc, stdout, stderr):
@@ -323,12 +338,9 @@ class TestKnotParentZone(unittest.TestCase):
 class TestKnotDelegation(unittest.TestCase):
     def test_every_knot_host_gets_its_ns_and_glue_as_in_the_zone_file(self):
         records = build(HOSTS)
-        ip4s = addresses(HOSTS).values()
+        self.assertEqual(delegation_findings(records, ZONE_TEMPLATE), [])
         self.assertEqual(
-            delegation_findings(records, ip4s, ZONE_TEMPLATE, KNOT_CONF), []
-        )
-        self.assertEqual(
-            [r["type"] for r in records], ["NS", "A"] * len(HOSTS) + ["DS"]
+            [r["type"] for r in records], ["NS", "A", "AAAA"] * len(HOSTS) + ["DS"]
         )
         (ds,) = (r for r in records if r["type"] == "DS")
         self.assertEqual(
@@ -345,8 +357,61 @@ class TestKnotDelegation(unittest.TestCase):
             },
         )
 
+    def test_the_glue_and_the_zone_file_carry_the_ipv6_address_of_every_host(self):
+        records = build(HOSTS, dual_stack=True)
+        self.assertEqual(delegation_findings(records, ZONE_TEMPLATE, True), [])
+        self.assertEqual(
+            {r["name"]: r["content"] for r in records if r["type"] == "AAAA"},
+            {
+                f"ns{index}.{ZONE}": internet["ip6"]
+                for index, internet in enumerate(HOSTS.values(), start=1)
+            },
+        )
+
+    def test_legacy_withdraws_the_glue_aaaa_of_every_host(self):
+        glue = [r for r in build(HOSTS) if r["type"] == "AAAA"]
+        self.assertEqual(
+            glue,
+            [
+                {
+                    "zone": PARENT,
+                    "type": "AAAA",
+                    "name": f"ns{index}.{ZONE}",
+                    "state": "absent",
+                }
+                for index in range(1, len(HOSTS) + 1)
+            ],
+        )
+
+    def test_only_a_standard_host_with_a_global_address_gets_an_aaaa(self):
+        primary, legacy, unset = HOSTS
+        facts = hostvars(HOSTS, True)
+        facts[legacy]["NETWORK_IP_FAMILIES"] = ["ipv4"]
+        for address in ("", "::1", "fd53:73a7:1db0::10", "2001:db8::3"):
+            facts[unset]["networks"] = {"internet": {"ip6": address}}
+            with self.subTest(address=address):
+                self.assertEqual(
+                    delegation.knot_ipv6_addresses(HOSTS, facts, True),
+                    [HOSTS[primary]["ip6"], "", ""],
+                )
+
+    def test_a_network_without_ipv6_publishes_no_aaaa(self):
+        self.assertEqual(
+            delegation.knot_ipv6_addresses(HOSTS, hostvars(HOSTS, True), False),
+            ["", "", ""],
+        )
+
+    def test_the_aaaa_carries_the_compressed_address(self):
+        facts = hostvars({"knot": {"ip6": "2A01:04F8:0:0::1"}}, True)
+        self.assertEqual(
+            delegation.knot_ipv6_addresses(["knot"], facts, True), ["2a01:4f8::1"]
+        )
+
+    def test_the_server_listens_on_the_families_of_its_network(self):
+        self.assertEqual(listeners(False), ["0.0.0.0@53"])
+        self.assertEqual(listeners(True), ["0.0.0.0@53", "::@53"])
+
     def test_negative_control_the_r3_aaaa_glue_and_zone_file_are_found(self):
-        ip4s = addresses(HOSTS).values()
         r3_glue = {
             "zone": PARENT,
             "type": "AAAA",
@@ -366,11 +431,13 @@ class TestKnotDelegation(unittest.TestCase):
         }
         for case, (records, template) in plants.items():
             with self.subTest(case=case):
-                findings = delegation_findings(records, ip4s, template, KNOT_CONF)
+                findings = delegation_findings(records, template)
                 self.assertIn("listens on IPv4 only", " ".join(findings))
 
     def test_every_record_passes_the_argument_checks_of_cloudflare_dns(self):
-        self.assertEqual(module_findings(build(HOSTS)), [])
+        for dual_stack in (False, True):
+            with self.subTest(dual_stack=dual_stack):
+                self.assertEqual(module_findings(build(HOSTS, dual_stack)), [])
 
     def test_negative_control_a_secondary_without_an_address_fails(self):
         for address in ("", "127.0.0.1", "2001:db8::2"):
@@ -381,7 +448,7 @@ class TestKnotDelegation(unittest.TestCase):
                     build(hosts)
 
     def test_the_zone_file_keeps_a_loopback_address_the_glue_refuses(self):
-        _, zone_a, _ = zone_file(ZONE_TEMPLATE, ["127.0.0.1"])
+        _, zone_a, _ = zone_file(ZONE_TEMPLATE, ["127.0.0.1"], [""])
         self.assertEqual(zone_a, {f"ns1.{ZONE}": "127.0.0.1"})
 
     def test_negative_control_a_dropped_secondary_glue_is_found(self):
@@ -390,19 +457,21 @@ class TestKnotDelegation(unittest.TestCase):
             for r in build(HOSTS)
             if not (r["type"] == "A" and r["name"] == f"ns3.{ZONE}")
         ]
-        findings = delegation_findings(
-            records, addresses(HOSTS).values(), ZONE_TEMPLATE, KNOT_CONF
-        )
+        findings = delegation_findings(records, ZONE_TEMPLATE)
         self.assertIn("glue A", " ".join(findings))
 
     def test_a_subzone_outside_its_parent_fails(self):
         with self.assertRaisesRegex(AnsibleFilterError, "is not below"):
             delegation.knot_delegation(
-                ZONE, "example.net", addresses(HOSTS), ds_record()
+                ZONE,
+                "example.net",
+                addresses(HOSTS),
+                ipv6_addresses(HOSTS, False),
+                ds_record(),
             )
 
     def test_a_second_deploy_finds_every_record_converged(self):
-        records = build(HOSTS)
+        records = build(HOSTS, dual_stack=True)
         zone = [cloudflare_rr(r) for r in records]
         drifted = [dict(rr, ttl=300) for rr in zone]
         for record in records:

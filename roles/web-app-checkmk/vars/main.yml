@@ -4,6 +4,7 @@ container_port: "{{ lookup('config', application_id, 'services.checkmk.ports.int
 
 CHECKMK_NAME: "{{ lookup('config', application_id, 'services.checkmk.name') }}"
 CHECKMK_SITE: "{{ lookup('config', application_id, 'services.checkmk.site') }}"
+CHECKMK_WEB_ADDRESS: "{{ lookup('bind_any', application_id, all_families='[::]') }}"
 
 CHECKMK_ADMIN_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.cmk_password') }}"
 

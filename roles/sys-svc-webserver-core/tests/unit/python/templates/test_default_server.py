@@ -5,6 +5,8 @@ import unittest
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from tests.utils.templating import bind_any
+
 from . import PROJECT_ROOT
 
 TEMPLATE = "roles/sys-svc-webserver-core/templates/default_server.conf.j2"
@@ -16,13 +18,21 @@ def render() -> str:
             return "self_signed"
         raise AssertionError(f"unexpected lookup {kind!r} {terms!r}")
 
+    def query(kind: str, *terms: object, **options: object) -> list[str]:
+        if kind != "bind_any":
+            raise AssertionError(f"unexpected query {kind!r} {terms!r}")
+        return bind_any(False)(*terms, **options)
+
     env = Environment(
         loader=FileSystemLoader(str(PROJECT_ROOT)),
         undefined=StrictUndefined,
         autoescape=select_autoescape(),
     )
     return env.get_template(TEMPLATE).render(
-        lookup=lookup, DOMAIN_PRIMARY="example.org", SOFTWARE_NAME="Infinito.Nexus"
+        lookup=lookup,
+        query=query,
+        DOMAIN_PRIMARY="example.org",
+        SOFTWARE_NAME="Infinito.Nexus",
     )
 
 

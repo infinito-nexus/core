@@ -15,10 +15,11 @@ FIRST_KSK = 2371
 SECOND_KSK = 40002
 ZSK_TAG = 61234
 HOSTS = {
-    "knot-primary": {"ip4": "192.0.2.1", "ip6": "2001:db8::1"},
-    "knot-secondary-a": {"ip4": "192.0.2.2", "ip6": "2001:db8::2"},
-    "knot-secondary-b": {"ip4": "192.0.2.3", "ip6": "2001:db8::3"},
+    "knot-primary": {"ip4": "192.0.2.1", "ip6": "2a01:4f8::1"},
+    "knot-secondary-a": {"ip4": "192.0.2.2", "ip6": "2a01:4f8::2"},
+    "knot-secondary-b": {"ip4": "192.0.2.3", "ip6": "2a01:4f8::3"},
 }
+FAMILIES = {False: ["ipv4"], True: ["ipv6", "ipv4"]}
 
 
 def key(tag, ksk, timers):
@@ -95,15 +96,45 @@ def ds_record():
     return delegation.knot_ds(ZONE, ksk, ds_output(OWNER, FIRST_KSK))
 
 
-def build(hosts):
+def hostvars(hosts, dual_stack):
     """Args:
         hosts: ``{host: networks.internet}`` of the knot group.
+        dual_stack: whether every host runs ``standard``.
+
+    Returns:
+        The ``hostvars`` the knot filters read of them.
+    """
+    return {
+        host: {
+            "networks": {"internet": internet},
+            "NETWORK_IP_FAMILIES": FAMILIES[dual_stack],
+        }
+        for host, internet in hosts.items()
+    }
+
+
+def ipv6_addresses(hosts, dual_stack):
+    return delegation.knot_ipv6_addresses(
+        list(hosts), hostvars(hosts, dual_stack), dual_stack
+    )
+
+
+def build(hosts, dual_stack=False):
+    """Args:
+        hosts: ``{host: networks.internet}`` of the knot group.
+        dual_stack: whether every host runs ``standard``.
 
     Returns:
         The delegation records the knot filters build for a new zone, whose
         only KSK is ``FIRST_KSK``.
     """
-    return delegation.knot_delegation(ZONE, PARENT, addresses(hosts), ds_record())
+    return delegation.knot_delegation(
+        ZONE,
+        PARENT,
+        addresses(hosts),
+        ipv6_addresses(hosts, dual_stack),
+        ds_record(),
+    )
 
 
 def active(*names):

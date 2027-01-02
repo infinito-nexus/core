@@ -8,6 +8,7 @@ from pathlib import Path
 
 from jinja2 import BaseLoader, Environment, StrictUndefined, select_autoescape
 
+from tests.utils.templating import bind_any
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml, load_yaml_any, load_yaml_str
@@ -38,7 +39,7 @@ NGINX_VARS = (
     "LIBRETRANSLATE_BACKEND_PORT",
 )
 UPSTREAM = re.compile(r"^\s*set \$libretranslate_engine (\S+);$", re.MULTILINE)
-LISTEN = re.compile(r"^\s*listen (\d+);$", re.MULTILINE)
+LISTEN = re.compile(r"^\s*listen (\S+);$", re.MULTILINE)
 LOCATIONS = re.compile(r"^\s*location (.+?) \{$", re.MULTILINE)
 SELF_ANSWER = re.compile(r"^\s*return\s", re.MULTILINE)
 TITLE_LINE = re.compile(r"^LT_FRONTEND_TITLE=.*\n", re.MULTILINE)
@@ -88,9 +89,12 @@ def _front() -> dict:
     }
 
 
-def _nginx(front: dict) -> str:
+def _nginx(front: dict, dual: bool) -> str:
     env = _environment()
     env.globals["lookup"] = lambda name, role, path: _config(role, path)
+    env.globals["query"] = lambda name, *terms, **options: {"bind_any": bind_any(dual)}[
+        name
+    ](*terms, **options)
     raw = load_yaml_str(front["vars"])
     values = {"NETWORK_DOCKER_DNS_NGINX_DIRECTIVE": RESOLVER}
     for name in NGINX_VARS:
@@ -114,7 +118,7 @@ def _forwarder_findings(front: dict) -> list[str]:
     port = str(own["ports"]["internal"]["http"])
     sso = front["services"]["sso"]["oauth2"]
     sso_origin = (str(sso["origin"]["host"]), str(sso["origin"]["port"]))
-    nginx = _nginx(front)
+    nginx = _nginx(front, dual=False)
     checks = (
         (
             UPSTREAM.findall(nginx) != [target]
@@ -181,6 +185,13 @@ class TestLibretranslateFront(unittest.TestCase):
 
     def test_the_front_forwards_every_request_to_the_engine(self) -> None:
         self.assertEqual(_forwarder_findings(_front()), [])
+
+    def test_the_front_listens_on_both_families_of_a_dual_stack_network(self) -> None:
+        front = _front()
+        port = front["services"][FRONT_SERVICE]["ports"]["internal"]["http"]
+        self.assertEqual(
+            LISTEN.findall(_nginx(front, dual=True)), [str(port), f"[::]:{port}"]
+        )
 
     def test_the_engine_shows_the_front_title_only_with_its_design(self) -> None:
         template = read_text(str(ENGINE_ENV))

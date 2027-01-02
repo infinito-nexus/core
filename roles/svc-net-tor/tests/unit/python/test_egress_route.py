@@ -30,6 +30,7 @@ from ansible.template import Templar
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any, load_yaml_str
+from utils.networks.plan import local_subnet, role_index_pool
 from utils.networks.tor_egress import plan
 from utils.roles.mapping import ROLE_FILE_META_NETWORKS, ROLE_FILE_VARS_MAIN
 from utils.templating.ansible import _trust_as_template
@@ -53,9 +54,12 @@ DNS_PORTS = "{ 53, 853 }"
 
 
 def _role_subnet(role: str) -> str:
-    return load_yaml_any(str(PROJECT_ROOT / "roles" / role / ROLE_FILE_META_NETWORKS))[
-        "local"
-    ]["subnet"]
+    return local_subnet(
+        load_yaml_any(str(PROJECT_ROOT / "roles" / role / ROLE_FILE_META_NETWORKS))[
+            "local"
+        ],
+        role_index_pool(),
+    )
 
 
 def _real_client_cidrs() -> list[str]:
@@ -108,6 +112,8 @@ def _variables(route: str, egress: dict, **overrides) -> dict:
             "192.168.0.0/16",
         ],
         "NETWORK_LOOPBACK_IPV4": "127.0.0.1",
+        "NETWORK_LOOPBACK_IPV6": "::1",
+        "TOR_IPV6_ACTIVE": False,
         "TOR_USE_ENTRY_GUARDS": True,
         "TOR_FLAVOR": "public",
         "IS_SWARM_MODE": False,

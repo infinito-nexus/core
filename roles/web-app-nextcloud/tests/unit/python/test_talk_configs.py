@@ -10,6 +10,7 @@ from typing import ClassVar
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from plugins.filter.resource_filter import resolve_cpus
+from tests.utils.templating import as_lookup, bind_any
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml, load_yaml_str
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
@@ -184,7 +185,12 @@ STOCK_JANUS = [
 ]
 
 
-def _render(source: str, **overrides) -> str:
+def _render(source: str, *, dual: bool = False, **overrides) -> str:
+    def lookup(name: str, *terms, **options):
+        if name != "bind_any":
+            raise AssertionError(f"the talk configs render an unexpected lookup {name}")
+        return as_lookup(bind_any(dual)(*terms, **options))
+
     env = Environment(
         trim_blocks=True,
         keep_trailing_newline=True,
@@ -196,7 +202,10 @@ def _render(source: str, **overrides) -> str:
     ).hexdigest()
     env.filters["bool"] = bool
     env.filters["dirname"] = posixpath.dirname
-    return env.from_string(source).render({**VARIABLES, **overrides})
+    env.globals["lookup"] = lookup
+    return env.from_string(source).render(
+        {"application_id": "web-app-nextcloud", **VARIABLES, **overrides}
+    )
 
 
 def _template(name: str) -> str:
@@ -269,6 +278,10 @@ class TestSignalingConfig(unittest.TestCase):
         }
         self.assertEqual(rendered, expected)
         self.assertEqual(sorted(sessions), ["blockkey", "hashkey"])
+
+    def test_a_dual_stack_network_listens_on_both_families(self):
+        rendered = _ini(_render(_template("signaling.conf.j2"), dual=True))
+        self.assertEqual(rendered["http"]["listen"], "[::]:8081")
 
     def test_session_keys_have_the_shape_aio_generated_and_stay_stable(self):
         first = _ini(_render(_template("signaling.conf.j2")))["sessions"]
@@ -378,6 +391,10 @@ class TestSignalingNetworkBackends(unittest.TestCase):
 class TestRecordingConfig(unittest.TestCase):
     def test_matches_aio_apart_from_the_encoder_threads(self):
         self.assertEqual(_ini(_render(_template("recording.conf.j2"))), RECORDING)
+
+    def test_a_dual_stack_network_listens_on_both_families(self):
+        rendered = _ini(_render(_template("recording.conf.j2"), dual=True))
+        self.assertEqual(rendered["http"]["listen"], "[::]:1234")
 
     def test_negative_control_a_dropped_setting_breaks_parity(self):
         drifted = _template("recording.conf.j2").replace("maxmessagesize = 1024\n", "")

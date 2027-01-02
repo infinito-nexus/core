@@ -62,8 +62,8 @@ async function connectLinkedIn(page, shared, headers, workspace, member, label) 
   return { workspace, account: added[0] };
 }
 
-async function publishInDesk(page, label) {
-  await page.getByRole("main").getByRole("button", { name: /^more$/i }).click();
+async function publishInDesk(page, shared, label) {
+  await shared.openDeliveryMenu(page);
   await page.getByRole("menuitem", { name: /^publish now$/i }).click();
   const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
   if (await confirm.first().isVisible().catch(() => false)) {
@@ -111,7 +111,7 @@ exports.register = function (shared) {
         { timeout: resolveTimeout(60_000), message: `${label}: the desk must save the edited text` },
       )
       .toBe(true);
-    await publishInDesk(page, label);
+    await publishInDesk(page, shared, label);
 
     let rendition = {};
     await expect

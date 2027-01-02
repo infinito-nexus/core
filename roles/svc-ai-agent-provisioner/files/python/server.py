@@ -16,6 +16,9 @@ environment and never logged.
 
 Environment:
     PROVISIONER_PORT:         port to listen on.
+    PROVISIONER_HOST:         address to listen on, see
+                              :class:`utils.orchestrator.listener.Server`; empty
+                              or unset binds every IPv4 address.
     PROVISIONER_KEY:          bearer an instance-API caller presents.
     PROVISIONER_ALIAS:        name peers resolve the provisioner by.
     PROVISIONER_STATE_DIR:    writable dir for the audit spool cache.
@@ -40,12 +43,14 @@ import sys
 import threading
 import time
 from datetime import UTC, datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 from utils.agents import accounts, keepass, naming, redact
 from utils.orchestrator import audit, instance_api
+from utils.orchestrator.listener import Server, bearer
 
 ENV = os.environ
+HOST = ENV.get("PROVISIONER_HOST", "")
 PORT = int(ENV["PROVISIONER_PORT"])
 PROVISIONER_KEY = ENV["PROVISIONER_KEY"]
 LEASE_TTL = float(ENV["LEASE_TTL"])
@@ -85,11 +90,6 @@ OPENAPI = {
 
 def log(event, **fields):
     print(json.dumps({"ts": time.time(), "event": event, **fields}), flush=True)
-
-
-def bearer(headers):
-    value = headers.get("Authorization") or ""
-    return value[7:] if value.startswith("Bearer ") else ""
 
 
 def now_iso():
@@ -398,7 +398,7 @@ def reaper():
 
 def main():
     threading.Thread(target=reaper, daemon=True).start()
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)  # noqa: S104 - listens only on the provisioner's container networks
+    server = Server(HOST, PORT, Handler)
     log("listening", port=PORT)
     try:
         server.serve_forever()

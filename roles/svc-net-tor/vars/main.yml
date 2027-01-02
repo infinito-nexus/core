@@ -86,6 +86,10 @@ TOR_CHUTNEY_GUARDED_PORTS: >-
        {'port': TOR_CHUTNEY_PORT_RANGE, 'protocol': 'udp', 'admitted': 'internal', 'router': false} ]
      if TOR_FLAVOR == 'chutney' else [] }}
 TOR_EGRESS_CLIENT_CIDRS: "{{ lookup('tor_egress_clients') }}"
+TOR_IPV6_ACTIVE: "{{ lookup('role_subnets', application_id) | select('search', ':') | list | length > 0 }}"
+TOR_IPV6_CLIENT_CIDRS: "{{ ['role', 'docker', 'swarm'] | map('extract', lookup('address_plan', 'blocks')) | list if TOR_IPV6_ACTIVE | bool else [] }}"
+TOR_EGRESS_CLIENT_IPV6_CIDRS: "{{ [NETWORK_LOOPBACK_IPV6_CIDR] + TOR_IPV6_CLIENT_CIDRS }}"
+TOR_INTERNAL_IPV6_CIDRS: "{{ NETWORK_INTERNAL_IPV6_CIDRS + TOR_IPV6_CLIENT_CIDRS }}"
 TOR_DNSMASQ_DROPIN: "/etc/systemd/system/dnsmasq.service.d/infinito-restart.conf"
 # nocheck: host-local-fact  only the egress router reads it, and the router renders its dnsmasq and nftables files for the node it runs on
 TOR_CONTAINER_DNS_HOST: "{{ ansible_facts['docker0']['ipv4']['address'] | default('', true) }}"

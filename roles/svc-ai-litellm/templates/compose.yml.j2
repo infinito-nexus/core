@@ -13,7 +13,7 @@
     {% endif %}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     command: >
-      --host 0.0.0.0
+      --host {{ lookup('bind_any', application_id, all_families="''") }}
       --port {{ LITELLM_PORT }}
       --config {{ LITELLM_CONFIG_PATH_DOCKER }}
     {{ lookup('container_extra_hosts', onion_peers=([OIDC.CLIENT.TOKEN_URL, OIDC.CLIENT.USER_INFO_URL] if (LITELLM_UI_SSO | bool) else [])) | indent(4) }}

@@ -14,6 +14,7 @@ from jinja2 import (
     select_autoescape,
 )
 
+from tests.utils.templating import bind_any
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml, load_yaml_str
 from utils.roles.mapping import (
@@ -158,11 +159,19 @@ def _render_nginx() -> str:
     Returns:
         The front nginx override as the role renders it.
     """
+
+    def query(name: str, *terms, **options):
+        if name != "bind_any":
+            raise AssertionError(f"nginx.conf.j2 renders an unexpected query {name}")
+        return bind_any(False)(*terms, **options)
+
     return (
         _environment()
         .get_template(f"roles/{APP}/templates/nginx.conf.j2")
         .render(
-            NETWORK_DOCKER_DNS_NGINX_DIRECTIVE="resolver 127.0.0.11 valid=30s ipv6=off;"
+            application_id=APP,
+            query=query,
+            NETWORK_DOCKER_DNS_NGINX_DIRECTIVE="resolver 127.0.0.11 valid=30s ipv6=off;",
         )
     )
 

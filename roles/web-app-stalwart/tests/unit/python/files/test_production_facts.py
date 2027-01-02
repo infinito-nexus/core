@@ -31,6 +31,10 @@ _ARGV = [
     "--dmarc-rua",
     "administrator@example.org",
 ]
+IPV6 = "2001:db8::1"
+IPV6_REVERSE = (
+    "1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa"
+)
 
 
 def _txt_rdata(*chunks: str) -> bytes:
@@ -204,6 +208,7 @@ def _args(**overrides):
         "resolver": [],
         "retries": 1,
         "retry_delay": 0.0,
+        "require_ipv6_ptr": False,
     }
     base.update(overrides)
     return argparse.Namespace(**base)
@@ -400,11 +405,35 @@ class TestChecks(unittest.TestCase):
         self.assertEqual(absent.failures, 0)
         self.assertEqual(absent.warnings, 1)
 
-    def test_ptr_skips_ipv6_addresses(self):
+    def test_ipv4_ptr_absence_warns_even_when_the_ipv6_ptr_is_required(self):
         with self._patch_query({}):
-            _M.check_ptr(_args(), ["2001:db8::1"], [], self.report)
-        self.assertEqual(self.report.failures, 0)
-        self.assertEqual(self.report.warnings, 0)
+            _M.check_ptr(_args(require_ipv6_ptr=True), ["203.0.113.5"], [], self.report)
+        self.assertEqual((self.report.failures, self.report.warnings), (0, 1))
+
+    def test_ipv6_ptr_is_queried_under_ip6_arpa_and_must_name_the_host(self):
+        table = {(IPV6_REVERSE, _M.TYPE_PTR): ["mail.example.org."]}
+        with self._patch_query(table):
+            _M.check_ptr(_args(), [IPV6], [], self.report)
+        self.assertEqual((self.report.failures, self.report.warnings), (0, 0))
+
+        foreign = _M.Report()
+        with self._patch_query({(IPV6_REVERSE, _M.TYPE_PTR): ["other.example.net"]}):
+            _M.check_ptr(_args(), [IPV6], [], foreign)
+        self.assertEqual(foreign.failures, 1)
+
+    def test_ipv6_ptr_absence_warns_while_outbound_smtp_stays_on_ipv4(self):
+        with self._patch_query({}):
+            _M.check_ptr(_args(), [IPV6], [], self.report)
+        self.assertEqual((self.report.failures, self.report.warnings), (0, 1))
+
+    def test_ipv6_ptr_absence_fails_when_required(self):
+        with self._patch_query({}):
+            _M.check_ptr(_args(require_ipv6_ptr=True), [IPV6], [], self.report)
+        self.assertEqual((self.report.failures, self.report.warnings), (1, 0))
+
+    def test_the_ipv6_ptr_is_required_only_on_request(self):
+        self.assertFalse(_M.parse_args(_ARGV).require_ipv6_ptr)
+        self.assertTrue(_M.parse_args([*_ARGV, "--require-ipv6-ptr"]).require_ipv6_ptr)
 
 
 class TestSmtpBanner(unittest.TestCase):

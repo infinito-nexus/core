@@ -12,6 +12,7 @@ render = importlib.import_module("roles.svc-registry-cache.tests.unit.python._re
 
 REGISTRIES = ["gcr.io", "ghcr.io", "quay.io", "registry.k8s.io"]
 CAP = "40g"
+EVERY_IPV4 = render._VENDOR.EVERY_IPV4
 IDLE_DAYS = 14
 CASES = {
     "compose": ("compose.yml.j2", []),
@@ -82,7 +83,7 @@ class TestRegistryFlavor(unittest.TestCase):
 
     def test_a_changed_template_breaks_the_identity(self) -> None:
         source = read_text(str(render.TEMPLATES / "compose.yml.j2")).replace(
-            "['cache', 'registry']", "['cache', 'proxy']", 1
+            "['cache', 'registry', ", "['cache', 'proxy', ", 1
         )
         changed = render.render("compose.yml.j2", "registry", template=source)
         self.assertNotEqual(changed, render.fixture()["compose"])
@@ -125,7 +126,7 @@ class TestMultiProxyFlavor(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            _stub_args(cache["container_ports"]), [[["cache", "proxy"]], {}]
+            _stub_args(cache["container_ports"]), [[["cache", "proxy", ""]], {}]
         )
         self.assertEqual(
             cache["entrypoint"], [render.ENTRYPOINT_TARGET, "/entrypoint.sh"]
@@ -155,6 +156,32 @@ class TestMultiProxyFlavor(unittest.TestCase):
                 self.assertIn("== 'multi-proxy'", mount["when"])
         _, data = render.volume_mount("data")
         self.assertIn("== 'registry'", data["when"])
+
+
+class TestCachePorts(unittest.TestCase):
+    def test_ipv4_only_and_swarm_name_no_address(self) -> None:
+        self.assertEqual(render._VENDOR._bind_host(dual=False), "")
+        self.assertEqual(render._VENDOR._bind_host(dual=True, compose_mode=False), "")
+
+    def test_dual_stack_publishes_both_flavors_on_ipv4_only(self) -> None:
+        for flavor, port in (("registry", "registry"), ("multi-proxy", "proxy")):
+            with self.subTest(flavor=flavor):
+                compose = render.render("compose.yml.j2", flavor, dual=True)
+                cache = load_yaml_str(compose)["services"]["cache"]
+                self.assertEqual(
+                    _stub_args(cache["container_ports"]),
+                    [[["cache", port, EVERY_IPV4]], {}],
+                )
+
+    def test_an_empty_address_renders_the_port_as_without_one(self) -> None:
+        self.assertEqual(
+            render.published(["cache", "registry", ""]),
+            render.published(["cache", "registry"]),
+        )
+        self.assertEqual(
+            render.published(["cache", "registry", EVERY_IPV4]).splitlines(),
+            ["ports:", f'  - "{EVERY_IPV4}:5001:5000"'],
+        )
 
 
 class TestCacheHealthcheck(unittest.TestCase):

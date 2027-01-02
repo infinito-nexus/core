@@ -17,6 +17,9 @@ the checkpoint key is read from the environment and never logged.
 
 Environment:
     ORCHESTRATOR_PORT:          port to listen on.
+    ORCHESTRATOR_HOST:          address to listen on, see
+                                :class:`utils.orchestrator.listener.Server`; empty
+                                or unset binds every IPv4 address.
     ORCHESTRATOR_KEY:           bearer a management-API caller presents.
     ORCHESTRATOR_ALIAS:         name peers resolve the orchestrator by.
     ORCHESTRATOR_STATE_DIR:     writable dir for the holds and blockers file.
@@ -59,7 +62,7 @@ import threading
 import time
 import urllib.request
 from datetime import UTC, datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 from agents.routines import discover
@@ -75,9 +78,11 @@ from utils.orchestrator import (
     scheduler,
     webhook,
 )
+from utils.orchestrator.listener import Server, bearer
 from utils.orchestrator.load import PAUSE, START
 
 ENV = os.environ
+HOST = ENV.get("ORCHESTRATOR_HOST", "")
 PORT = int(ENV["ORCHESTRATOR_PORT"])
 ORCHESTRATOR_KEY = ENV["ORCHESTRATOR_KEY"]
 WEBHOOK_SECRET = ENV["WEBHOOK_SECRET"].encode()
@@ -130,11 +135,6 @@ RUNNER = scheduler.Runner(_spawn, _wait_gate, LOCK_DIR, os.killpg)
 
 def log(event, **fields):
     print(json.dumps({"ts": time.time(), "event": event, **fields}), flush=True)
-
-
-def bearer(headers):
-    value = headers.get("Authorization") or ""
-    return value[7:] if value.startswith("Bearer ") else ""
 
 
 def first_header(headers, names):
@@ -488,7 +488,7 @@ def main():
     threading.Thread(target=cron_loop, daemon=True).start()
     if not PUBLICLY_REACHABLE:
         threading.Thread(target=poller, daemon=True).start()
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)  # noqa: S104 - listens only on the orchestrator's container networks
+    server = Server(HOST, PORT, Handler)
     log("listening", port=PORT, publicly_reachable=PUBLICLY_REACHABLE)
     try:
         server.serve_forever()

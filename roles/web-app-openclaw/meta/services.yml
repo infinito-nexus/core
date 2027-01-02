@@ -36,7 +36,7 @@ openclaw:
   proxy:
     service_key: openclaw
   config:
-    trustedProxies: "{{ [NETWORK_ROLE_SUBNET_POOL] }}"
+    trustedProxies: "{{ [NETWORK_ROLE_INDEX_POOL] }}"
     mode: trusted-proxy
     userHeader: x-forwarded-preferred-username
     primary: "litellm/{{ LITELLM_CHAT_MODEL }}"

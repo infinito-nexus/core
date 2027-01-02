@@ -1,0 +1,31 @@
+---
+# include-gated: when: inventory_hostname == STACK_HOST
+- name: "🔍 List the services of the swarm"
+  ansible.builtin.command:
+    argv: [container, service, ls, --quiet]
+  register: preflight_swarm_service_ids
+  changed_when: false
+
+- name: "🔍 Inspect each service of the swarm"
+  ansible.builtin.command:
+    argv:
+      - container
+      - service
+      - inspect
+      - --format
+      - "{{ '{{json .}}' }}"
+      - "{{ preflight_swarm_service_id }}"
+  register: preflight_swarm_services
+  changed_when: false
+  loop: "{{ preflight_swarm_service_ids.stdout_lines }}"
+  loop_control:
+    loop_var: preflight_swarm_service_id
+
+- name: "🧮 Pick the networks of other roles that the returning stacks join"
+  ansible.builtin.set_fact:
+    preflight_swarm_borrowed: >-
+      {{ preflight_swarm_services.results
+         | preflight_swarm_borrowed(
+             preflight_networks,
+             preflight_migrate_ownership.borrowed | list,
+             groups['svc-swarm-node'] | preflight_hosts_union(hostvars, 'preflight_migrate_entities')) }}

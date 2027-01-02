@@ -1,4 +1,9 @@
 ---
+- name: "📦 Firewall | Install nftables"
+  become: true
+  package_install: # nocheck: package-install svc-net-wireguard loads its fragment ahead of the deploy-start batch, so the id rides no batch
+    id: nftables
+
 - name: "📁 Firewall | Ensure the fragment directory exists"
   become: true
   ansible.builtin.file:

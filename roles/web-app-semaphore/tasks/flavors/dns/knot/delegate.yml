@@ -43,6 +43,7 @@
       {{ semaphore_knot_zone | knot_delegation(
            semaphore_knot_parent_zone,
            dict(semaphore_knot_hosts | zip(semaphore_knot_hosts | map('extract', hostvars, ['networks', 'internet', 'ip4']))),
+           semaphore_knot_hosts | knot_ipv6_addresses(hostvars, ':' in lookup('bind_any', 'svc-dns-knot')),
            semaphore_knot_zone | knot_ds(semaphore_knot_ksk, semaphore_knot_ds.stdout)) }}
 
 - name: "📌 Delegate {{ semaphore_knot_zone }} by NS and glue records"

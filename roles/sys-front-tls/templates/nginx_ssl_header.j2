@@ -1,6 +1,7 @@
 {% if lookup('tls', domain, 'enabled') | bool %}
-listen {{ lookup('tls', domain, 'ports.web') }} ssl;
-listen [::]:{{ lookup('tls', domain, 'ports.web') }} ssl;
+{% for target in query('bind_any', 'sys-front-tls', lookup('tls', domain, 'ports.web'), families=True, always=True) %}
+listen {{ target }} ssl;
+{% endfor %}
 {% if WEBSERVER_HTTP2_ENABLED | bool %}
 http2 on;
 {% endif %}
@@ -23,7 +24,8 @@ add_header Strict-Transport-Security "{{ (lookup('applications') | security_head
 {% include 'roles/sys-front-tls/templates/ssl_credentials.j2' %}
 
 {% else %}
-listen {{ lookup('tls', domain, 'ports.web') }};
-listen [::]:{{ lookup('tls', domain, 'ports.web') }};
+{% for target in query('bind_any', 'sys-front-tls', lookup('tls', domain, 'ports.web'), families=True, always=True) %}
+listen {{ target }};
+{% endfor %}
 proxy_cookie_flags ~ nosecure;
 {% endif %}

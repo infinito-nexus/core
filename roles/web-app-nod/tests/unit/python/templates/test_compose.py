@@ -16,7 +16,6 @@ from utils.cache.yaml import load_yaml, load_yaml_str
 from utils.networks.render import render_compose_networks, render_container_networks
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import (
-    ROLE_FILE_META_NETWORKS,
     ROLE_FILE_META_SERVICES,
     ROLE_FILE_META_VOLUMES,
     ROLE_FILE_TEMPL_COMPOSE,
@@ -26,7 +25,7 @@ APP = "web-app-nod"
 ROLE = PROJECT_ROOT / "roles" / APP
 SERVICES = load_yaml(str(ROLE / ROLE_FILE_META_SERVICES))
 VOLUMES = load_yaml(str(ROLE / ROLE_FILE_META_VOLUMES))
-SUBNET = load_yaml(str(ROLE / ROLE_FILE_META_NETWORKS))["local"]["subnet"]
+SUBNET = "192.168.105.224/28"
 DATABASE = "svc-db-postgres"
 FIREWALLS = {"browser": "browser-network", "workspace": "workspace-network"}
 AGENT = ("nod", *FIREWALLS, *FIREWALLS.values())

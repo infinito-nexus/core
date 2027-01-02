@@ -1,4 +1,4 @@
-# covers: plugins/lookup/openpost_relay_domains.py utils/networks/render.py roles/web-app-openpost/templates/relay.conf.j2
+# covers: plugins/lookup/openpost_relay_domains.py plugins/lookup/bind_any.py utils/networks/render.py roles/web-app-openpost/templates/relay.conf.j2 tests/utils/templating.py
 from __future__ import annotations
 
 import ipaddress
@@ -8,6 +8,7 @@ import unittest
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from plugins.lookup.openpost_relay_domains import relay_domains
+from tests.utils.templating import bind_any
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any, load_yaml_str
 from utils.networks.render import render_compose_networks
@@ -45,6 +46,7 @@ class Relay:
             lookup=lambda _kind, _role, path: RELAY["ports"]["internal"][
                 path.rsplit(".", 1)[1]
             ],
+            query=lambda _kind, *terms, **options: bind_any(False)(*terms, **options),
             OPENPOST_RELAY_DOMAINS=names,
             OPENPOST_RELAY_UPSTREAM_HOST="host.docker.internal",
             OPENPOST_RELAY_UPSTREAM_PORT=8443,

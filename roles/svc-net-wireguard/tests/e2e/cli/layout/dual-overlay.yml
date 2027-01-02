@@ -1,0 +1,23 @@
+---
+hub: I
+meshes:
+  - name: theta
+    subnet: 10.100.207.0/24
+    listen_port: 51907
+    routed_range: 10.100.207.0/24
+    overlay: dual
+  - name: iota
+    subnet: 10.100.208.0/24
+    listen_port: 51908
+    routed_range: 10.100.208.0/24
+    overlay: dual
+  - name: kappa
+    subnet: 10.100.209.0/24
+    listen_port: 51909
+    routed_range: 10.100.209.0/24
+    overlay: dual
+
+members:
+  I: []
+  II: [theta, kappa]
+  III: [iota, kappa]

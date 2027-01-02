@@ -35,6 +35,20 @@ class TestAddressIn(unittest.TestCase):
             handler.host_in("172.30.0.0/28", handler.RESOLVER_OFFSET)
 
 
+class TestAddress6In(unittest.TestCase):
+    def test_spells_the_host_offset_as_the_interface_id(self) -> None:
+        self.assertEqual(
+            handler.address6_in("fd53:73a7:1db1::/64"), "fd53:73a7:1db1::20"
+        )
+
+    def test_stays_below_the_dynamic_pool(self) -> None:
+        subnet6 = "fd53:73a7:1db1::/64"
+        self.assertNotIn(
+            ipaddress.ip_address(handler.address6_in(subnet6)),
+            ipaddress.ip_network(upper_half(subnet6)),
+        )
+
+
 class TestFinalize(unittest.TestCase):
     def test_follows_the_subnet_in_the_builder(self) -> None:
         eb = EnvBuilder()

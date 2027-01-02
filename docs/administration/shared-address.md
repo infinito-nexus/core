@@ -27,7 +27,7 @@ A repaired server does not take the address back, so a repair causes no second b
 - **It moves the address, not the data.** Each server has its own databases and files. The second server shows its own data, so copy or share the data yourself before you rely on the switch.
 - **It does not work in a swarm.** There only one server has the configuration of the proxy, so no other server could answer. The deploy refuses it.
 - **It does not work in many rented networks.** They ignore a server that announces an address the provider did not assign to it. Rent a load balancer there, or put HAProxy on two small servers in front.
-- **It covers IPv4 only.** Keep `ip6: ""` in the settings below and delete the AAAA records of the names behind the shared address.
+- **It covers IPv4 only.** Keep `NETWORK_IP_FAMILIES: [ipv4]` and `ip6: ""` in the settings below, because the `standard` flavor needs an IPv6 address on every server, see [IPv6](configuration/ipv6.md), and delete the AAAA records of the names behind the shared address.
 - **It does not make a mail server double.** Two mail servers have two sets of mailboxes and signing keys. Mail also leaves with the server's own address, so the SPF record must name that address too. A deploy with `DNS_PROVIDER: cloudflare` writes this record anew, so add the address again afterwards.
 - **It does not add power.** One server answers at a time. An overloaded proxy fails the health check like a broken one, so the address moves away from it.
 
@@ -52,6 +52,8 @@ Save this block as `/etc/infinito.nexus/shared-address.yml`, with the same conte
 The command `ip -brief address` on a server shows its interface and its own address.
 
 ```yaml
+NETWORK_IP_FAMILIES: [ipv4]
+
 networks:
   internet:
     ip4: 192.0.2.100
@@ -75,6 +77,7 @@ applications:
 
 | Setting | Meaning |
 |---|---|
+| `NETWORK_IP_FAMILIES` | The IP families of the server. A new inventory starts with IPv6 next to IPv4, which the shared address does not cover. On a server that already runs with both, deploy every app once with `--migrate`. |
 | `networks.internet.ip4` | The address DNS records and public ports use. It is the shared address on every server. |
 | `address` | The shared address. |
 | `router_id` | A number from 1 to 255 that no other VRRP group in the segment uses. |

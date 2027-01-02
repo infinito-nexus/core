@@ -17,6 +17,7 @@ from cli.administration.inventory.user_renames import (
 from .credentials_generator import generate_credentials_for_roles
 from .email_policy import apply_email_policy, carry_email_policy, inventory_is_new
 from .filters import filter_dynamic_inventory, parse_roles_list
+from .flavor import ensure_flavor
 from .host_vars import (
     apply_vars_overrides,
     apply_vars_overrides_from_file,
@@ -34,6 +35,7 @@ from .services.disabler import (
     reconcile_services_disabled_from_env,
 )
 from .tor_node import apply_tor_node_onion
+from .ula import ensure_ula_prefix
 from .users_generator import generate_user_passwords
 from .yaml_io import dump_yaml, load_yaml
 
@@ -327,6 +329,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[INFO] Moved users.{old_key} to users.{RENAMED_USER_KEYS[old_key]}")
     for retired in remove_retired_users(host_vars_file):
         print(f"[INFO] Removed users.{retired}, no role uses it any more")
+
+    print(
+        f"[INFO] Pinned the private IPv6 /48 {ensure_ula_prefix(host_vars_file)} "
+        f"for host '{args.host}'"
+    )
+
+    families = ensure_flavor(host_vars_file, new_inventory=new_inventory)
+    print(
+        f"[INFO] Host '{args.host}' holds NETWORK_IP_FAMILIES {families}"
+        if families
+        else f"[INFO] Host '{args.host}' keeps the NETWORK_IP_FAMILIES of group_vars"
+    )
 
     print(
         f"[INFO] Pinning a password for every user the {len(application_ids)} "

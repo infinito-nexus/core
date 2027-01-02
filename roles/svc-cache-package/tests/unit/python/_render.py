@@ -29,6 +29,7 @@ APPLICATION_ID = "svc-cache-package"
 ROLE = PROJECT_ROOT / "roles" / APPLICATION_ID
 FIXTURE = ROLE / "tests" / "unit" / "python" / "fixtures" / "today.json"
 CERTS_ENV = ROLE / "templates" / "environment" / "certs.j2"
+BIND_HOST = "127.0.0.1"
 DIR_COMPOSITIONS = "/opt/compose/"
 DIR_VAR_LIB = "/var/lib/infinito/"
 TLS_HOSTS = ["pypi.org", "registry.npmjs.org"]
@@ -132,11 +133,14 @@ def role_var(built: Environment, name: str) -> Any:
 
 
 def compose(
-    override: dict[str, Any] | None = None, names: tuple[str, ...] = COMPOSE_VARS
+    override: dict[str, Any] | None = None,
+    names: tuple[str, ...] = COMPOSE_VARS,
+    compose_mode: bool = True,
 ) -> str:
     """Args:
         override: the ``services`` keys an inventory sets for the role.
         names: the role variables the template reads.
+        compose_mode: whether the deployment runs in compose mode.
 
     Returns:
         The role's compose template, rendered with echoing lookups.
@@ -145,7 +149,8 @@ def compose(
     return built.from_string(read_text(str(ROLE / ROLE_FILE_TEMPL_COMPOSE))).render(
         application_id=APPLICATION_ID,
         entity_name=entity_name(APPLICATION_ID),
-        IS_COMPOSE_MODE=True,
+        IS_COMPOSE_MODE=compose_mode,
+        DOCKER_BIND_HOST=BIND_HOST,
         **{name: role_var(built, name) for name in names},
     )
 

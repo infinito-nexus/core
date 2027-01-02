@@ -50,6 +50,7 @@ ARG BRIDGY_USER
 ARG BRIDGY_UID
 ARG BRIDGY_GID
 ENV PORT=${CONTAINER_PORT}
+ENV BRIDGY_BIND=0.0.0.0:${CONTAINER_PORT}
 
 WORKDIR /app
 COPY --from=build /app /app
@@ -61,4 +62,4 @@ RUN groupadd --system --gid "${BRIDGY_GID}" "${BRIDGY_USER}" \
 USER ${BRIDGY_UID}:${BRIDGY_GID}
 
 EXPOSE ${PORT}
-CMD ["sh", "-lc", "exec gunicorn -w 2 -k gthread -b 0.0.0.0:${PORT} flask_app:app"]
+CMD ["sh", "-lc", "exec gunicorn -w 2 -k gthread -b ${BRIDGY_BIND} flask_app:app"]

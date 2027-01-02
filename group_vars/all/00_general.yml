@@ -60,12 +60,16 @@ MAIL_PROVIDER: "{{ lookup('mail_provider') }}" # Active mail provider role id
 
 MAIL_PRODUCTION_HOST: "" # Public FQDN of a reachable mail server; when set, the provider asserts its live DNS/TLS/SMTP hard facts.
 MAIL_PRODUCTION_RESOLVER: "" # Resolver those assertions query; empty uses the host's /etc/resolv.conf.
+MAIL_OUTBOUND_IPV6: false # Lifts the IPv4 pin of outbound SMTP; requires MAIL_PRODUCTION_HOST, whose check then fails on an IPv6 address without a PTR naming the mail host.
+MAIL_OUTBOUND_IPV4_PIN: "{{ NETWORK_IPV6_ACTIVE | bool and not (MAIL_OUTBOUND_IPV6 | bool) }}"
 
 DOCKER_IN_CONTAINER: "{{ (ansible_facts['env']['container'] | default('')) != '' }}"
 DOCKER_RESTART_POLICY: "unless-stopped" # Default restart parameter for docker containers
 DOCKER_WHITELISTET_ANON_VOLUMES: [] # Volumes which should be ignored during docker anonymous health check
 DOCKER_BIND_HOST: "{{ '0.0.0.0' if DOCKER_IN_CONTAINER | bool else '127.0.0.1'}}" # Host to which docker containers publish ports to
 DOCKER_PUBLIC_BIND_HOST: "{{ '0.0.0.0' if DOCKER_IN_CONTAINER | bool else networks.internet.ip4 }}" # Host IP for intentionally public service bindings
+DOCKER_PUBLIC_BIND_HOST_V6: "{{ ('::' if DOCKER_IN_CONTAINER | bool else networks.internet.ip6) if NETWORK_IPV6_ACTIVE | bool else '' }}"
+DOCKER_EVERY_IPV4_BIND_HOST: "{{ '0.0.0.0' if NETWORK_IPV6_ACTIVE | bool else '' }}" # Host IP for a port that every host reaches over IPv4 and none over IPv6; empty publishes without a host IP
 DOCKER_REACH_HOST: "127.0.0.1" # Default localhost, will be overwritten if DOCKER_IN_CONTAINER with Docker Bridge Gateway
 BUILDKIT_ENABLED: true # When falsy the compose wrapper forces the legacy builder (DOCKER_BUILDKIT=0); needed in offline/sandbox-blocked registries
 

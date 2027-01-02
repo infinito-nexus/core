@@ -1,0 +1,18 @@
+---
+- name: "🌉 Create the IPv6 {{ SWARM_GWBRIDGE }} on {{ inventory_hostname }}"
+  ansible.builtin.command:
+    argv:
+      - container
+      - network
+      - create
+      - --ipv6
+      - --subnet
+      - "{{ SWARM_GWBRIDGE_SUBNET6 }}"
+      - --opt
+      - "com.docker.network.bridge.name={{ SWARM_GWBRIDGE }}"
+      - --opt
+      - com.docker.network.bridge.enable_icc=false
+      - --opt
+      - com.docker.network.bridge.enable_ip_masquerade=true
+      - "{{ SWARM_GWBRIDGE }}"
+  changed_when: true

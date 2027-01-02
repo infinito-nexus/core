@@ -13,8 +13,8 @@ typesense:
   bond: 1
   image: typesense/typesense
   name: typesense
-  version: 0.25.2
-  min_storage: 428MB
+  version: "30.2"
+  min_storage: 571MB
   backup:
     database_routine: true
     stop_required: true

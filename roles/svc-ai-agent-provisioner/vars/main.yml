@@ -20,6 +20,7 @@ AGENT_PROVISIONER_LIBS:
   - utils/orchestrator/__init__.py
   - utils/orchestrator/instance_api.py
   - utils/orchestrator/audit.py
+  - utils/orchestrator/listener.py
   - utils/agents/__init__.py
   - utils/agents/accounts.py
   - utils/agents/naming.py

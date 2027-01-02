@@ -7,6 +7,7 @@ REGISTRY_CACHE_DATA_TARGET: "{{ lookup('volume', application_id, 'data').target 
 REGISTRY_CACHE_PROXY_REMOTE_URL: "{{ lookup('config', application_id, 'services.cache.proxy.remote_url') }}"
 REGISTRY_CACHE_PROXY_TTL: "{{ (lookup('config', application_id, 'services.cache.max_idle_days') | int) * 24 }}h"
 REGISTRY_CACHE_FLAVOR: "{{ lookup('config', application_id, 'services.cache.flavor') }}"
+REGISTRY_CACHE_BIND_HOST: "{{ DOCKER_EVERY_IPV4_BIND_HOST if IS_COMPOSE_MODE | bool else '' }}"
 
 REGISTRY_CACHE_MULTI_PROXY_IMAGE: "{{ lookup('config', application_id, 'services.cache.multi_proxy.image') }}"
 REGISTRY_CACHE_MULTI_PROXY_VERSION: "{{ lookup('config', application_id, 'services.cache.multi_proxy.version') }}"

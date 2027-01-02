@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import socket
 import unittest
 
 from ansible.plugins.filter.core import FilterModule as CoreFilters
@@ -28,6 +29,7 @@ CONSTRUCTOR = PROJECT_ROOT / "tasks" / "stages" / "01_constructor.yml"
 VENDORS = ["docker-registry.kixdesk.com", "ghcr.io", "mcr.microsoft.com"]
 TRUSTED_REALMS = {"registry.example": "https://login.example"}
 GATEWAY = "192.168.205.1"
+EVERY_IPV4 = socket.inet_ntoa(bytes(4))
 METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE")
 VOLUMES = load_yaml(str(ROLE / ROLE_FILE_META_VOLUMES))
 DATA_TARGET = VOLUMES["data"]["mounts"][0]["target"]
@@ -49,7 +51,7 @@ TODAY = (
     '    compose_only: [["container_name", "cache-registry"], {}]\n'
     "    base: cache\n"
     '    container_healthcheck: [["cache"], {}]\n'
-    '    container_ports: [[["cache", "registry"]], {}]\n'
+    '    container_ports: [[["cache", "registry", ""]], {}]\n'
     '    container_volumes: [["cache"], {}]\n'
     "    container_networks: [[], {}]\n"
     "\n"
@@ -63,6 +65,12 @@ def _lookup(name, *terms, **kwargs):
     return f"{name}: {json.dumps([list(terms), passed], sort_keys=True)}"
 
 
+def _query(name, _application_id, port, *, families):
+    if name != "bind_any" or families is not True:
+        raise ValueError(f"no stub for query({name!r}, families={families!r})")
+    return [str(port)]
+
+
 def _environment():
     environment = Environment(
         autoescape=select_autoescape(default_for_string=False),
@@ -74,12 +82,24 @@ def _environment():
     environment.filters.update(CoreFilters().filters())
     environment.filters.update(MathFilters().filters())
     environment.globals["lookup"] = _lookup
+    environment.globals["query"] = _query
+    environment.globals["NETWORK_RESOLVER_IPV6"] = "off"
     return environment
 
 
 def _role_var(name):
     expression = load_yaml(str(ROLE / ROLE_FILE_VARS_MAIN))[name]
     return re.fullmatch(r"\{\{\s*(.*?)\s*\}\}", expression).group(1)
+
+
+def _bind_host(dual=False, compose_mode=True):
+    expression = _environment().compile_expression(
+        _role_var("REGISTRY_CACHE_BIND_HOST")
+    )
+    return expression(
+        IS_COMPOSE_MODE=compose_mode,
+        DOCKER_EVERY_IPV4_BIND_HOST=EVERY_IPV4 if dual else "",
+    )
 
 
 def _vendor_services(vendors):
@@ -133,6 +153,7 @@ def _render(path, vendors):
             application_id="svc-registry-cache",
             entity_name="cache",
             IS_COMPOSE_MODE=True,
+            REGISTRY_CACHE_BIND_HOST=_bind_host(),
             REGISTRY_CACHE_FLAVOR="registry",
             REGISTRY_CACHE_CONTAINER="cache-registry",
             REGISTRY_CACHE_DATA_TARGET=DATA_TARGET,

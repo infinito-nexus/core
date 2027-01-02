@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -20,10 +21,15 @@ from utils.networks.mesh import (
     joined_meshes,
     underlay_of,
 )
+from utils.networks.mesh_overlay import DUAL_OVERLAY, OVERLAY_KEY, overlay_of
+from utils.networks.plan import IPV4_SLOT_PREFIX, IPV6_SLOT_PREFIX, ula_blocks
 
 from .model import MeshSpec, Topology
+from .plan import members_of
 
 POOL_VAR = "NETWORK_MESH_POOL"
+ULA_VAR = "NETWORK_ULA_PREFIX"
+WIREGUARD_BLOCK = "wireguard"
 
 
 def groups_of(inventory_files: list[Path]) -> dict[str, list[str]]:
@@ -176,6 +182,7 @@ def specs_of(applications: Any, inventory_files: list[Path]) -> list[MeshSpec]:
             listen_port=int(entry["listen_port"]),
             routed_range=str(entry.get("routed_range") or pool),
             underlay=underlay_of(entry),
+            overlay=overlay_of(entry),
         )
         for entry in declared
     ]
@@ -275,3 +282,125 @@ def assert_no_subnet_overlap(specs: list[MeshSpec], pool: str | None) -> None:
     duplicated = {port for port in ports if ports.count(port) > 1}
     if duplicated:
         raise ValueError(f"meshes share listen port(s): {sorted(duplicated)}")
+
+
+def ipv6_range_of(ipv4_range: str, pool: str, block: str) -> str:
+    """The IPv6 range a ``dual`` mesh pairs with an IPv4 range of the pool.
+
+    /24 number n of the pool becomes /64 number n of the block, so an
+    aligned run of /24s becomes the aligned run of as many /64s, and a range
+    smaller than a /24 the /64 of its /24.
+
+    Args:
+        ipv4_range: a mesh subnet or routed range inside ``pool``.
+        pool: ``NETWORK_MESH_POOL``.
+        block: the WireGuard block of the deployment's ULA /48.
+    """
+    network = ipaddress.ip_network(ipv4_range, strict=True)
+    mesh_pool = ipaddress.ip_network(pool, strict=True)
+    ipv6_block = ipaddress.ip_network(block, strict=True)
+    if not network.subnet_of(mesh_pool):
+        raise ValueError(
+            f"{ipv4_range} falls outside the mesh pool {pool}, so a "
+            f"{DUAL_OVERLAY} overlay finds no IPv6 range for it"
+        )
+    slot_bits = max(0, IPV4_SLOT_PREFIX - network.prefixlen)
+    first = (int(network.network_address) - int(mesh_pool.network_address)) >> (
+        32 - IPV4_SLOT_PREFIX
+    )
+    capacity = 1 << (IPV6_SLOT_PREFIX - ipv6_block.prefixlen)
+    if first + (1 << slot_bits) > capacity:
+        raise ValueError(
+            f"{ipv4_range} lies beyond the {capacity} /64s of the WireGuard "
+            f"block {block}: narrow {POOL_VAR} or move the mesh lower in it"
+        )
+    return str(
+        ipaddress.IPv6Network(
+            (
+                int(ipv6_block.network_address) + (first << (128 - IPV6_SLOT_PREFIX)),
+                IPV6_SLOT_PREFIX - slot_bits,
+            )
+        )
+    )
+
+
+def ula_prefix_of(host_vars_dir: Path, hosts: list[str]) -> str:
+    """The one ``NETWORK_ULA_PREFIX`` the host_vars of ``hosts`` hold.
+
+    Args:
+        host_vars_dir: directory holding one ``<host>.yml`` per host.
+        hosts: the members of the ``dual`` meshes.
+    """
+    held: dict[str, str] = {}
+    for host in hosts:
+        path = host_vars_dir / f"{host}.yml"
+        value = load_document(path).get(ULA_VAR) if path.is_file() else ""
+        held[host] = str(value).strip() if value else ""
+    missing = sorted(host for host, prefix in held.items() if not prefix)
+    if missing:
+        raise ValueError(
+            f"{', '.join(missing)} hold(s) no {ULA_VAR} in host_vars, and a "
+            f"{OVERLAY_KEY}: {DUAL_OVERLAY} mesh takes its IPv6 tunnel range "
+            "from it: provision the inventory first"
+        )
+    by_prefix: dict[str, list[str]] = {}
+    for host, prefix in sorted(held.items()):
+        by_prefix.setdefault(prefix, []).append(host)
+    if len(by_prefix) != 1:
+        raise ValueError(
+            f"the members of the {DUAL_OVERLAY} overlay meshes hold different "
+            f"{ULA_VAR}s: "
+            + "; ".join(
+                f"{', '.join(by)} hold {prefix}"
+                for prefix, by in sorted(by_prefix.items())
+            )
+        )
+    return next(iter(by_prefix))
+
+
+def with_ipv6(
+    specs: list[MeshSpec], topology: Topology, host_vars_dir: Path, pool: str
+) -> list[MeshSpec]:
+    """``specs`` with the IPv6 ranges of every ``dual`` mesh filled in.
+
+    Args:
+        specs: every declared mesh, in declaration order.
+        topology: who the inventory puts into each mesh.
+        host_vars_dir: directory holding one ``<host>.yml`` per host.
+        pool: ``NETWORK_MESH_POOL``.
+    """
+    dual = [spec for spec in specs if spec.overlay == DUAL_OVERLAY]
+    if not dual:
+        return specs
+    members = sorted(
+        {
+            host
+            for spec in dual
+            for hub, spokes in [members_of(spec, topology)]
+            for host in ([hub] if hub else []) + spokes
+        }
+    )
+    block = ula_blocks(ula_prefix_of(host_vars_dir, members))[WIREGUARD_BLOCK]
+    resolved = [
+        replace(
+            spec,
+            subnet6=ipv6_range_of(spec.subnet, pool, block),
+            routed_range6=ipv6_range_of(spec.routed_range or spec.subnet, pool, block),
+        )
+        if spec.overlay == DUAL_OVERLAY
+        else spec
+        for spec in specs
+    ]
+    networks = [
+        (spec, ipaddress.ip_network(spec.subnet6)) for spec in resolved if spec.subnet6
+    ]
+    for index, (spec, network) in enumerate(networks):
+        for other_spec, other in networks[index + 1 :]:
+            if network.overlaps(other):
+                raise ValueError(
+                    f"mesh '{spec.name}' IPv6 subnet {spec.subnet6} overlaps "
+                    f"mesh '{other_spec.name}' IPv6 subnet {other_spec.subnet6}: "
+                    f"a {DUAL_OVERLAY} overlay needs an IPv4 subnet that shares "
+                    "its /24 with no other dual mesh"
+                )
+    return resolved

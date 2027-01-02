@@ -62,15 +62,18 @@ function response(reply, request) {
 
 /**
  * Args:
- *   replies: per "host:port" of KNOT_SERVERS, the reply of that server.
+ *   replies: per "host:port", the reply of that server.
+ *   ipv6: the "host:port" of replies that KNOT_SERVER_IPV6 names.
  *
  * Returns:
  *   Per test name of the spec, "passed", "skipped" or the first line of the
- *   failure message, with KNOT_SERVERS naming exactly the replying servers.
+ *   failure message, with KNOT_SERVERS naming every other replying server.
  */
-async function runSpec(replies) {
+async function runSpec(replies, ipv6 = "") {
   const saved = process.env.KNOT_SERVERS;
-  process.env.KNOT_SERVERS = `"${Object.keys(replies).join(",")}"`;
+  const servers = Object.keys(replies).filter((server) => server !== ipv6);
+  process.env.KNOT_SERVERS = `"${servers.join(",")}"`;
+  process.env.KNOT_SERVER_IPV6 = `"${ipv6}"`;
   const registered = new Map();
   const test = (name, body) => registered.set(name, body);
   test.skip = (condition, reason) => {
@@ -104,6 +107,7 @@ async function runSpec(replies) {
     );
   } finally {
     process.env.KNOT_SERVERS = saved;
+    delete process.env.KNOT_SERVER_IPV6;
   }
   const outcomes = {};
   for (const [name, body] of registered) {
@@ -118,6 +122,7 @@ async function runSpec(replies) {
 }
 
 const PRIMARY = "172.30.0.10:53";
+const PRIMARY_IPV6 = "fd53::10:53";
 const SECONDARY = "172.30.0.11:53";
 const GOOD = { rcode: 0, canary: "c1", signed: true };
 
@@ -133,6 +138,18 @@ test("a lone primary answering SERVFAIL for the subzone fails", async () => {
 test("a lone primary answering unsigned fails", async () => {
   const outcomes = await runSpec({ [PRIMARY]: { rcode: 0, canary: "c1", signed: false } });
   assert.equal(outcomes[SIGNED], "172.30.0.10 must answer with an RRSIG");
+});
+
+test("a lone primary is checked over IPv6 too and stays a lone primary", async () => {
+  assert.deepEqual(await runSpec({ [PRIMARY]: GOOD, [PRIMARY_IPV6]: GOOD }, PRIMARY_IPV6), {
+    [SIGNED]: "passed",
+    [SAME]: "skipped",
+  });
+});
+
+test("a primary answering SERVFAIL over IPv6 only fails", async () => {
+  const outcomes = await runSpec({ [PRIMARY]: GOOD, [PRIMARY_IPV6]: { rcode: 2 } }, PRIMARY_IPV6);
+  assert.equal(outcomes[SIGNED], "fd53::10 must answer NOERROR");
 });
 
 test("a secondary holding the primary's canary passes both checks", async () => {

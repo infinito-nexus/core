@@ -28,6 +28,7 @@ HOST_I="${PREFIX}-1"
 HOST_II="${PREFIX}-2"
 HOST_III="${PREFIX}-3"
 HOSTS=("${HOST_I}" "${HOST_II}" "${HOST_III}")
+FIREWALL_TABLE=infinito_svc_net_wireguard
 WORK="$(mktemp -d)"
 
 # shellcheck source=roles/svc-net-wireguard/tests/e2e/cli/lib/hosts.sh
@@ -86,6 +87,22 @@ deploy_mesh() {
 		"$@" \
 		playbooks/lab/mesh.yml
 }
+
+INV="${WORK}/dual-overlay"
+write_layout "${DIR}/layout/dual-overlay.yml"
+deploy_mesh "${HOST_I},${HOST_II},${HOST_III}"
+
+expect_forwards_ipv6 "${HOST_I}"
+expect_dual_addressed "${HOST_I}" "${HOST_II}" theta
+expect_dual_addressed "${HOST_I}" "${HOST_III}" iota
+expect_dual_reach "${HOST_II}" "${HOST_I}" theta
+expect_dual_reach "${HOST_III}" "${HOST_I}" iota
+expect_dual_reach "${HOST_II}" "${HOST_III}" kappa
+expect_dual_reach "${HOST_III}" "${HOST_II}" kappa
+expect_dual_isolated "${HOST_II}" "${HOST_III}" iota theta "${HOST_I}"
+expect_dual_isolated "${HOST_III}" "${HOST_II}" theta iota "${HOST_I}"
+expect_hub_bounds_underlay "${HOST_II}" "${HOST_III}" theta "${HOST_I}"
+expect_hub_bounds_underlay "${HOST_III}" "${HOST_II}" iota "${HOST_I}"
 
 INV="${WORK}/full"
 write_layout "${DIR}/layout/full.yml"
@@ -180,6 +197,7 @@ if ((failures > 0)); then
 	echo "[FATAL] ${failures} mesh assertion(s) failed" >&2
 	exit 1
 fi
+echo "[OK] dual overlay around hub I: II and III reach it and each other over IPv4 and IPv6, and it drops whatever they forge into another mesh or onto the underlay"
 echo "[OK] full meshes: I and II reach each other, II and III reach each other, I and III do not"
 echo "[OK] hub I: it deployed without the roaming II, and II and III reach each other through it"
 echo "[OK] IPv6 hub I: II and III dial its IPv6 literal and its AAAA-only name, and reach each other through it"

@@ -10,7 +10,7 @@
       - "{{ JUPYTER_PORT }}"
     command: >
       start-notebook.py
-      --ServerApp.ip=0.0.0.0
+      --ServerApp.ip={{ lookup('bind_any', application_id, all_families='*') }}
       --ServerApp.port={{ JUPYTER_PORT }}
       --ServerApp.allow_origin=*
       --ServerApp.disable_check_xsrf=True

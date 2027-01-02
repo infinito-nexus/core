@@ -42,7 +42,7 @@ log = logging.getLogger("tor-smtp-gateway")
 
 ONION_SMTP_PORT = 25
 
-# nocheck: environ-get-default  templates/env.j2 writes only the five config-derived keys; nothing renders TOR_SMTP_LISTEN_HOST, so the bind address is this file's own
+# nocheck: environ-get-default  templates/env.j2 renders TOR_SMTP_LISTEN_HOST on a dual-stack network alone, so the IPv4 bind address is this file's own
 LISTEN_HOST = os.environ.get("TOR_SMTP_LISTEN_HOST", "0.0.0.0")  # noqa: S104 - relay bind; reachability is gated by the compose network, not this bind
 LISTEN_PORT = int(os.environ["TOR_SMTP_LISTEN_PORT"])
 SOCKS_HOST = os.environ["TOR_SOCKS_HOST"]

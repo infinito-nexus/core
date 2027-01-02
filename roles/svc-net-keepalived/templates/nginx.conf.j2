@@ -11,7 +11,9 @@ more_clear_input_headers
 client_header_timeout 10s;
 
 server {
-    listen 80;
+{% for target in query('bind_any', application_id, 80, families=True, always=NETWORK_IPV6_ACTIVE | bool) %}
+    listen {{ target }};
+{% endfor %}
     server_name {{ KEEPALIVED_HEALTH_NAME }};
     access_log off;
 

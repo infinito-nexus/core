@@ -1,0 +1,24 @@
+table inet {{ FIREWALL_TABLE }}
+delete table inet {{ FIREWALL_TABLE }}
+table inet {{ FIREWALL_TABLE }} {
+{% for mesh_name in WIREGUARD_MESH_NAMES %}
+{% set mesh = WIREGUARD_ACTIVE_MESHES[mesh_name] %}
+  chain {{ mesh_name | mesh_chain }} {
+    ct state established,related return
+    ct status dnat return
+{% for family, match in [(4, 'ip'), (6, 'ip6')] %}
+{% for rule in mesh | mesh_forwarded(family) %}
+    oifname { "{{ WIREGUARD_HUB_MESHES | join('", "') }}" } {{ match }} saddr { {{ rule.sources | join(', ') }} } {{ match }} daddr { {{ rule.ranges | join(', ') }} } return
+{% endfor %}
+{% endfor %}
+    counter drop
+  }
+
+{% endfor %}
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+{% for mesh_name in WIREGUARD_MESH_NAMES %}
+    iifname "{{ mesh_name }}" jump {{ mesh_name | mesh_chain }}
+{% endfor %}
+  }
+}

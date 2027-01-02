@@ -97,6 +97,7 @@ stacks:
       - compose-exec
       - compose-inner-run
       - compose-inventory-refresh
+      - compose-network-migrate
       - compose-network-recreate
       - compose-playwright
       - compose-restart

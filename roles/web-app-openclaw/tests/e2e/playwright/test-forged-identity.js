@@ -7,6 +7,7 @@ const {
   parseStrictBoolean,
   probeForgedIdentity,
 } = require("./personas");
+const { isServiceEnabled } = require("./service-gating");
 
 const baseUrl = normalizeBaseUrl(decodeDotenvQuotedValue(process.env.OPENCLAW_BASE_URL || ""));
 const adminUsername = decodeDotenvQuotedValue(process.env.ADMIN_USERNAME || "");
@@ -35,7 +36,7 @@ test("forged-identity: forged identity headers open no OpenClaw session on any p
     prometheusIntegration,
   });
   for (const result of results) {
-    if (!HEALTHZ_PATHS.includes(result.path)) {
+    if (isServiceEnabled("sso") && !HEALTHZ_PATHS.includes(result.path)) {
       expect(
         result.status,
         `${result.path}: the gate must not serve OpenClaw to a forged identity (location "${result.location}")`,

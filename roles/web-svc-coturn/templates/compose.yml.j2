@@ -6,7 +6,7 @@
     {{ lookup('compose_only', 'container_name', entity_name ~ '_nginx') }}
     {{ lookup('container_ports', ['coturn', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     command: >
-      sh -c "printf 'server { listen 80; location / { default_type text/plain; return 200 \"OK\n\"; } }'
+      sh -c "printf 'server { listen {{ query('bind_any', application_id, 80, families=True) | join('; listen ') }}; location / { default_type text/plain; return 200 \"OK\n\"; } }'
       > /etc/nginx/conf.d/default.conf
       && nginx -g 'daemon off;'"
     {{ lookup('container_networks') | indent(4) }}
@@ -48,7 +48,7 @@
       {% endif %}
       --log-file=stdout
       --external-ip={{ networks.internet.ip4 }}
-      {% if networks.internet.ip6 | default('') %}
+      {% if not (COTURN_IP6_UNSET | bool) %}
       --external-ip={{ networks.internet.ip6 }}
       {% endif %}
       {% if COTURN_ADDRESSES_PINNED | bool %}
@@ -62,6 +62,13 @@
       --total-quota={{ COTURN_TOTAL_QUOTA }}
       --stale-nonce
       --no-multicast-peers
+      {% for denied_peer_range in COTURN_DENIED_PEER_RANGES %}
+      --denied-peer-ip={{ denied_peer_range }}
+      {% endfor %}
+      {% for allowed_peer_ip in COTURN_ALLOWED_PEER_IPS %}
+      --allowed-peer-ip={{ allowed_peer_ip }}
+      {% endfor %}
+      --no-tcp-relay
       --no-cli
       --listening-port={{ COTURN_STUN_TURN_PORT }}
       --min-port={{ COTURN_RELAY_PORT_START }}

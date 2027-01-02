@@ -140,7 +140,7 @@ homeserver:
 appservice:
     address: http://mautrix-whatsapp:{{ item.appservice_port }}
 
-    hostname: 0.0.0.0
+    hostname: {{ lookup('bind_any', application_id, all_families="''") }}
     port: {{ item.appservice_port }}
 
     id: whatsapp

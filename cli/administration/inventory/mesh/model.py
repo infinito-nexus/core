@@ -15,6 +15,11 @@ class MeshSpec:
         routed_range: the range a spoke routes through the hub.
         underlay: ``"ipv6"`` when every member dials its peers over IPv6
             only, ``""`` for IPv4 only.
+        overlay: ``"dual"`` when the tunnel carries IPv6 next to IPv4, ``""``
+            for IPv4 only.
+        subnet6: the IPv6 tunnel range of a ``dual`` mesh, ``""`` otherwise.
+        routed_range6: the IPv6 range a spoke of a ``dual`` mesh routes
+            through the hub, ``""`` otherwise.
     """
 
     name: str
@@ -22,6 +27,9 @@ class MeshSpec:
     listen_port: int
     routed_range: str = ""
     underlay: str = ""
+    overlay: str = ""
+    subnet6: str = ""
+    routed_range6: str = ""
 
 
 @dataclass(frozen=True)
@@ -52,6 +60,8 @@ class MeshMember:
         public_key: the half its peers receive.
         is_hub: whether this member routes for the others.
         roaming: whether this spoke has no endpoint the hub could dial.
+        address6: the member's address inside the IPv6 tunnel range of a
+            ``dual`` mesh, ``""`` otherwise.
     """
 
     host: str
@@ -61,6 +71,7 @@ class MeshMember:
     is_hub: bool
     endpoint: str = ""
     roaming: bool = False
+    address6: str = ""
 
 
 @dataclass(frozen=True)

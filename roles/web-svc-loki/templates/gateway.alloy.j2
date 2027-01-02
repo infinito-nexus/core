@@ -1,11 +1,11 @@
 loki.source.api "ingest" {
   http {
-    listen_address = "0.0.0.0"
+    listen_address = "{{ lookup('bind_any', application_id, all_families='') }}"
     listen_port    = {{ LOKI_GATEWAY_INTERNAL_PORT | int }}
   }
 
   grpc {
-    listen_address = "127.0.0.1"
+    listen_address = "{{ NETWORK_LOOPBACK_IPV4 }}"
     listen_port    = 9095
   }
 

@@ -10,6 +10,7 @@ DAEMON_FLAGS = {
     "dns-search": ("--dns-search",),
     "firewall-backend": ("--firewall-backend",),
     "insecure-registries": ("--insecure-registry",),
+    "ip6tables": ("--ip6tables",),
     "log-driver": ("--log-driver",),
     "log-opts": ("--log-opt",),
     "mtu": ("--mtu",),

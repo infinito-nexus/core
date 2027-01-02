@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from ansible.plugins.loader import filter_loader
 from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 
+from tests.utils.templating import as_lookup, bind_any
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml, load_yaml_any
 from utils.docker.image.toolchain import instructions
@@ -57,9 +58,11 @@ def environment() -> dict[str, str]:
             for plugin in filter_loader.all()
         }
     )
-    env.globals["lookup"] = lambda name, *terms: (
-        SimpleNamespace(enabled=False) if name == "email" else False
-    )
+    answers = {
+        "bind_any": as_lookup(bind_any(False)("web-app-mattermost")),
+        "email": SimpleNamespace(enabled=False),
+    }
+    env.globals["lookup"] = lambda name, *terms: answers.get(name, False)
     services = load_yaml(str(ROLE / ROLE_FILE_META_SERVICES))
     text = env.get_template("env.j2").render(
         MATTERMOST_SETTINGS={},

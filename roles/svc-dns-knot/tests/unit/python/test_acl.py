@@ -5,6 +5,7 @@ import unittest
 
 import jinja2
 
+from tests.utils.templating import bind_any
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.mapping import ROLE_FILE_META_VOLUMES, ROLE_FILE_VARS_MAIN
@@ -19,6 +20,7 @@ FIRST = "ws-4f1c2a3e-1b2c-4d5e-8f90-0123456789ab"
 SECOND = "ws-00000000-0000-4000-8000-000000000000"
 KEYS = {FIRST: "Zmlyc3Qtd29ya3NwYWNlLWtleQ==", SECOND: "c2Vjb25kLXdvcmtzcGFjZS1rZXk="}
 ADDRESSES = ("192.0.2.1", "192.0.2.2", "192.0.2.3")
+LISTEN = re.compile(r"^  listen: \[(.*)\]$", re.MULTILINE)
 UPDATE_FIELDS = {
     "id",
     "key",
@@ -29,23 +31,35 @@ UPDATE_FIELDS = {
 }
 
 
-def render(template=TEMPLATE, primary=True, keys=None, addresses=ADDRESSES, types=None):
+def render_text(
+    template=TEMPLATE,
+    primary=True,
+    keys=None,
+    addresses=ADDRESSES,
+    types=None,
+    dual=False,
+):
     """Args:
         template: the text of ``knot.conf.j2``.
         primary: whether the host is the primary of its group.
         keys: ``{ws-<id>: secret}`` the primary grants updates to.
         addresses: the addresses of the group, the primary first.
         types: the record types a workspace key may change.
+        dual: whether the role network is dual-stack.
 
     Returns:
-        The rendered configuration, parsed.
+        The rendered configuration.
     """
     environment = jinja2.Environment(
         trim_blocks=True,
         undefined=jinja2.StrictUndefined,
         autoescape=jinja2.select_autoescape(default_for_string=False),
     )
-    text = environment.from_string(template).render(
+    environment.globals["query"] = lambda _name, *terms, **options: bind_any(dual)(
+        *terms, **options
+    )
+    return environment.from_string(template).render(
+        application_id="svc-dns-knot",
         knot_primary=primary,
         knot_workspace_keys=KEYS if keys is None else keys,
         KNOT_ZONE=ZONE,
@@ -58,7 +72,28 @@ def render(template=TEMPLATE, primary=True, keys=None, addresses=ADDRESSES, type
         KNOT_RUNDIR_TARGET=VOLUMES["rundir"]["mounts"][0]["target"],
         KNOT_ZONE_TARGET=VOLUMES["zone"]["mounts"][0]["target"],
     )
-    return load_yaml_str(text)
+
+
+def render(*args, **options):
+    """Args:
+        args: the positional arguments of ``render_text``.
+        options: the keyword arguments of ``render_text``.
+
+    Returns:
+        The rendered configuration, parsed.
+    """
+    return load_yaml_str(render_text(*args, **options))
+
+
+def listen_addresses(dual):
+    """Args:
+        dual: whether the role network is dual-stack.
+
+    Returns:
+        Every ``<address>@<port>`` the server listens on.
+    """
+    (entries,) = LISTEN.findall(render_text(dual=dual))
+    return [entry.strip() for entry in entries.split(",")]
 
 
 def acl_findings(config, workspaces):
@@ -147,6 +182,14 @@ class TestAcl(unittest.TestCase):
         )
         self.assertEqual(config["zone"][0]["acl"], ["transfer"])
         self.assertEqual([key["id"] for key in config["key"]], ["transfer"])
+
+
+class TestListen(unittest.TestCase):
+    def test_an_ipv4_network_is_served_on_ipv4_alone(self):
+        self.assertEqual(listen_addresses(dual=False), ["0.0.0.0@53"])
+
+    def test_a_dual_stack_network_is_served_on_both_families(self):
+        self.assertEqual(sorted(listen_addresses(dual=True)), ["0.0.0.0@53", "::@53"])
 
 
 class TestTransfer(unittest.TestCase):

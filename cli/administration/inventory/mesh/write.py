@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ruamel.yaml.comments import CommentedMap, CommentedSeq, TaggedScalar
 
@@ -19,15 +19,23 @@ from utils.networks.mesh import (
     interfaces,
     owned_interface,
 )
+from utils.networks.mesh_overlay import (
+    FORWARD_RANGES_KEY,
+    FORWARD_SOURCES_KEY,
+    FORWARDS_KEY,
+    OVERLAY_KEY,
+)
 
 from .keys import is_valid_public_key, public_key_of
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from .model import Mesh
+    from .model import Mesh, MeshMember
 
 HOST_PREFIX_32 = "/32"
+HOST_PREFIX_128 = "/128"
+ALLOWED_IPS_SEPARATOR = ", "
 
 
 PRIVATE_KEY_NAME = "mesh_private_key"
@@ -249,6 +257,57 @@ def prune_foreign_meshes(host_vars_dir: Path, hosts: list[str]) -> dict[str, lis
     return removed
 
 
+def _hub_routes(mesh: Mesh, *, routes_pool: bool) -> list[str]:
+    """The ranges a spoke routes through the hub of ``mesh``, IPv4 first.
+
+    Args:
+        mesh: the resolved mesh.
+        routes_pool: whether ``mesh`` is the spoke's primary mesh, which
+            routes the routed ranges instead of the mesh's own subnets.
+    """
+    spec = mesh.spec
+    if routes_pool:
+        routes = [spec.routed_range or spec.subnet, spec.routed_range6 or spec.subnet6]
+    else:
+        routes = [spec.subnet, spec.subnet6]
+    return [route for route in routes if route]
+
+
+def _host_routes(member: MeshMember) -> list[str]:
+    routes = [member.address + HOST_PREFIX_32]
+    if member.address6:
+        routes.append(member.address6 + HOST_PREFIX_128)
+    return routes
+
+
+def _forwards(mesh: Mesh, primary: dict[str, str]) -> list[CommentedMap]:
+    """What the hub forwards on ``mesh``: each spoke to the ranges it routes there.
+
+    Args:
+        mesh: the resolved mesh.
+        primary: hostname to its primary mesh; an absent host counts this
+            mesh as its primary.
+
+    Returns:
+        One rule per distinct set of routed ranges, naming the tunnel
+        addresses of the spokes that route it.
+    """
+    by_ranges: dict[tuple[str, ...], list[str]] = {}
+    for spoke in mesh.spokes:
+        ranges = _hub_routes(
+            mesh,
+            routes_pool=primary.get(spoke.host, mesh.spec.name) == mesh.spec.name,
+        )
+        by_ranges.setdefault(tuple(ranges), []).extend(_host_routes(spoke))
+    rules: list[CommentedMap] = []
+    for ranges, sources in sorted(by_ranges.items()):
+        rule = CommentedMap()
+        rule[FORWARD_SOURCES_KEY] = sources
+        rule[FORWARD_RANGES_KEY] = list(ranges)
+        rules.append(rule)
+    return rules
+
+
 def _peer_entries(mesh: Mesh, host: str, *, routes_pool: bool) -> list[CommentedMap]:
     entries: list[CommentedMap] = []
     for peer in mesh.peers_of(host):
@@ -258,15 +317,23 @@ def _peer_entries(mesh: Mesh, host: str, *, routes_pool: bool) -> list[Commented
             entry["endpoint"] = peer.endpoint or peer.host
         entry["public_key"] = peer.public_key
         entry["address"] = peer.address
-        if not peer.is_hub:
-            entry["allowed_ips"] = peer.address + HOST_PREFIX_32
-        elif routes_pool:
-            entry["allowed_ips"] = mesh.spec.routed_range or mesh.spec.subnet
+        if peer.address6:
+            entry["address6"] = peer.address6
+        if peer.is_hub:
+            routes = _hub_routes(mesh, routes_pool=routes_pool)
         else:
-            entry["allowed_ips"] = mesh.spec.subnet
+            routes = _host_routes(peer)
+        entry["allowed_ips"] = ALLOWED_IPS_SEPARATOR.join(routes)
         entry["is_hub"] = peer.is_hub
         entries.append(entry)
     return entries
+
+
+def _set_or_drop(entry: CommentedMap, key: str, value: Any) -> None:
+    if value:
+        entry[key] = value
+    else:
+        entry.pop(key, None)
 
 
 def _entry_for(listed: CommentedSeq, mesh_name: str) -> CommentedMap:
@@ -312,11 +379,16 @@ def write_mesh(
         entry["address"] = member.address
         entry["subnet"] = mesh.spec.subnet
         entry["listen_port"] = mesh.spec.listen_port
-        if mesh.spec.underlay:
-            entry[UNDERLAY_KEY] = mesh.spec.underlay
-        else:
-            entry.pop(UNDERLAY_KEY, None)
+        _set_or_drop(entry, UNDERLAY_KEY, mesh.spec.underlay)
+        _set_or_drop(entry, OVERLAY_KEY, mesh.spec.overlay)
+        _set_or_drop(entry, "address6", member.address6)
+        _set_or_drop(entry, "subnet6", mesh.spec.subnet6)
         entry["is_hub"] = member.is_hub
+        _set_or_drop(
+            entry,
+            FORWARDS_KEY,
+            _forwards(mesh, primary or {}) if member.is_hub else [],
+        )
         entry["primary"] = is_primary
         entry["public_key"] = member.public_key
         entry["peers"] = _peer_entries(mesh, member.host, routes_pool=is_primary)

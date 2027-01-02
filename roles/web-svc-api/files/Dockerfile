@@ -18,6 +18,7 @@ COPY ./api/python/ /app/
 ADD ./api/snapshot.tar.gz /snapshot/
 
 ENV PYTHONPATH=/app
+ENV API_HOST=0.0.0.0
 WORKDIR /app
 
 CMD ["python", "-m", "infinito_api"]

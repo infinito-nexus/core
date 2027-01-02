@@ -35,7 +35,7 @@ async function gateway(t, answers) {
   const requests = [];
   const port = await serve(t, async ({ url, headers }, _body, response) => {
     const status = answers[Math.min(requests.length, answers.length - 1)];
-    requests.push(`${url} ${headers.authorization}`);
+    requests.push(`${url} ${headers.authorization} ${headers.connection}`);
     if (status === BROKEN) response.destroy();
     else response.writeHead(status).end("{}");
   });
@@ -49,10 +49,10 @@ async function gateway(t, answers) {
   };
 }
 
-test("Nod starts once a gateway that woke up late lists its models", async (t) => {
+test("Nod starts once a gateway that woke up late lists its models, and inherits no open connection", async (t) => {
   const { env, requests } = await gateway(t, [BROKEN, ASLEEP, OK]);
   assert.deepEqual(await letStart(t, env), []);
-  assert.deepEqual(requests, Array(3).fill(`/v1/models Bearer ${KEY}`));
+  assert.deepEqual(requests, Array(3).fill(`/v1/models Bearer ${KEY} close`));
 });
 
 test("Nod starts without a model when the gateway stays away", async (t) => {

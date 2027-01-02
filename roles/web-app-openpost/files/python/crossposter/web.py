@@ -18,6 +18,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    Network = ipaddress.IPv4Network | ipaddress.IPv6Network
+
 TIMEOUT_SECONDS = 60
 UPLOAD_TIMEOUT_SECONDS = 1800
 CHUNK_BYTES = 1024 * 1024
@@ -99,8 +101,16 @@ def _internal(address: str) -> bool:
     )
 
 
-def _not_public(address: str) -> bool:
+def _not_public(allowed: tuple[Network, ...], address: str) -> bool:
+    """Whether a media download must not dial ``address``.
+
+    Args:
+        allowed: private networks a media host may resolve into.
+        address: a resolved address.
+    """
     checked = _unmapped(address)
+    if any(checked in network for network in allowed):
+        return False
     return not checked.is_global or checked.is_multicast
 
 
@@ -200,7 +210,11 @@ def _opener(
 
 
 _OPENER = _opener(_internal, cross_host=False)
-_MEDIA_OPENER = _opener(_not_public, cross_host=True)
+
+
+@functools.cache
+def _media_opener(allowed: tuple[Network, ...]) -> urllib.request.OpenerDirector:
+    return _opener(functools.partial(_not_public, allowed), cross_host=True)
 
 
 def _outgoing(
@@ -257,11 +271,15 @@ def get_json(url: str, headers: dict[str, str]) -> object:
     ).json()
 
 
-def download(url: str, headers: dict[str, str], target: Path) -> Path:
+def download(
+    url: str, headers: dict[str, str], target: Path, allowed: tuple[Network, ...]
+) -> Path:
     try:
         with (
             _open(
-                _MEDIA_OPENER, _outgoing(url, "GET", headers, None), TIMEOUT_SECONDS
+                _media_opener(allowed),
+                _outgoing(url, "GET", headers, None),
+                TIMEOUT_SECONDS,
             ) as answer,
             target.open("wb") as sink,
         ):

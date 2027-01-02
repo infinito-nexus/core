@@ -24,18 +24,28 @@ _WORKTREE_PIN_RE = re.compile(
     r"^(?P<key>INFINITO_[A-Z0-9_]+)=172\.30\.\$\{slot\}\.(?P<host>\d+)$",
     re.MULTILINE,
 )
+_WORKTREE_PIN6_RE = re.compile(
+    r"^(?P<key>INFINITO_[A-Z0-9_]+)=\$\{ula6_prefix\}::(?P<host>[0-9a-f]+)$",
+    re.MULTILINE,
+)
+_WORKTREE_LAB_PIN6_RE = re.compile(
+    r"^(?P<key>INFINITO_[A-Z0-9_]+)=\$\{lab6_prefix\}::(?P<host>[0-9a-f]+)$",
+    re.MULTILINE,
+)
 
 
 class TestStaticIpsOutsideIpRange(unittest.TestCase):
-    def test_the_primary_statics_sit_below_the_pool(self) -> None:
+    def _assert_primary_statics_below_pool(
+        self, subnet_key: str, range_key: str, anchor: str
+    ) -> None:
         static = parse_static_env(PROJECT_ROOT / "default.env")
-        subnet = ipaddress.ip_network(static["INFINITO_SUBNET"])
-        pool = ipaddress.ip_network(upper_half(static["INFINITO_SUBNET"]))
+        subnet = ipaddress.ip_network(static[subnet_key])
+        pool = ipaddress.ip_network(upper_half(static[subnet_key]))
         self.assertEqual(
-            static["INFINITO_IP_RANGE"],
+            static[range_key],
             str(pool),
-            "default.env must declare INFINITO_IP_RANGE as the upper half of "
-            "INFINITO_SUBNET, the value utils/env/handlers/infinito/ip_range.py derives.",
+            f"default.env must declare {range_key} as the upper half of "
+            f"{subnet_key}, the value utils/env/handlers/infinito/ip_range.py derives.",
         )
 
         statics = {}
@@ -46,12 +56,29 @@ class TestStaticIpsOutsideIpRange(unittest.TestCase):
                 continue
             if address in subnet:
                 statics[key] = address
-        self.assertIn("INFINITO_IP4", statics)
+        self.assertIn(anchor, statics)
         offenders = sorted(key for key, address in statics.items() if address in pool)
         self.assertEqual(
             offenders,
             [],
             f"static IPs inside the dynamic pool {pool}: {offenders}",
+        )
+
+    def test_the_primary_statics_sit_below_the_pool(self) -> None:
+        self._assert_primary_statics_below_pool(
+            "INFINITO_SUBNET", "INFINITO_IP_RANGE", "INFINITO_IP4"
+        )
+
+    def test_the_primary_ipv6_statics_sit_below_the_pool(self) -> None:
+        self._assert_primary_statics_below_pool(
+            "INFINITO_SUBNET6", "INFINITO_IP_RANGE6", "INFINITO_IP6_STACK"
+        )
+
+    def test_the_primary_lab_ipv6_statics_sit_below_the_pool(self) -> None:
+        self._assert_primary_statics_below_pool(
+            "INFINITO_SWARM_LAB_SUBNET6",
+            "INFINITO_SWARM_LAB_IP_RANGE6",
+            "INFINITO_SWARM_MGR_IP6",
         )
 
     def test_the_worktree_pins_sit_below_the_pool(self) -> None:  # nocheck: test.text-presence -- extracts every worktree IP pin and asserts its host octet stays below the pool  # fmt: skip
@@ -68,6 +95,25 @@ class TestStaticIpsOutsideIpRange(unittest.TestCase):
             [],
             f"worktree pins inside the dynamic pool 172.30.<slot>.128/25: {offenders}",
         )
+
+    def test_the_worktree_ipv6_pins_sit_below_the_pool(self) -> None:  # nocheck: test.text-presence -- extracts every worktree IPv6 pin and asserts its interface ID stays below the pool  # fmt: skip
+        script = read_text(str(PROJECT_ROOT / "scripts/system/worktree/up.sh"))
+        for pattern, anchor in (
+            (_WORKTREE_PIN6_RE, "INFINITO_IP6_STACK"),
+            (_WORKTREE_LAB_PIN6_RE, "INFINITO_SWARM_MGR_IP6"),
+        ):
+            with self.subTest(anchor=anchor):
+                pins = {
+                    match.group("key"): int(match.group("host"), 16)
+                    for match in pattern.finditer(script)
+                }
+                self.assertIn(anchor, pins)
+                offenders = sorted(key for key, host in pins.items() if host >= 2**63)
+                self.assertEqual(
+                    offenders,
+                    [],
+                    f"worktree pins inside the dynamic pool <slot /64>:8000::/65: {offenders}",
+                )
 
 
 if __name__ == "__main__":

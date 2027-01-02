@@ -19,9 +19,10 @@ _spec = importlib.util.spec_from_file_location(
 daemon_config = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(daemon_config)
 
-_MANAGED = load_yaml_str(read_text(str(_ROLE / ROLE_FILE_VARS_MAIN)))[
-    "SYS_SVC_CONTAINER_DAEMON_MANAGED_KEYS"
-]
+_VARS = load_yaml_str(read_text(str(_ROLE / ROLE_FILE_VARS_MAIN)))
+_MANAGED = _VARS["SYS_SVC_CONTAINER_DAEMON_MANAGED_KEYS"]
+_BACKEND = "SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND"
+_BACKEND_BY_OS_FAMILY = "SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND_BY_OS_FAMILY"
 _DOCKER_LOG_LABEL = load_yaml_str(
     read_text(str(Path(PROJECT_ROOT) / "group_vars" / "all" / "22_logging.yml"))
 )["DOCKER_LOG_LABEL"]
@@ -30,6 +31,8 @@ _DEBIAN_EXEC_START = (
     "--containerd=/run/containerd/containerd.sock ; ignore_errors=no ; "
     "start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }"
 )
+_POOLS_IPV4 = [{"base": "10.208.0.0/12", "size": 24}]
+_POOLS_IPV6 = [{"base": "fd3f:6fa1:8374:1000::/52", "size": 64}]
 
 
 def _shim(exists):
@@ -72,10 +75,9 @@ def _render(**overrides):
         "swarm": {"registry": {"host": "registry.infinito.test", "port": 5000}},
         "groups": {"svc-registry-cache": ["cache.infinito.test"]},
         "ansible_facts": {"os_family": "Archlinux"},
-        "SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND_BY_OS_FAMILY": {
-            "Archlinux": "nftables"
-        },
-        "NETWORK_DOCKER_ADDRESS_POOLS": [{"base": "10.208.0.0/12", "size": 24}],
+        _BACKEND_BY_OS_FAMILY: _VARS[_BACKEND_BY_OS_FAMILY],
+        "SYS_SVC_CONTAINER_IPV6": True,
+        "SYS_SVC_CONTAINER_ADDRESS_POOLS": _POOLS_IPV4 + _POOLS_IPV6,
         "sys_svc_container_kvm": _shim(True),
         "sys_svc_container_kata_shim": _shim(True),
         "sys_svc_container_runsc_shim": _shim(True),
@@ -85,6 +87,7 @@ def _render(**overrides):
     mode = variables["DEPLOYMENT_MODE"]
     variables["IS_COMPOSE_MODE"] = mode == "compose"
     variables["IS_SWARM_MODE"] = mode == "swarm"
+    variables[_BACKEND] = env.from_string(_VARS[_BACKEND]).render(variables)
     return json.loads(env.get_template("daemon.json.j2").render(variables))
 
 
@@ -103,6 +106,19 @@ class TestManagedKeys(unittest.TestCase):
     def test_every_key_the_template_writes_names_its_flag(self):
         written = set(_BARE_COMPOSE) | set(_BARE_SWARM_WORKER) | set(_DOCKER_IN_DOCKER)
         self.assertEqual(sorted(written), sorted(daemon_config.DAEMON_FLAGS))
+
+
+class TestFirewallBackend(unittest.TestCase):
+    def test_only_arch_in_a_compose_container_runs_nftables(self):
+        self.assertEqual("nftables", _DOCKER_IN_DOCKER["firewall-backend"])
+        for overrides in (
+            {"DEPLOYMENT_MODE": "swarm"},
+            {"ansible_facts": {"os_family": "Debian"}},
+        ):
+            with self.subTest(overrides=overrides):
+                self.assertNotIn(
+                    "firewall-backend", _render(DOCKER_IN_CONTAINER=True, **overrides)
+                )
 
 
 class TestParsed(unittest.TestCase):
@@ -172,6 +188,14 @@ class TestMerge(unittest.TestCase):
         swarm_manager = _render(DEPLOYMENT_MODE="swarm", IS_STACK_HOST=True)
         merged = self._merge(_BARE_SWARM_WORKER, swarm_manager)
         self.assertNotIn("default-runtime", merged)
+
+    def test_a_switch_to_legacy_drops_the_ipv6_keys(self):
+        legacy = _render(
+            SYS_SVC_CONTAINER_IPV6=False, SYS_SVC_CONTAINER_ADDRESS_POOLS=_POOLS_IPV4
+        )
+        merged = self._merge(_BARE_COMPOSE, legacy)
+        self.assertNotIn("ip6tables", merged)
+        self.assertEqual(merged["default-address-pools"], _POOLS_IPV4)
 
     def test_a_bare_host_keeps_its_firewall_backend(self):
         self.assertNotIn("firewall-backend", _BARE_COMPOSE)

@@ -13,6 +13,7 @@ from jinja2 import DictLoader, StrictUndefined
 from jinja2.nativetypes import NativeEnvironment
 
 from plugins.lookup import container_healthcheck
+from plugins.lookup.container_ports import LookupModule as ContainerPorts
 from utils import PROJECT_ROOT
 from utils.cache import applications as applications_cache
 from utils.cache.files import read_text
@@ -161,6 +162,7 @@ def render(
     vendors: list[str] | None = None,
     multi_proxy: dict[str, Any] | None = None,
     template: str | None = None,
+    dual: bool = False,
 ) -> str:
     """Args:
         name: the template file below the role's templates/.
@@ -168,6 +170,7 @@ def render(
         vendors: the vendor registries the registry flavor serves.
         multi_proxy: ``services.cache.multi_proxy`` keys overriding the role defaults.
         template: a replacement template text, for negative controls.
+        dual: whether the platform runs IPv6 next to IPv4.
 
     Returns:
         The rendered template.
@@ -182,6 +185,7 @@ def render(
         application_id="svc-registry-cache",
         entity_name="cache",
         IS_COMPOSE_MODE=True,
+        REGISTRY_CACHE_BIND_HOST=_VENDOR._bind_host(dual),
         REGISTRY_CACHE_FLAVOR=flavor,
         REGISTRY_CACHE_CONTAINER="cache-registry",
         REGISTRY_CACHE_DATA_TARGET=_VENDOR.DATA_TARGET,
@@ -208,6 +212,27 @@ def render(
         ),
         REGISTRY_CACHE_MULTI_PROXY_ENTRYPOINT=ENTRYPOINT_TARGET,
     )
+
+
+def published(term: list[str]) -> str:
+    """Args:
+        term: one ``container_ports`` term of the role.
+
+    Returns:
+        The ``ports:`` block the lookup renders for it in compose mode.
+    """
+    services = load_yaml(str(ROLE / ROLE_FILE_META_SERVICES))
+    with mock.patch("plugins.lookup.container_ports.lookup_loader") as loader:
+        loader.get.return_value.run.return_value = [
+            {"svc-registry-cache": {"services": services}}
+        ]
+        return ContainerPorts().run(
+            [term],
+            variables={
+                "application_id": "svc-registry-cache",
+                "DEPLOYMENT_MODE": "compose",
+            },
+        )[0]
 
 
 def env_values(text: str) -> dict[str, str]:

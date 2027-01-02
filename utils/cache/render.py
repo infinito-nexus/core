@@ -44,7 +44,33 @@ PYPI_REPO = "pypi-proxy"
 NPM_REPO = "npm-proxy"
 
 BACKEND = "http://package-cache:8081"
+DEV_STACK_RESOLVER_IPV6 = "off"
 TEMPLATED = "{{"
+
+
+def _dev_stack_query(
+    name: str, _application_id: str, port: object, *, families: bool
+) -> list[str]:
+    """Answer ``query('bind_any', …, families=True)`` as an IPv4-only network does.
+
+    Args:
+        name: the lookup the template calls.
+        _application_id: the role; the dev stack's networks are IPv4 only
+            whatever the role.
+        port: the listen port.
+        families: the ``families`` option, which the template always sets.
+
+    Returns:
+        The bare port, the only nginx ``listen`` target of an IPv4 network.
+
+    Raises:
+        ValueError: another lookup or form, which the dev stack cannot answer.
+    """
+    if name != "bind_any" or families is not True:
+        raise ValueError(
+            f"the dev stack answers no query({name!r}, families={families!r})"
+        )
+    return [str(port)]
 
 
 def _mount_target(volume: str, service: str) -> str:
@@ -106,6 +132,9 @@ def upstreams_conf() -> str:
         CACHE_PACKAGE_UPSTREAMS=list(host_records().values()),
         CACHE_PACKAGE_REPOS=repo_records(),
         CACHE_PACKAGE_BACKEND=BACKEND,
+        NETWORK_RESOLVER_IPV6=DEV_STACK_RESOLVER_IPV6,
+        application_id=ROLE,
+        query=_dev_stack_query,
         CACHE_PACKAGE_CERTS_DIR=_mount_target("frontend_certs", "frontend"),
         **_tuning(),
     )

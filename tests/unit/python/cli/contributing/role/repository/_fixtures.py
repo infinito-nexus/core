@@ -112,7 +112,7 @@ class RepositoryCase:
             mock.patch.object(repository, "iter_role_dirs", side_effect=self._roles),
             mock.patch.object(repository, "registry_roles", return_value=self.listed),
             mock.patch.object(skeleton, "iter_role_dirs", side_effect=self._roles),
-            mock.patch.object(skeleton, "iter_subnets", side_effect=lambda: iter([])),
+            mock.patch.object(skeleton, "iter_indexes", side_effect=lambda: iter([])),
             mock.patch.object(
                 skeleton, "suggest_single_ports", return_value=([7990], 0)
             ),

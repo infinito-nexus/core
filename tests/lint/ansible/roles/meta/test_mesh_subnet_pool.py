@@ -7,6 +7,7 @@ import jinja2
 
 from cli.administration.inventory.mesh.inventory import specs_of
 from utils.cache.yaml import load_yaml_any
+from utils.networks.audit import IPV6_KEY
 from utils.networks.mesh import (
     APPLICATION_ID,
     HUB_KEY,
@@ -95,7 +96,7 @@ class TestTheRolesShipNoMesh(unittest.TestCase):
         )
         self.assertEqual(
             {MESHES_KEY: [], INTERFACES_KEY: [], HUB_KEY: "", ROAMING_KEY: False},
-            networks,
+            {key: value for key, value in networks.items() if key != IPV6_KEY},
         )
 
 

@@ -26,6 +26,7 @@ BASE = "compose/swarm/compose.yml"
 CACHE = "compose/swarm/cache.override.yml"
 SHARED_CACHE = "compose/swarm/shared-cache.override.yml"
 PACMAN = "compose/swarm/pacman.override.yml"
+IPV6 = "compose/swarm/ipv6.override.yml"
 FIXTURES = Path(__file__).parent / "fixtures"
 DOCKER_STUB = FIXTURES / "bootstrap_docker.sh"
 NOOP_STUB = FIXTURES / "noop.sh"
@@ -41,8 +42,8 @@ def bootstrap(
 
     Args:
         frontend: whether a package-cache frontend runs on the host.
-        cache_env: the variables the run exports beyond the fixed ones; a key
-            left out is missing from the environment.
+        cache_env: the variables the run exports beyond or in place of the
+            fixed ones; a key left out is missing from the environment.
         python: the ``python3`` the script calls.
 
     Returns:
@@ -90,9 +91,10 @@ def bootstrap(
             INFINITO_DIR_VAR_LIB="/var/lib/infinito",
             INFINITO_IMAGE="infinito-arch:latest",
             INFINITO_INSTANCE="0",
+            INFINITO_IP_FLAVOR="legacy",
             INFINITO_CACHE_REGISTRY_CA_HOST_PATH="/srv/registry-ca",
-            **cache_env,
         )
+        env.update(cache_env)
         done = subprocess.run(
             ["bash", str(swarm / "routine" / "01_bootstrap.sh")],
             env=env,
@@ -158,6 +160,25 @@ class TestGithubRowWithoutCacheStack(unittest.TestCase):
             DELEGATING_PYTHON_STUB,
         )
         self.assertEqual([calls["up"], absent.exists()], [[BASE], False])
+
+
+class TestIpFlavorLayering(unittest.TestCase):
+    def test_the_standard_flavor_layers_the_ipv6_lab_network_onto_the_base(
+        self,
+    ) -> None:
+        calls = bootstrap(
+            True,
+            {
+                "INFINITO_IP_FLAVOR": "standard",
+                "INFINITO_SWARM_LAB_SUBNET": "192.168.201.0/24",
+                "INFINITO_SWARM_LAB_SUBNET6": "fd42:0:0:6::/64",
+            },
+        )
+        self.assertEqual([calls["build"], calls["up"]], [[BASE, IPV6, CACHE]] * 2)
+
+    def test_an_unknown_flavor_stops_the_bring_up(self) -> None:
+        with self.assertRaisesRegex(AssertionError, "must be legacy or standard"):
+            bootstrap(False, {"INFINITO_IP_FLAVOR": "dual"})
 
 
 if __name__ == "__main__":

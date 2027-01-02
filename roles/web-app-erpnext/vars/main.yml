@@ -13,6 +13,7 @@ ERPNEXT_QUEUE_SHORT_CONTAINER: "{{ lookup('config', application_id, 'services.qu
 ERPNEXT_QUEUE_LONG_CONTAINER: "{{ lookup('config', application_id, 'services.queue-long.name') }}"
 ERPNEXT_CONFIGURATOR_CONTAINER: "{{ lookup('config', application_id, 'services.configurator.name') }}"
 
+ERPNEXT_FRONTEND_PORT: "{{ lookup('config', application_id, 'services.erpnext.ports.internal.http') }}"
 ERPNEXT_BACKEND_PORT: "{{ lookup('config', application_id, 'services.backend.ports.internal.http') }}"
 ERPNEXT_WEBSOCKET_PORT: "{{ lookup('config', application_id, 'services.websocket.ports.internal.socketio') }}"
 

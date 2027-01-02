@@ -217,6 +217,7 @@ class Service:
                         route.source.base_url, attachment.media.url, headers
                     ),
                     folder / f"media-{index}{suffix}",
+                    self.config.allowed_private_networks,
                 )
             except web.RefusedError:
                 raise

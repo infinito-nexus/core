@@ -5,6 +5,9 @@
     {{ lookup('container_healthcheck', 'xmpp') | indent(4) }}
     {{ lookup('compose_only', 'container_name', EJABBERD_CONTAINER) }}
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
+    {% if ':' in lookup('bind_any', application_id) %}
+    environment: {{ EJABBERD_LOOPBACK_DISTRIBUTION | to_json }}
+    {% endif %}
     {{ lookup('container_ports',
               ['xmpp', 'http', DOCKER_BIND_HOST],
               ['xmpp', 'c2s'],

@@ -33,6 +33,28 @@ When you need to redeploy after changes, repeat the same two `infinito` commands
 1. Re-run `infinito administration inventory provision ...` to refresh the inventory file and included app list.
 2. Re-run `infinito administration deploy dedicated ...` against the same inventory file.
 
+## Address Migration 🚚
+
+A release that moves role networks to other subnets leaves the networks of a running host on their old ones. The pre-flight of the next deploy moves the ones that no container of another application uses, and refuses the deploy when any other one is left, naming each network. Deploy every application once with `--migrate`:
+
+```bash
+infinito administration deploy dedicated /etc/infinito.nexus/inventories/production/devices.yml \
+  --password-file /etc/infinito.nexus/inventories/production/.password \
+  --migrate
+```
+
+Before the network check of the pre-flight, the migration stops the containers of every compose stack in `/opt/compose/` that has a container on a moved network, gives each moved network its new subnet and starts the same containers again. It removes no container and no volume, so the deploy finds every application of the old release running and can read its data before it updates it. When a network cannot move, the migration restores it, starts the containers again and ends the deploy. A network of an application that the deploy leaves out moves too when only stacks of this deploy use it; otherwise it stays as it is. On a host whose networks match their subnets, `--migrate` changes nothing.
+
+In Swarm mode every node of the swarm MUST be in the play. The manager writes down the services of every stack with a service on a moved overlay network, removes them, creates the overlay networks on their new subnets and then the same services again. Until they are back, `/var/lib/infinito-node/preflight/swarm-services.json` on the manager holds them, readable by root only, and the next deploy with `--migrate` finishes an interrupted migration from it. Every node stops its compose stacks on moved networks with `compose down`, which keeps named volumes and bind mounts, and the deploy starts them again. When `NETWORK_IP_FAMILIES` changed, the migration also gives every node a `docker_gwbridge` of the new flavor, see [IPv6](configuration/ipv6.md#swarm-).
+
+The migration refuses:
+
+- a stack on a moved network that the deploy does not start again, such as the stack of an application `--id` leaves out. Add the application to `--id` or deploy without it;
+- a container on a moved network that no compose stack in `/opt/compose/` and no swarm stack holds. Stop and remove it, then deploy with `--migrate` again;
+- a swarm service outside every stack that the migration would have to stop. Remove it with `docker service rm`, then deploy with `--migrate` again.
+
+In Swarm mode an anonymous volume does not follow its container. The roles keep their data in named volumes, so this concerns only a container you added yourself.
+
 ## Rotate Credentials 🔑
 
 To replace the generated secrets of one or more apps, renew them in the inventory, then redeploy those apps:
@@ -60,6 +82,7 @@ infinito administration deploy dedicated /etc/infinito.nexus/inventories/product
 - Use a `--vars-file` that matches the target environment. Production deploys MUST NOT point at the development sample file.
 - `infinito administration inventory validate <inventory directory> --limit <host>` checks an inventory without a deploy. It works out the managed settings of every application and names each that fails, and every generated credential the inventory lacks. It prints keys, never values, and changes nothing. Run it after each change of an inventory and before each update; a deploy runs the same check first.
 - `infinito administration inventory provision` moves a user entry whose canonical key was renamed to its new key, every pinned value included, before it pins any password, and removes an entry that no role uses any more. Both lists live in [user_renames.py](../../cli/administration/inventory/user_renames.py). It refuses a file that holds both the old and the new key; keep the wanted entry under the new key and delete the old one. The inventory validator fails on an old key until the inventory is provisioned again.
+- A new inventory runs the `standard` IP flavor and needs a global IPv6 address on the host; see [ipv6.md](configuration/ipv6.md) for the flavors and what each one needs.
 
 ## Custom Roles 🧩
 

@@ -1,0 +1,16 @@
+---
+- name: "🔍 Check whether '{{ mesh_name }}' is already up"
+  ansible.builtin.command: "wg show {{ mesh_name | quote }}"
+  register: wireguard_present
+  changed_when: false
+  failed_when: false
+
+- name: "🔺 Bring '{{ mesh_name }}' up"
+  ansible.builtin.command: "wg-quick up {{ mesh_name | quote }}"
+  register: wireguard_up
+  changed_when: wireguard_up.rc == 0
+  when: wireguard_present.rc != 0
+
+- name: "♻️ Converge the live '{{ mesh_name }}'"
+  ansible.builtin.include_tasks: utils/interface/live.yml
+  when: wireguard_present.rc == 0

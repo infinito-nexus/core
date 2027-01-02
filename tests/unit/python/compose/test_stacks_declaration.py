@@ -207,6 +207,7 @@ DOWN = "cli/administration/deploy/development/down.py"
 EXPLICIT_REMOVERS = {"compose-down", "system-purge", "worktree-down"}
 VOLUME_RECREATORS = {
     "compose-deploy",
+    "compose-network-migrate",
     "environment-bootstrap",
     "environment-teardown",
     "network-ipv6-disable",

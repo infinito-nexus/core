@@ -24,7 +24,7 @@
       - no-new-privileges:true
     command:
       - "--host"
-      - "0.0.0.0"
+      - "{{ lookup('bind_any', application_id) }}"
       - "--port"
       - "{{ WORKSPACE_PORT_INTERNAL }}"
       {% if WORKSPACE_SSO_PROXY_GATED | bool %}

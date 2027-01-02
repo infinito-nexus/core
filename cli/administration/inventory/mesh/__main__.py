@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .inventory import declared_specs, groups_of, topology_of
+from .inventory import declared_specs, groups_of, pool_of, topology_of, with_ipv6
 from .plan import members_of, plan_mesh, primary_meshes
 from .write import (
     existing_addresses,
@@ -206,6 +206,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         declared = declared_specs(groups, host_vars_dir, inventory_files)
         topology = topology_of(groups, host_vars_dir, declared)
+        declared = with_ipv6(
+            declared, topology, host_vars_dir, pool_of(inventory_files)
+        )
     except (TypeError, ValueError) as error:
         print(f"[FATAL] {error}", file=sys.stderr)
         return 1

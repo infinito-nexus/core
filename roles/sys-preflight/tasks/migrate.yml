@@ -1,0 +1,17 @@
+---
+# include-gated: when: MIGRATE | bool
+- name: "🔍 Check whether the container CLI is installed"
+  ansible.builtin.stat:
+    path: "{{ BIN_CONTAINER }}"
+  register: preflight_container_cli
+
+- name: "🚚 Move the networks that left their subnet"
+  when: preflight_container_cli.stat.exists
+  block:
+    - name: "🚚 Move the docker networks that left their subnet"
+      ansible.builtin.include_tasks: networks/migrate.yml
+      when: not (IS_SWARM_MODE | bool)
+
+    - name: "🚚 Move the swarm networks that left their subnet"
+      ansible.builtin.include_tasks: networks/migrate_swarm.yml
+      when: IS_SWARM_MODE | bool

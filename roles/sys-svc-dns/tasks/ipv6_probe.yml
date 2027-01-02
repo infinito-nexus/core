@@ -1,0 +1,26 @@
+---
+- name: "🔍 Request every domain of the host over IPv6 at [{{ networks.internet.ip6 }}]"
+  vhost_probe_batch:
+    address: "{{ networks.internet.ip6 }}"
+    port: "{{ PORT_BANDS.public.http.start }}"
+    path: "/"
+    names: "{{ SYS_SVC_DNS_PROBE_DOMAINS }}"
+    attempts: 3
+    delay: 2
+    timeout: "{{ lookup('timeout', 5) | int }}"
+    workers: 16
+  register: sys_svc_dns_ipv6_probe
+  changed_when: false
+
+- name: "🧮 Keep the domains that got no IPv6 response for the AAAA gate"
+  ansible.builtin.set_fact:
+    NETWORK_IPV6_PROBE_UNANSWERED: "{{ sys_svc_dns_ipv6_probe.unanswered }}"
+
+- name: "⚠️ Report each domain whose failed IPv6 probe withholds every AAAA"
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.key }} got no response at [{{ networks.internet.ip6 }}]:{{ PORT_BANDS.public.http.start }}
+      ({{ item.value }}), so this deploy publishes no AAAA record and withdraws the ones it manages.
+  loop: "{{ NETWORK_IPV6_PROBE_UNANSWERED | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"

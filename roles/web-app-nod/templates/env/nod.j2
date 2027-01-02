@@ -2,7 +2,7 @@
 
 NODE_ENV=production
 NOD_ENVIRONMENT=production
-NOD_HOST=0.0.0.0
+NOD_HOST={{ lookup('bind_any', application_id) }}
 PORT={{ NOD_PORT_INTERNAL }}
 NOD_DATA_ROOT={{ NOD_DATA_ROOT | dotenv_quote }}
 NOD_PUBLIC_URL={{ NOD_PUBLIC_URL | dotenv_quote }}

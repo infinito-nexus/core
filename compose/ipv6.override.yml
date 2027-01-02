@@ -1,0 +1,20 @@
+---
+services:
+  infinito:
+    networks:
+      default:
+        ipv6_address: ${INFINITO_IP6_STACK:?Run 'make dotenv' to generate the .env single source of truth}
+    environment:
+      INFINITO_IP6: ${INFINITO_IP6_STACK:?Run 'make dotenv' to generate the .env single source of truth}
+
+networks:
+  default:
+    enable_ipv6: true
+    ipam:
+      config: !override
+        - subnet: ${INFINITO_SUBNET:?Run 'make dotenv' to generate the .env single source of truth}
+          ip_range: ${INFINITO_IP_RANGE:?Run 'make dotenv' to generate the .env single source of truth}
+          gateway: ${INFINITO_GATEWAY:?Run 'make dotenv' to generate the .env single source of truth}
+        - subnet: ${INFINITO_SUBNET6:?Run 'make dotenv' to generate the .env single source of truth}
+          ip_range: ${INFINITO_IP_RANGE6:?Run 'make dotenv' to generate the .env single source of truth}
+          gateway: ${INFINITO_GATEWAY6:?Run 'make dotenv' to generate the .env single source of truth}

@@ -1,4 +1,8 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.35.0/24
+  index: 35
+ipv6:
+  state: unsupported
+  issue: https://github.com/infinito-nexus/meta/issues/48
+  pr: https://github.com/infinito-nexus/meta/pull/49

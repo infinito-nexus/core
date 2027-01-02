@@ -46,6 +46,19 @@ def address_in(subnet: str) -> str:
     return host_in(subnet, HOST_OFFSET)
 
 
+def address6_in(subnet6: str) -> str:
+    """Return the target's address inside an IPv6 subnet.
+
+    Args:
+        subnet6: an IPv6 CIDR such as ``fd53:73a7:1db1::/64``.
+
+    Returns:
+        ``HOST_OFFSET`` spelled as the interface ID, e.g. ``fd53:73a7:1db1::20``,
+        the way the lab pins spell host ``.10`` as ``::10``.
+    """
+    return host_in(subnet6, int(str(HOST_OFFSET), 16))
+
+
 def finalize(eb: EnvBuilder) -> None:
     subnet = eb.get(SUBNET_KEY)
     if not subnet:

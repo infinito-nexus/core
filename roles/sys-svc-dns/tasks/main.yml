@@ -1,4 +1,9 @@
 ---
+- include_tasks: ipv6_probe.yml
+  when:
+    - NETWORK_IPV6_ACTIVE | bool
+    - run_once_sys_svc_dns is not defined
+
 - include_tasks: 00_core.yml
   when:
     - DNS_PROVIDER == 'cloudflare'

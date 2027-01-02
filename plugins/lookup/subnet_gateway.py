@@ -5,7 +5,7 @@ used where a container has to reach the host side of its own bridge.
 
 Example:
 
-    {{ lookup('subnet_gateway') }}                # 192.168.24.1
+    {{ lookup('subnet_gateway') }}                # 10.192.24.1
 
 Raises when the subnet is missing or holds no gateway, so an unusable network
 fails at render time instead of reaching Docker as a malformed address.

@@ -1,9 +1,13 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.66.0/24
+  index: 66
 overlay:
   modes: [compose, swarm]
   topology: shared_net
   consumer:
     kind: mcp_client
+ipv6:
+  state: unsupported
+  issue: https://github.com/zammad/zammad/issues/6693
+  pr: https://github.com/zammad/zammad/pull/6694

@@ -2,4 +2,9 @@
 meshes: []
 local:
   subnet: 10.7.7.0/24
+  index: 83
   outside_pool: true
+ipv6:
+  state: unsupported
+  issue: https://github.com/bigbluebutton/docker/issues/410
+  pr: https://github.com/bigbluebutton/docker/pull/411

@@ -94,6 +94,35 @@ class TestContainerNetworksLookup(unittest.TestCase):
 
         self.assertTrue(render_mock.call_args.kwargs["reverse_proxy"])
 
+    def test_subnet6_of_asks_the_play_gate_per_role_and_mode(self):
+        vars_ = {"application_id": "web-app-x", "DEPLOYMENT_MODE": "compose"}
+        lm = _make_lookup(vars_)
+
+        with (
+            mock.patch(
+                "utils.networks.lookup_context.build_service_registry_from_applications",
+                return_value={},
+            ),
+            mock.patch("utils.networks.lookup_context.lookup_loader") as loader_mock,
+            mock.patch(
+                "plugins.lookup.container_networks.context_subnet6",
+                return_value="fd3c:9a51:7e02:5::/64",
+            ) as gate_mock,
+            mock.patch(
+                "plugins.lookup.container_networks.render_container_networks",
+                side_effect=lambda **kwargs: kwargs["subnet6_of"](
+                    "svc-db-postgres", "swarm"
+                ),
+            ),
+        ):
+            loader_mock.get.return_value = mock.MagicMock(run=lambda *_a, **_k: [{}])
+            result = lm.run([], variables=vars_)
+
+        self.assertEqual(result, ["fd3c:9a51:7e02:5::/64"])
+        ctx, role, mode = gate_mock.call_args.args
+        self.assertEqual((role, mode), ("svc-db-postgres", "swarm"))
+        self.assertEqual(ctx.vars, vars_)
+
     def _run_with_configured_aliases(self, configured, render_mock=None):
         vars_ = {"application_id": "web-app-x", "DEPLOYMENT_MODE": "compose"}
         lm = _make_lookup(vars_)

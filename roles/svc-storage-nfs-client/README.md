@@ -23,6 +23,7 @@ The actual docker volume mounts happen later, driven by the Docker engine at con
   Traffic that arrives over a mesh of `svc-net-wireguard` still passes, because the hub of a mesh carries the storage traffic of the other nodes.
   The rule is a fragment of `svc-net-firewall` and outlives a reboot.
   It does not cover a container on the host network, and a deploy that runs inside a container on a node cannot mount the state path.
+- **IPv6 server:** `storage.nfs.server` takes an IPv4 address, a host name or an IPv6 address without brackets.
 - **Strict assertion:** Missing `storage.nfs.server` or
   fails the deploy with a precise error.
 - **Node-local backups:** After the state mount, binds the node's own

@@ -20,7 +20,7 @@
     {{ lookup('compose_only', 'container_name', FREELLMAPI_MOCK_CONTAINER) }}
     command: ["node", "{{ FREELLMAPI_MOCK_SCRIPT_DOCKER }}"]
     {{ lookup('container_volumes', service_name) | indent(4) }}
-    {{ lookup('container_networks') | indent(4) }}
+    {{ lookup('container_networks', provider_self_alias=False) | indent(4) }}
 
   {% endif %}
 {{ lookup('compose_networks') }}

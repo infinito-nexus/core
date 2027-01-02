@@ -18,8 +18,10 @@ import sys
 from pathlib import Path
 
 from utils.cache.yaml import dump_yaml, load_yaml
+from utils.networks.ula import generate_ula_prefix
 
 APPLICATION_ID = "svc-net-wireguard"
+ULA_VAR = "NETWORK_ULA_PREFIX"
 
 
 def host_vars(
@@ -29,6 +31,7 @@ def host_vars(
     mesh_role: str,
     hub: str,
     roaming: bool,
+    ula_prefix: str,
 ) -> dict:
     """The host_vars of one test host.
 
@@ -39,6 +42,7 @@ def host_vars(
         mesh_role: role whose networks.meshes carries the membership.
         hub: the host named as hub, or "" for none.
         roaming: whether this host is marked roaming.
+        ula_prefix: the deployment ULA /48 every host of the run shares.
 
     Returns:
         The host_vars mapping for that host.
@@ -53,6 +57,7 @@ def host_vars(
         "ansible_host": host,
         "ansible_user": "root",
         "ansible_python_interpreter": "/usr/bin/python3",
+        ULA_VAR: ula_prefix,
         "applications": {
             APPLICATION_ID: {"networks": own},
             mesh_role: {"networks": {"meshes": joined}},
@@ -87,6 +92,7 @@ def main(argv: list[str]) -> int:
     hub = hosts[layout["hub"]] if "hub" in layout else ""
     roaming = set(layout["roaming"]) if "roaming" in layout else set()
     work = Path(work_dir)
+    ula_prefix = generate_ula_prefix()
     for member, host in hosts.items():
         dump_yaml(
             work / "host_vars" / f"{host}.yml",
@@ -97,6 +103,7 @@ def main(argv: list[str]) -> int:
                 mesh_role,
                 hub,
                 member in roaming,
+                ula_prefix,
             ),
         )
     dump_yaml(work / "devices.yml", devices(list(hosts.values()), mesh_role))

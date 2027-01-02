@@ -7,12 +7,14 @@ from pathlib import PurePosixPath
 
 from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 
+from plugins.lookup.bind_any import LookupModule as BindAny
 from plugins.lookup.container_volumes import container_volumes
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
 
 APPLICATION_ID = "web-app-moodle"
+LEGACY = {"NETWORK_IP_FAMILIES": ["ipv4"], "NETWORK_ULA_PREFIX": ""}
 ROLE = PROJECT_ROOT / "roles" / APPLICATION_ID
 COMPOSE = ROLE / ROLE_FILE_TEMPL_COMPOSE
 DOCKERFILE = ROLE / "files/Dockerfile"
@@ -53,6 +55,12 @@ def _lookup(name, *terms, **_kwargs):
     if name == "container_image":
         return f'image: "{terms[0]}/{terms[1]}"'
     return ""
+
+
+def _query_bind_any(name, *terms, **kwargs):
+    if name != "bind_any":
+        raise AssertionError(f"unexpected query({name!r}, {terms!r})")
+    return BindAny().run(list(terms), variables=LEGACY, **kwargs)
 
 
 def rendered_services(build_args: dict[str, str]) -> dict[str, dict]:
@@ -149,6 +157,8 @@ def nginx_root(webroot: str) -> str:
         autoescape=select_autoescape(default_for_string=False),
     )
     rendered = env.from_string(read_text(str(NGINX_CONF))).render(
+        application_id=APPLICATION_ID,
+        query=_query_bind_any,
         MOODLE_NGINX_PORT=80,
         NETWORK_DOCKER_DNS_NGINX_DIRECTIVE="",
         MOODLE_CONTAINER="moodle",

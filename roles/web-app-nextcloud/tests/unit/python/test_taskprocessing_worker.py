@@ -73,7 +73,7 @@ def _service(service_var: str) -> dict:
             **{service_var: "service"},
             NEXTCLOUD_DOCKER_USER="www-data",
             NEXTCLOUD_INTERNAL_OCC_COMMAND="/var/www/html/occ",
-            NETWORK_IPV6_ENABLED=True,
+            NETWORK_IPV6_ACTIVE=True,
             container_healthcheck_start_period="5m",
         )
     ).values()

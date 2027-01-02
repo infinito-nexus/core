@@ -20,7 +20,7 @@ The role groups decide who gets in. *Settings*, *Admin* inside Presenton neither
 
 *Sign out* inside Presenton ends the platform session, like the platform's own logout.
 
-With SSO on, the role mounts its own [`nginx.conf`](./files/nginx/nginx.conf) in place of the image's. It asks the sign-in bridge before every page and does not publish Presenton's own sign-in, MCP server, API documentation and webhooks. It is a changed version of [Presenton's own file](https://github.com/presenton/presenton/blob/v0.9.13-beta/nginx.conf) (Apache-2.0). Compare it with the image's own file at every version bump, and check that [`server.py`](./files/python/server.py) and [`chromium.sh`](./files/shell/chromium.sh) still fit.
+With SSO on, the role mounts its own [`nginx.conf`](./templates/nginx/nginx.conf.j2) in place of the image's. It asks the sign-in bridge before every page and does not publish Presenton's own sign-in, MCP server, API documentation and webhooks. It is a changed version of [Presenton's own file](https://github.com/presenton/presenton/blob/v0.9.13-beta/nginx.conf) (Apache-2.0). Compare it with the image's own file at every version bump, and check that [`server.py`](./files/python/server.py) and [`chromium.sh`](./files/shell/chromium.sh) still fit.
 
 Without Keycloak Presenton shows its own sign-in form. The platform administrator signs in there and adds accounts under *Settings*, *Admin*.
 

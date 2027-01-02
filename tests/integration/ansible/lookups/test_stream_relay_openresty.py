@@ -28,10 +28,10 @@ from plugins.lookup.applications import (
 )
 from utils.cache.base import _fingerprint_scope
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml
-from utils.networks import attachments
+from utils.meta.scan import iter_subnets
+from utils.networks import STREAM_RELAY, attachments
 from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
-from utils.roles.mapping import ROLE_FILE_META_NETWORKS, ROLE_FILE_TEMPL_COMPOSE
+from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
 from utils.templating.ansible import _trust_as_template
 from utils.tests.caches import reset_caches
 
@@ -48,7 +48,11 @@ COMPOSE_TEMPLATE = f"roles/{PROXY}/{ROLE_FILE_TEMPL_COMPOSE}"
 PUBLIC = {DIRECTORY: {"services": {"openldap": {"network": {"public": True}}}}}
 TITLE = "OpenLDAP LDAPS through openresty in swarm"
 RELAY = "openldap-relay"
-RELAY_NETWORK = {"name": RELAY, "subnet": "192.168.105.48/28", "stack": "openldap"}
+RELAY_NETWORK = {
+    "name": RELAY,
+    "subnet": str(dict(iter_subnets())[f"{DIRECTORY}:{STREAM_RELAY}"]),
+    "stack": "openldap",
+}
 LDAPS_HOST_PORT = (
     "      - target: 636\n"
     "        published: 636\n"
@@ -121,8 +125,8 @@ SWARM_OFF_RENDER = (
 )
 
 
-def _subnet(role: str) -> str:
-    return load_yaml(str(ROLES_DIR / role / ROLE_FILE_META_NETWORKS))["local"]["subnet"]
+def _subnet(owner: str) -> str:
+    return str(dict(iter_subnets())[owner])
 
 
 def _variables(applications: dict, mode: str, application_id: str) -> dict:
@@ -136,6 +140,8 @@ def _variables(applications: dict, mode: str, application_id: str) -> dict:
         "DEPLOYMENT_MODE": mode,
         "application_id": application_id,
         "networks": {"internet": {"ip4": "198.51.100.7", "ip6": "", "dns": ""}},
+        "NETWORK_IP_FAMILIES": ["ipv4"],
+        "NETWORK_ULA_PREFIX": "",
     }
 
 

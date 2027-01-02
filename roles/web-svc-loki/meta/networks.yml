@@ -1,7 +1,7 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.85.0/24
+  index: 85
 overlay:
   modes: [compose, swarm]
   topology: shared_net
@@ -9,3 +9,5 @@ overlay:
     key: loki
 reachability:
   modes: [clearnet] # nocheck: network-reachability  the authenticated log ingest endpoint must never be served on an onion address
+ipv6:
+  state: verified

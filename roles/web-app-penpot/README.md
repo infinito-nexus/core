@@ -68,7 +68,7 @@ Penpot has no second factor and no passkey, so the role declares neither.
 
 - Canonical domain: `penpot.design.{{ DOMAIN_PRIMARY }}`.
 - Local proxy bind: `services.penpot.ports.local.http` (`8041`).
-- Role network: `192.168.105.192/28`.
+- Role network: index `48` of `NETWORK_ROLE_INDEX_POOL` (`10.192.48.0/24` with the shipped pool).
 
 ## Autonomous-implementation notes
 

@@ -34,3 +34,14 @@ the cluster after the join phase.
   admitted. The table is loaded before a node joins and reloaded on every node
   after the join and after each stack deploy that changes the published ports
   or the swarm nodes.
+- **IPv6 gateway bridge:** In the `standard` flavor every node creates
+  `docker_gwbridge` on the first /64 of the Swarm block of
+  `NETWORK_ULA_PREFIX` before it enters the swarm, so the services it
+  publishes `mode: host` accept IPv6 clients. In `legacy` the node keeps
+  Docker's IPv4-only bridge. A node whose existing `docker_gwbridge` holds
+  the families of the other flavor fails the deploy; a deploy with
+  `--migrate` replaces the bridge in place, see the
+  [IPv6 guide](../../docs/administration/configuration/ipv6.md#swarm-).
+- **IPv4 control plane:** Nodes join, exchange cluster state and carry overlay
+  traffic over IPv4 in every flavor, because the overlays hold no IPv6 and a
+  joined node cannot move its addresses.

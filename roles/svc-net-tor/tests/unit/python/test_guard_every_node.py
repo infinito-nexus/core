@@ -139,6 +139,7 @@ class TestGuardEveryNode(unittest.TestCase):
                     chain(ruleset, "guard"),
                     [
                         f"ip saddr != @internal tcp dport {socks} drop",
+                        f"ip6 saddr != @internal_ipv6 tcp dport {socks} drop",
                         f"fib saddr . iif oif missing tcp dport {{ {socks} }} drop",
                     ],
                 )

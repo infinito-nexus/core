@@ -7,3 +7,5 @@ cache:
       revision: "199151125cf15a129ab3b548b26afeed976df066"
       sha256: "f7ede42862ceca07ad1c88a97b67520019c4ac7e5ced250d2e696fa62ab189af"
       bytes: "807690688"
+ipv6:
+  state: verified

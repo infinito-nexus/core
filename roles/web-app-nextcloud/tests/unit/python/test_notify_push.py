@@ -17,6 +17,7 @@ from jinja2 import (
 )
 
 from plugins.filter.url.join import url_join
+from plugins.lookup.bind_any import LookupModule as BindAny
 from plugins.lookup.container_volumes import container_volumes
 from utils.cache.applications import get_lazy_applications
 from utils.cache.files import PROJECT_ROOT, read_text
@@ -31,6 +32,7 @@ from utils.tests.caches import fresh_caches
 
 ROLE = "roles/web-app-nextcloud"
 APPLICATION_ID = "web-app-nextcloud"
+LEGACY = {"NETWORK_IP_FAMILIES": ["ipv4"], "NETWORK_ULA_PREFIX": ""}
 SERVICES = load_yaml_any(str(PROJECT_ROOT / ROLE / ROLE_FILE_META_SERVICES))
 ROLE_VARS = load_yaml_any(str(PROJECT_ROOT / ROLE / ROLE_FILE_VARS_MAIN))
 COMPOSE_TEMPLATE = f"{ROLE}/{ROLE_FILE_TEMPL_COMPOSE}"
@@ -189,6 +191,12 @@ def _service_block(rendered: str, service: str) -> str | None:
     return "\n".join(lines[start:end]).rstrip()
 
 
+def _query_bind_any(name: str, *args: object, **kwargs: object) -> list[str]:
+    if name != "bind_any":
+        raise AssertionError(f"unexpected query({name!r}, {args!r})")
+    return BindAny().run(list(args), variables=LEGACY, **kwargs)
+
+
 def _render_nginx(template: str, *, enabled: bool) -> str:
     env = _environment(
         {
@@ -205,6 +213,7 @@ def _render_nginx(template: str, *, enabled: bool) -> str:
         }
     )
     env.globals["lookup"] = lambda name, *args, **kwargs: f"<lookup {name} {args!r}>"
+    env.globals["query"] = _query_bind_any
     variables = {
         "application_id": APPLICATION_ID,
         "domain": "next.cloud.example",

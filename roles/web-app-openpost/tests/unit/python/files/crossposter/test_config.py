@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import ipaddress
 import json
 import tempfile
 import unittest
@@ -98,6 +99,16 @@ class TestParse(ConfigFixture, unittest.TestCase):
         raw = copy.deepcopy(self.raw)
         raw["mail"] = None
         self.assertIsNone(config.parse(raw).mail)
+
+    def test_without_allowed_cidrs_no_private_network_is_allowed(self) -> None:
+        self.assertEqual(config.parse(self.raw).allowed_private_networks, ())
+
+    def test_allowed_cidrs_parse_to_networks(self) -> None:
+        raw = {**self.raw, "allowed_private_cidrs": ["fd00:0:0:1::/64"]}
+        self.assertEqual(
+            config.parse(raw).allowed_private_networks,
+            (ipaddress.ip_network("fd00:0:0:1::/64"),),
+        )
 
     def test_an_unknown_platform_names_route_and_field(self) -> None:
         message = self.broken(lambda item: item["source"].update(platform="myspace"))

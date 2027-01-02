@@ -34,6 +34,7 @@ from utils.cache.base import _fingerprint_scope
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any, load_yaml_str
 from utils.networks.address import subnet_gateway
+from utils.networks.dual_stack import IPV6_OFF_SYSCTL
 from utils.networks.lookup_context import build_context
 from utils.networks.render import compute_external_network_roles
 from utils.roles.entity.name import entity_name
@@ -86,6 +87,8 @@ def _variables(applications: dict, mode: str) -> dict:
         "group_names": list(GROUP_NAMES),
         "DEPLOYMENT_MODE": mode,
         "application_id": APP,
+        "NETWORK_IP_FAMILIES": ["ipv6", "ipv4"],
+        "NETWORK_ULA_PREFIX": "fd3c:9a51:7e02::/48",
         "networks": {
             "internet": {"ip4": "198.51.100.7", "ip6": "2001:db8:1::2", "dns": ""}
         },
@@ -121,7 +124,7 @@ class _Stack:
         loader = DataLoader()
         self.hops = self._lookup(ProxyHopsLookup, [APP])
         self.container_networks = self._lookup(
-            ContainerNetworksLookup, [], provider_self_alias=False
+            ContainerNetworksLookup, [], provider_self_alias=False, ipv6=False
         )
         lookup = ProxyHopsLookup()
         lookup._loader = loader
@@ -217,11 +220,15 @@ class _Stack:
 
     def push_networks(self) -> dict:
         """The daemon's ``networks:`` mapping as ``compose.yml.j2`` renders it."""
+        return self.push_block()["networks"]
+
+    def push_block(self) -> dict:
+        """The daemon's attachment block as ``compose.yml.j2`` renders it."""
         if self._networks is None:
-            self._networks = self._render_push_networks()
+            self._networks = self._render_push_block()
         return copy.deepcopy(self._networks)
 
-    def _render_push_networks(self) -> dict:
+    def _render_push_block(self) -> dict:
         fragment = _push_networks_fragment()
         env = Environment(
             undefined=StrictUndefined,
@@ -230,7 +237,7 @@ class _Stack:
             autoescape=select_autoescape(default_for_string=False),
         )
         rendered = env.from_string(fragment).render(self._context(env, fragment, True))
-        return load_yaml_str(rendered)["networks"]
+        return load_yaml_str(rendered)
 
     def source(self, url: str) -> tuple[str, str, str]:
         """Network and address range the daemon's request to ``url`` leaves from.
@@ -320,6 +327,12 @@ class TestNotifyPushTrust(unittest.TestCase):
 
     def test_compose_daemon_request_comes_from_a_trusted_proxy(self) -> None:
         self._assert_daemon_accepted(self.stacks["compose"])
+
+    def test_compose_daemon_leaves_dual_stack_networks_only_over_its_pin(
+        self,
+    ) -> None:
+        block = self.stacks["compose"].push_block()
+        self.assertEqual(block.get("sysctls"), {IPV6_OFF_SYSCTL: "1"})
 
     def test_swarm_daemon_request_rides_the_overlay_proxy_hops_already_trust(
         self,

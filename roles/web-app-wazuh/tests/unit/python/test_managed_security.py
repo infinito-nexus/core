@@ -6,9 +6,11 @@ from importlib.util import module_from_spec, spec_from_file_location
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from plugins.lookup.bind_any import LookupModule as BindAny
 from utils.cache import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_str
 
+LEGACY = {"NETWORK_IP_FAMILIES": ["ipv4"], "NETWORK_ULA_PREFIX": ""}
 ROLE = PROJECT_ROOT / "roles" / "web-app-wazuh"
 TEMPLATES = ROLE / "templates"
 FILTER = ROLE / "filter_plugins" / "wazuh_rendered.py"
@@ -35,6 +37,12 @@ def _filter():
     return module.wazuh_rendered
 
 
+def _bind_any(name: str, *terms, **kwargs) -> str:
+    if name != "bind_any":
+        raise AssertionError(f"unexpected lookup({name!r}, {terms!r})")
+    return ",".join(BindAny().run(list(terms), variables=LEGACY, **kwargs))
+
+
 def _render(name: str) -> str:
     env = Environment(
         loader=FileSystemLoader(str(TEMPLATES)),
@@ -43,6 +51,8 @@ def _render(name: str) -> str:
     )
     return env.get_template(f"{name}.j2").render(
         **SINKS,
+        application_id="web-app-wazuh",
+        lookup=_bind_any,
         WAZUH_RBAC_ADMIN_LDAP_CN="web-app-wazuh-administrator",
         WAZUH_RBAC_ANALYST_LDAP_CN="web-app-wazuh-security-analyst",
         WAZUH_RBAC_READONLY_LDAP_CN="web-app-wazuh-readonly-auditor",

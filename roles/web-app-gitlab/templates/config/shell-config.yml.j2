@@ -7,8 +7,8 @@ log_file: "/dev/stdout"
 log_level: {{ GITLAB_LOG_LEVEL | upper }}
 audit_usernames: false
 sshd:
-  listen: "[::]:{{ GITLAB_SSHD_PORT }}"
-  web_listen: "0.0.0.0:{{ GITLAB_SHELL_METRICS_PORT }}"
+  listen: "{{ lookup('bind_any', application_id, GITLAB_SSHD_PORT, always=True) }}"
+  web_listen: "{{ lookup('bind_any', application_id, GITLAB_SHELL_METRICS_PORT) }}"
   concurrent_sessions_limit: 100
   host_key_files:
     - {{ lookup('volume', 'web-app-gitlab', 'hostkey_rsa').target }}

@@ -7,6 +7,7 @@ import unittest.mock as mock
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from tests.utils.templating import as_lookup, bind_any
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
@@ -88,7 +89,9 @@ def _render_env(objstore: dict, served_on: list[str]) -> dict[str, str]:
     )
     served_scheme = {APP: WEB_SCHEME[served_on[0]], PROVIDER: WEB_SCHEME[PROVIDER]}
 
-    def lookup(name: str, *terms: str):
+    def lookup(name: str, *terms: str, **options: str):
+        if name == "bind_any":
+            return as_lookup(bind_any(False)(*terms, **options))
         if name == "objstore":
             return objstore[terms[1]]
         if name == "tls" and terms[1:] == ("protocols.web",):

@@ -1,4 +1,8 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.88.0/24
+  index: 88
+ipv6:
+  state: unsupported
+  issue: https://github.com/koala73/worldmonitor/issues/12910
+  pr: https://github.com/koala73/worldmonitor/pull/12912

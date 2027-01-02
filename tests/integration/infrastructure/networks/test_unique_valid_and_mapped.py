@@ -1,91 +1,129 @@
-"""Per: subnets declared per-role under
-``meta/networks.yml.local.subnet`` and ``overlay.stream_relay.subnet`` MUST
-be valid, unique, and non-overlapping across the role tree."""
+"""Role networks declared under ``meta/networks.yml`` ``local`` and
+``overlay.stream_relay`` MUST be valid, unique and non-overlapping across the
+role tree, in both families: a literal ``subnet`` as well as the IPv4 slot and
+the IPv6 /64 an ``index`` selects."""
 
 from __future__ import annotations
 
 import ipaddress
 import unittest
 
-from utils.cache.yaml import load_yaml_any
-from utils.meta.scan import iter_subnets
-from utils.networks.attachments import STREAM_RELAY
-from utils.roles.mapping import ROLE_FILE_META_NETWORKS
+from utils.meta.scan import iter_owned_networks, iter_subnets
+from utils.networks import STREAM_RELAY
+from utils.networks.plan import (
+    IPV4_SLOT_PREFIX,
+    next_free_index,
+    overlaps,
+    role_index_pool,
+    role_ipv4_network,
+    role_ipv6_network,
+    slot_count,
+)
+
+SAMPLE_ULA = "fd3c:9a51:7e02::/48"
+LITERAL_FIX = (
+    "Fix: declare the suggested index instead of a literal subnet in the "
+    "role's meta/networks.yml."
+)
 
 
 class TestNetworksUniqueValidAndMapped(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from . import PROJECT_ROOT
-
-        cls.repo_root = str(PROJECT_ROOT)
-        cls.roles_dir = PROJECT_ROOT / "roles"
-
-        cls.role_to_subnet: dict[str, ipaddress.IPv4Network] = {}
-        for role_path in sorted(cls.roles_dir.iterdir()):
-            if not role_path.is_dir():
-                continue
-            networks_file = role_path / ROLE_FILE_META_NETWORKS
-            if not networks_file.is_file():
-                continue
-            networks_data = load_yaml_any(str(networks_file)) or {}
-            overlay = networks_data.get("overlay")
-            relay = overlay.get(STREAM_RELAY) if isinstance(overlay, dict) else None
-            pinned = (
-                (role_path.name, networks_data.get("local")),
-                (f"{role_path.name}:{STREAM_RELAY}", relay),
-            )
-            for owner, block in pinned:
-                if not isinstance(block, dict):
-                    continue
-                subnet = block.get("subnet")
-                if not isinstance(subnet, str):
-                    continue
+        cls.pool = role_index_pool()
+        cls.slots = slot_count(cls.pool)
+        cls.literals: dict[str, ipaddress.IPv4Network | ipaddress.IPv6Network] = {}
+        cls.indexes: dict[str, int] = {}
+        cls.prefixes: dict[str, int] = {}
+        for owner, mapping in iter_owned_networks():
+            subnet = mapping.get("subnet")
+            if isinstance(subnet, str):
                 try:
-                    cls.role_to_subnet[owner] = ipaddress.IPv4Network(subnet.strip())
-                except (ValueError, ipaddress.AddressValueError) as exc:
+                    cls.literals[owner] = ipaddress.ip_network(subnet.strip())
+                except ValueError as exc:
                     raise AssertionError(
                         f"Invalid subnet for '{owner}': {subnet!r} ({exc})"
                     ) from exc
+            if "index" in mapping:
+                cls.indexes[owner] = mapping["index"]
+                cls.prefixes[owner] = mapping.get("prefixlen", IPV4_SLOT_PREFIX)
 
-    def test_a_stream_relay_subnet_is_checked_and_allocated_like_a_role_subnet(self):
+    def _suggestion(self) -> str:
+        return (
+            f"Next free index: {next_free_index(self.indexes.values(), self.slots)}. "
+            + LITERAL_FIX
+        )
+
+    def test_every_index_is_valid(self):
+        for owner, index in self.indexes.items():
+            with self.subTest(owner=owner):
+                try:
+                    role_ipv4_network(self.pool, index, self.prefixes[owner])
+                    role_ipv6_network(SAMPLE_ULA, index)
+                except (TypeError, ValueError) as exc:
+                    self.fail(f"{owner}: index {index!r}: {exc}")
+
+    def test_a_stream_relay_network_is_checked_and_allocated_like_a_role_network(
+        self,
+    ):
         owner = f"svc-db-openldap:{STREAM_RELAY}"
-        self.assertIn(owner, self.role_to_subnet)
-        self.assertEqual(dict(iter_subnets())[owner], self.role_to_subnet[owner])
+        self.assertIn(owner, self.indexes)
+        self.assertEqual(
+            str(dict(iter_subnets())[owner]),
+            role_ipv4_network(self.pool, self.indexes[owner], self.prefixes[owner]),
+        )
+
+    def test_unique_indexes(self):
+        seen: dict[int, str] = {}
+        dupes = []
+        for owner, index in self.indexes.items():
+            if index in seen:
+                dupes.append(f"{seen[index]} and {owner} both use index {index}")
+            else:
+                seen[index] = owner
+        if dupes:
+            self.fail(
+                "Duplicate indexes detected:\n"
+                + "\n".join(dupes)
+                + "\n\n"
+                + self._suggestion()
+            )
 
     def test_unique_subnets(self):
-        seen: dict[ipaddress.IPv4Network, str] = {}
-        dupes: list[str] = []
-        for role, net in self.role_to_subnet.items():
+        seen: dict[ipaddress.IPv4Network | ipaddress.IPv6Network, str] = {}
+        dupes = []
+        for owner, net in self.literals.items():
             if net in seen:
-                dupes.append(f"{seen[net]} and {role} both use {net}")
+                dupes.append(f"{seen[net]} and {owner} both use {net}")
             else:
-                seen[net] = role
+                seen[net] = owner
         if dupes:
             self.fail(
                 "Duplicate subnets detected:\n"
                 + "\n".join(dupes)
-                + "\n\nFix: pick a free subnet via "
-                + "`infinito meta networks suggest --clients <N> --count 1` "
-                + "and update the role's meta/networks.yml.local.subnet."
+                + "\n\n"
+                + self._suggestion()
             )
 
-    def test_no_overlapping_subnets(self):
-        items = list(self.role_to_subnet.items())
-        overlaps: list[str] = []
-        for i in range(len(items)):
-            name1, net1 = items[i]
-            for j in range(i + 1, len(items)):
-                name2, net2 = items[j]
-                if net1.overlaps(net2):
-                    overlaps.append(f"'{name1}' ({net1}) overlaps '{name2}' ({net2})")
-        if overlaps:
+    def test_no_overlapping_networks_in_either_family(self):
+        ranges = [(f"'{owner}'", str(net)) for owner, net in self.literals.items()]
+        for owner, index in self.indexes.items():
+            ranges.append(
+                (
+                    f"'{owner}' index {index}",
+                    role_ipv4_network(self.pool, index, self.prefixes[owner]),
+                )
+            )
+            ranges.append(
+                (f"'{owner}' index {index}", role_ipv6_network(SAMPLE_ULA, index))
+            )
+        found = overlaps(ranges)
+        if found:
             self.fail(
-                "Subnet overlaps detected:\n"
-                + "\n".join(overlaps)
-                + "\n\nFix: pick a free subnet via "
-                + "`infinito meta networks suggest --clients <N> --count 1` "
-                + "and update the role's meta/networks.yml.local.subnet."
+                "Network overlaps detected:\n"
+                + "\n".join(found)
+                + "\n\n"
+                + self._suggestion()
             )
 
 

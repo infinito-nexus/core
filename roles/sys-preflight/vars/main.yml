@@ -1,4 +1,5 @@
 ---
 SYS_PREFLIGHT_CHECKS: "{{ lookup('config', 'sys-preflight', 'services.preflight.checks') }}"
 SYS_PREFLIGHT_SETTLE: "{{ lookup('config', 'sys-preflight', 'services.preflight.settle') }}"
+SYS_PREFLIGHT_SWARM_STATE: "{{ [DIR_VAR_LIB_NODE, 'preflight', 'swarm-services.json'] | path_join }}"
 SYS_PREFLIGHT_PRUNE: "{{ lookup('config', 'sys-svc-compose', 'services.svc-compose.prune') }}"

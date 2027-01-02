@@ -17,5 +17,14 @@
     - compose-build
     - compose-up
 
+- name: "📄 Render the seeded nginx server of '{{ application_id }}'"
+  stack_host_template:
+    src: nginx.conf.j2
+    dest: "{{ FIXTURE_NGINX_CONF_PATH }}"
+    mode: "0644"
+  notify:
+    - compose-build
+    - compose-up
+
 - name: "🚿 flush compose for '{{ application_id }}'"
   meta: flush_handlers

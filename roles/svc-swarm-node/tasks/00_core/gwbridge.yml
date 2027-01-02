@@ -1,0 +1,31 @@
+---
+- name: "🔍 Probe {{ SWARM_GWBRIDGE }}"
+  ansible.builtin.command:
+    argv:
+      - container
+      - network
+      - ls
+      - --filter
+      - "name=^{{ SWARM_GWBRIDGE }}$"
+      - --format
+      - "{{ '{{.IPv6}}' }}"
+  register: svc_swarm_node_gwbridge_probe
+  changed_when: false
+
+- name: "🧮 Match {{ SWARM_GWBRIDGE }} to the flavor"
+  ansible.builtin.set_fact:
+    svc_swarm_node_gwbridge_action: "{{ svc_swarm_node_gwbridge_probe.stdout | swarm_gwbridge_action(NETWORK_IPV6_ACTIVE) }}"
+
+- name: "🛑 Fail when {{ SWARM_GWBRIDGE }} holds the families of the other flavor"
+  ansible.builtin.fail:
+    msg: >-
+      {{ SWARM_GWBRIDGE }} on {{ inventory_hostname }} reports IPv6
+      '{{ svc_swarm_node_gwbridge_probe.stdout }}', which does not match
+      NETWORK_IP_FAMILIES {{ NETWORK_IP_FAMILIES | to_json }}. Deploy the
+      swarm with --migrate, which stops its stacks and gives every node a
+      {{ SWARM_GWBRIDGE }} of the selected flavor.
+  when: svc_swarm_node_gwbridge_action == 'replace'
+
+- name: "🌉 Create the IPv6 {{ SWARM_GWBRIDGE }} before the node joins"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/network/swarm_gwbridge.yml') }}"
+  when: svc_swarm_node_gwbridge_action == 'create'

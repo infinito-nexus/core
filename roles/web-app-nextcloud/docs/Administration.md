@@ -74,6 +74,8 @@ The first deploy of this layout replaces the `nextcloud/aio-talk` and `nextcloud
 
 By default every Talk stream goes through `web-svc-coturn`, and Janus publishes no port. Set `services.talk.direct_media` to `true` in the inventory to let clients send their media to Janus directly: Janus then announces `networks.internet.ip4` as `nat_1_1_mapping`, takes its media ports from `services.talk.ports.public.relay` (UDP, default 61000-61999) and publishes them on that address, and clients fall back to `web-svc-coturn` only when UDP to that range is blocked. The setting takes effect in compose mode when `web-svc-coturn` provides TURN and `networks.internet.ip4` is an address of the host itself.
 
+In swarm mode the relay does not reach Janus: `web-svc-coturn` and Janus share no overlay, and Docker creates `docker_gwbridge`, the only bridge both join, with `com.docker.network.bridge.enable_icc=false`. A client then takes part in a call only when it reaches an address of the Janus container itself.
+
 `services.talk.network_mode` decides how Janus reaches that range:
 
 | Value | Janus |

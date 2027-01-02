@@ -2,6 +2,8 @@
 """
 Environment:
     BROKER_PORT:              port to listen on.
+    BROKER_HOST:              address to listen on; one containing ``:`` binds a
+                              dual-stack IPv6 socket, none every IPv4 address.
     BROKER_KEY:               bearer Open WebUI presents.
     BROKER_ALIAS:             name agents resolve the broker by.
     ENGINE_SOCKET:            filtered engine socket of the socket proxy.
@@ -274,9 +276,20 @@ def reaper():
             log("reap_failed", error=str(error))
 
 
+class Server(ThreadingHTTPServer):
+    def __init__(self, host, port, handler):
+        self.address_family = socket.AF_INET6 if ":" in host else socket.AF_INET
+        super().__init__((host, port), handler)
+
+    def server_bind(self):
+        if self.address_family == socket.AF_INET6:
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
+
 def main():
     threading.Thread(target=reaper, daemon=True).start()
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)  # noqa: S104 - listens only on the broker's container networks
+    server = Server(ENV.get("BROKER_HOST", ""), PORT, Handler)
     log("listening", port=PORT, mode=ENV["ENGINE_MODE"])
     try:
         server.serve_forever()
