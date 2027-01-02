@@ -19,6 +19,17 @@ TEMPLATE = ROLE / "templates" / "paused.html.j2"
 STYLE = ROLE / "files" / "paused.css"
 SOURCE = load_yaml(ROLE / "files" / "paused_i18n.yml")
 BRANDS = load_yaml(ROLE / ROLE_FILE_VARS_MAIN)["APP_CONTROL_CONTACT_BRANDS"]
+APART = re.compile(
+    r"@(?:keyframes|media\s*\(prefers-reduced-motion)[^{]*"
+    r"\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}"
+)
+RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+COMBINATOR = re.compile(r"[\s>+~]+")
+SIMPLE = re.compile(r"[.#]?[\w-]+")
+DECLARATION = re.compile(r"([-\w]+):\s*([^;]+)")
+ARGUMENTS = re.compile(r"\([^)]*\)")
+TIME = re.compile(r"[\d.]+m?s")
+ROUNDS = re.compile(r"infinite|[\d.]+")
 
 TEXTS = {key: f"{key} from the catalogue" for key in SOURCE} | {"dir": "rtl"}
 CONTACT = {
@@ -51,6 +62,7 @@ class _Page(HTMLParser):
         self.texts: list[tuple[str, str]] = []
         self.links: list[str] = []
         self.classes: set[str] = set()
+        self.elements: list[set[str]] = []
         self.root: dict[str, str] = {}
         self.style = ""
 
@@ -60,7 +72,9 @@ class _Page(HTMLParser):
             self.root = attributes
         if tag == "a":
             self.links.append(attributes["href"])
-        self.classes.update(attributes.get("class", "").split())
+        classes = attributes.get("class", "").split()
+        self.classes.update(classes)
+        self.elements.append({tag, *(f".{name}" for name in classes)})
         self.stack.append(tag)
 
     def handle_endtag(self, tag):
@@ -78,8 +92,58 @@ class _Page(HTMLParser):
     def text_of(self, tag: str) -> list[str]:
         return [text for owner, text in self.texts if owner == tag]
 
+    def looks(self) -> list[dict[str, str]]:
+        """The declarations of every element for a reader who allows motion.
 
-def _render(source: str) -> _Page:
+        Returns:
+            One ``{property: value}`` mapping per element, in page order. A
+            selector counts by its last part, so ``.a .b`` reaches every ``.b``.
+        """
+        rules = [
+            (COMBINATOR.split(selector.strip())[-1].split(":")[0], body)
+            for selectors, body in RULE.findall(APART.sub("", self.style))
+            for selector in selectors.split(",")
+        ]
+        return [
+            {
+                name: value
+                for last, body in rules
+                if set(SIMPLE.findall(last)) <= names
+                for name, value in DECLARATION.findall(body)
+            }
+            for names in self.elements
+        ]
+
+
+def _seconds(time: str) -> float:
+    return float(time[:-2]) / 1000 if time.endswith("ms") else float(time[:-1])
+
+
+def _movement_end(look: dict[str, str]) -> float:
+    """The second at which the last animation of an element comes to rest.
+
+    Args:
+        look: the declarations of the element.
+    """
+    ends = []
+    for one in ARGUMENTS.sub("", look["animation"]).split(","):
+        duration, delay, *_ = [*filter(TIME.fullmatch, one.split()), "0s", "0s"]
+        rounds, *_ = [*filter(ROUNDS.fullmatch, one.split()), "1"]
+        timing = {
+            "animation-duration": duration,
+            "animation-delay": delay,
+            "animation-iteration-count": rounds,
+            **look,
+        }
+        ends.append(
+            _seconds(timing["animation-delay"])
+            + _seconds(timing["animation-duration"])
+            * float(timing["animation-iteration-count"].replace("infinite", "inf"))
+        )
+    return max(ends)
+
+
+def _render(source: str, added_style: str = "") -> _Page:
     env = Environment(
         trim_blocks=True,
         undefined=StrictUndefined,
@@ -90,7 +154,7 @@ def _render(source: str) -> _Page:
     rendered = env.from_string(source).render(
         paused_entry={"key": "de", "value": TEXTS},
         APP_CONTROL_CONTACT_BRANDS=BRANDS,
-        APP_CONTROL_PAUSED_STYLE=read_text(str(STYLE)),
+        APP_CONTROL_PAUSED_STYLE=read_text(str(STYLE)) + added_style,
         service_provider={"contact": CONTACT},
     )
     page = _Page()
@@ -135,6 +199,29 @@ class TestPausedPage(unittest.TestCase):
                     self.page.style,
                     rf"(?m)^{re.escape(selector)}\{{[^}}]*animation:(?!none)\w+",
                 )
+
+    def assert_comes_to_rest(self, page: _Page) -> None:
+        moving = [look for look in page.looks() if "animation" in look]
+        self.assertTrue(moving)
+        self.assertLessEqual(max(map(_movement_end, moving)), 5)
+
+    def test_every_movement_ends_within_five_seconds(self) -> None:
+        self.assert_comes_to_rest(self.page)
+
+    def test_negative_control_an_endless_movement_is_reported(self) -> None:
+        for rule in (
+            ".beaver,.z1{animation:breathe 4s infinite}",
+            ".z{animation-iteration-count:infinite}",
+            ".scene .beaver{animation:breathe 4s infinite}",
+            "h1{animation:breathe 900ms 6}",
+        ):
+            with self.subTest(rule=rule), self.assertRaises(self.failureException):
+                self.assert_comes_to_rest(_render(_template(), rule))
+
+    def test_the_sleep_marks_stay_visible_once_they_rest(self) -> None:
+        for look in self.page.looks():
+            with self.subTest(look=look):
+                self.assertNotEqual(look.get("opacity"), "0")
 
     def test_the_page_states_that_the_service_is_paused(self) -> None:
         self.assertEqual(self.page.text_of("h1"), [TEXTS["heading"]])

@@ -1,3 +1,4 @@
+# covers: roles/web-svc-access-request/** roles/web-svc-access-request/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-inj-design/templates/css/tokens.css.j2 roles/web-svc-design/meta/services.yml
 from __future__ import annotations
 
 import json
@@ -9,6 +10,8 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoes
 
 from plugins.filter.text_filters import to_inline_js
 from utils.cache.yaml import load_yaml
+from utils.design.palette import build_palette
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 from . import PROJECT_ROOT
 
@@ -16,6 +19,9 @@ TEMPLATE = "roles/web-svc-access-request/templates/sso_proxy/error.html.j2"
 SOURCE = load_yaml(
     str(PROJECT_ROOT / "roles/web-svc-access-request/files/access_request_i18n.yml")
 )
+DESIGN = load_yaml(
+    str(PROJECT_ROOT / "roles/web-svc-design" / ROLE_FILE_META_SERVICES)
+)["design"]
 OAUTH2_PROXY_FORBIDDEN = "You do not have permission to access this resource."
 SERVICE_URL = "https://access.example.com/"
 REQUEST_LINK = re.compile(r'id="request-access" href="([^"]+)"')
@@ -45,6 +51,13 @@ def _render(role: str = "") -> str:
             return texts
         if (name, *terms) == ("tls", "web-svc-access-request", "url.base"):
             return SERVICE_URL
+        if (name, *terms) == ("design_palette", DESIGN["colors"]["base"]):
+            return build_palette(*terms)
+        if name == "config" and terms[:1] == ("web-svc-design",):
+            return {
+                "services.design.colors.base": DESIGN["colors"]["base"],
+                "services.design.font": DESIGN["font"],
+            }[terms[1]]
         raise AssertionError(f"unexpected lookup {name}{terms}")
 
     env.globals["lookup"] = lookup
@@ -55,7 +68,8 @@ def _render(role: str = "") -> str:
     env.filters["items2dict"] = lambda items: {i["key"]: i["value"] for i in items}
     env.filters["to_inline_js"] = to_inline_js
     return env.get_template(TEMPLATE).render(
-        sso_proxy_application_id="web-app-app", access_request_role=role
+        sso_proxy_application_id="web-app-app",
+        access_request_role=role,
     )
 
 
