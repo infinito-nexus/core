@@ -11,7 +11,32 @@
   run_once: true
 
 - name: "🔁 Re-grant the gateway models in the running {{ application_id }}"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/web-app-openwebui/tasks/utils/agent_models.yml') }}"
   when:
     - OPENWEBUI_MODEL_GRANTS_ENABLED | bool
     - openwebui_running.stdout | trim | length > 0
+  block:
+    - name: "🔍 Resolve {{ application_id }} hosting node + container id"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+      vars:
+        resolve_service_key: "{{ entity_name }}"
+        resolve_output_prefix: OPENWEBUI
+        resolve_compose_cid: "{{ OPENWEBUI_CONTAINER }}"
+
+    - name: "🔎 Read the networks of the running {{ application_id }}"
+      ansible.builtin.command:
+        argv:
+          - container
+          - inspect
+          - --type
+          - container
+          - --format
+          - "{{ '{{json .NetworkSettings.Networks}}' }}"
+          - "{{ OPENWEBUI_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, read on the hosting node
+      register: openwebui_networks
+      changed_when: false
+      delegate_to: "{{ OPENWEBUI_HOST_NODE }}"
+      run_once: true
+
+    - name: "🔁 Re-grant once {{ application_id }} shares the gateway's network"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/web-app-openwebui/tasks/utils/agent_models.yml') }}"
+      when: not (OPENWEBUI_LITELLM_ENABLED | bool) or ('svc-ai-litellm' | entity_name) in (openwebui_networks.stdout | from_json)

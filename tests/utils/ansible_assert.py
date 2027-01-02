@@ -3,11 +3,13 @@ unit test can prove which facts a deploy refuses and what it then says."""
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils.cache.yaml import load_yaml_any
+from utils.roles.entity.name import entity_name
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -27,6 +29,8 @@ def _environment() -> Environment:
         autoescape=select_autoescape(default_for_string=False),
     )
     env.filters["bool"] = _bool
+    env.filters["from_json"] = json.loads
+    env.filters["entity_name"] = entity_name
     return env
 
 
