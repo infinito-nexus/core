@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shlex
 import sys
 from collections.abc import Iterator, Mapping
 from pathlib import Path
@@ -10,12 +11,17 @@ from ansible.plugins.loader import lookup_loader
 from ansible.template import trust_as_template
 
 from utils.annotations.message import throwaway_values
+from utils.manager.service_rules import role_config, service_credentials
 from utils.preflight.switches import PREFLIGHT_ROLE
 from utils.roles.applications.forms import CREDENTIAL_LEAF_MARKERS, role_credentials
 
 from .rendering import host_templar, inventory_sources, read_inventory
 
 SUPPLIED = "plain"
+FAULTS = (
+    "{{ lookup('form_faults', group_names) if lookup('config', 'sys-preflight', "
+    "'services.preflight.checks.forms.enabled') | bool else [] }}"
+)
 
 
 def _generated(node: Mapping, path: tuple[str, ...] = ()) -> Iterator[tuple[str, ...]]:
@@ -47,13 +53,14 @@ def _holds(node: Any, path: tuple[str, ...]) -> bool:
 
 
 def missing_credentials(
-    applications: Mapping, roles: list[str], roles_dir: Path
+    applications: Mapping, roles: list[str], roles_dir: Path, command: str
 ) -> list[str]:
     """
     Args:
         applications: the ``applications`` the inventory sets for a host.
         roles: the roles the deploy runs on it.
         roles_dir: the repository ``roles/`` directory.
+        command: the command that provisions the host, without its role.
 
     Returns:
         One message per role with a credential the provisioning generates and
@@ -62,17 +69,31 @@ def missing_credentials(
     messages = []
     for role in sorted(roles):
         held = applications.get(role)
+        generated = dict.fromkeys(
+            [
+                *_generated(role_credentials(roles_dir / role)),
+                *(
+                    (n,)
+                    for n in service_credentials(role, role_config(roles_dir / role))
+                ),
+            ]
+        )
         lacking = [
             ".".join(path)
-            for path in _generated(role_credentials(roles_dir / role))
+            for path in generated
             if not _holds(held, ("secrets", "credentials", *path))
         ]
         if lacking:
             messages.append(
                 f"{role} lacks the credentials {', '.join(lacking)}; add them with: "
-                "infinito administration inventory provision"
+                f"{command} --include {role}"
             )
     return messages
+
+
+def _provision(inv_dir: Path, host: str, inventory_file: str) -> str:
+    words = ["infinito", "administration", "inventory", "provision", str(inv_dir)]
+    return shlex.join([*words, "--host", host, "--inventory-file", inventory_file])
 
 
 def validate_settings(
@@ -94,9 +115,9 @@ def validate_settings(
     Returns:
         One message per role of a host that lacks a generated credential, and
         one per managed form whose values do not work out, as the pre-flight
-        of the deploy names them; none for a roles tree without the pre-flight
-        role. A host whose variables do not resolve outside a deploy is named
-        on stderr instead.
+        of the deploy names them while its check of the forms is on; none for
+        a roles tree without the pre-flight role. A host whose variables do not
+        resolve outside a deploy is named on stderr instead.
     """
     roles_dir = Path(roles_dir)
     plugins = roles_dir / PREFLIGHT_ROLE / "lookup_plugins"
@@ -110,14 +131,16 @@ def validate_settings(
         try:
             variables = manager.get_vars(host=host)
             groups = set(variables["group_names"])
-            found = missing_credentials(
+            lacking = missing_credentials(
                 variables.get("applications") or {},
                 list(groups.intersection(applications) if applications else groups),
                 roles_dir,
+                _provision(inv_dir, host.name, variables["inventory_file"]),
             )
+            errs.extend(f"{host.name}: {message}" for message in lacking)
             with throwaway_values():
-                found += host_templar(loader, variables, {}, []).template(
-                    trust_as_template("{{ lookup('form_faults', group_names) }}")
+                faults = host_templar(loader, variables, {}, []).template(
+                    trust_as_template(FAULTS)
                 )
         except (AnsibleError, AttributeError) as error:
             print(
@@ -126,5 +149,5 @@ def validate_settings(
                 file=sys.stderr,
             )
             continue
-        errs.extend(f"{host.name}: {message}" for message in found)
+        errs.extend(f"{host.name}: {message}" for message in faults)
     return errs
