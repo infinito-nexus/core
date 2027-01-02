@@ -1,0 +1,8 @@
+---
+profile:
+  path: /p/
+  fields:
+    name:
+      source: sso.NAME
+      mode: enforced
+      selector: "#myusernameedit[data-infinito-sso-locked]"

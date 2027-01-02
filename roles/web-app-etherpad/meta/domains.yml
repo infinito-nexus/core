@@ -1,0 +1,4 @@
+---
+canonical:
+  - etherpad.{{ DOMAIN_PRIMARY }}
+aliases: []

@@ -1,0 +1,102 @@
+--- a/client-admin/public/index.html
++++ b/client-admin/public/index.html
+@@ -13,19 +13,6 @@
+     <% htmlWebpackPlugin.options.fontStylesheets.forEach(function (href) { %>
+     <link href="<%= href %>" rel="stylesheet" />
+     <% }) %>
+-    <!-- 100% privacy-first analytics -->
+-    <% if (htmlWebpackPlugin.options.isProduction) { %>
+-    <script
+-      data-collect-dnt="true"
+-      async
+-      src="https://scripts.simpleanalyticscdn.com/latest.js"></script>
+-    <noscript
+-      ><img
+-        src="https://queue.simpleanalyticscdn.com/noscript.gif?collect-dnt=true"
+-        alt=""
+-        referrerpolicy="no-referrer-when-downgrade"
+-    /></noscript>
+-    <% } %>
+     <style>
+       * {
+         font-variant-ligatures: none;
+--- a/client-participation/public/index.ejs
++++ b/client-participation/public/index.ejs
+@@ -18,10 +18,6 @@
+       </script>
+     <% } %>
+ 
+-    <!-- 100% privacy-first analytics -->
+-    <script data-collect-dnt="true" async src="https://scripts.simpleanalyticscdn.com/latest.js"></script>
+-    <noscript><img src="https://queue.simpleanalyticscdn.com/noscript.gif?collect-dnt=true" alt="" referrerpolicy="no-referrer-when-downgrade"/></noscript>
+-
+     <!-- REPLACE_THIS_WITH_FB_META_TAGS -->
+ 
+     <% if (process.env.NODE_ENV === 'production') { %>
+--- a/client-report/public/index.html
++++ b/client-report/public/index.html
+@@ -11,9 +11,6 @@
+ 
+   <link rel="shortcut icon" href="/favicon.ico" type="image/x-icon">
+   <link rel="icon" href="/favicon.ico" type="image/x-icon">
+-  <!-- 100% privacy-first analytics -->
+-  <script data-collect-dnt="true" async src="https://scripts.simpleanalyticscdn.com/latest.js"></script>
+-  <noscript><img src="https://queue.simpleanalyticscdn.com/noscript.gif?collect-dnt=true" alt="" referrerpolicy="no-referrer-when-downgrade"/></noscript>
+ 
+ </head>
+ 
+--- a/client-admin/src/components/landers/Donate.js
++++ b/client-admin/src/components/landers/Donate.js
+@@ -1,7 +1,7 @@
+ // Copyright (C) 2012-present, The Authors. This program is free software: you can redistribute it and/or  modify it under the terms of the GNU Affero General Public License, version 3, as published by the Free Software Foundation. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Affero General Public License for more details. You should have received a copy of the GNU Affero General Public License along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ 
+ import StaticLayout from './lander-layout'
+-import { Heading, Box } from 'theme-ui'
++import { Heading, Box, Link } from 'theme-ui'
+ 
+ const Donate = () => {
+   return (
+@@ -10,20 +10,7 @@
+         <Heading as="h1" sx={{ my: [4, null, 5], fontSize: [6, null, 7] }}>
+           Donate
+         </Heading>
+-        <iframe
+-          src="https://donorbox.org/geo-polis"
+-          name="donorbox"
+-          scrolling="no"
+-          frameBorder="0"
+-          style={{
+-            width: '100%',
+-            minHeight: '955px',
+-            border: 'none',
+-            padding: 0,
+-            margin: 0
+-          }}
+-          title="Donorbox donation form"
+-        />
++        <Link href="https://donorbox.org/geo-polis">donorbox.org/geo-polis</Link>
+       </Box>
+     </StaticLayout>
+   )
+--- a/client-admin/src/components/landers/home2.js
++++ b/client-admin/src/components/landers/home2.js
+@@ -308,19 +308,6 @@
+             conversation by identifying popular topics, subtopics and their interconnections, areas
+             of consensus, and points of disagreement.
+           </Text>
+-          <Box
+-            as="iframe"
+-            src="https://polis-delphi.s3.us-east-1.amazonaws.com/visualizations/r3dmevt8dkar2inf2hxei/cd1e07ee-4506-44e9-a91b-ca73054af163/layer_0_datamapplot.html"
+-            sx={{
+-              width: '100%',
+-              height: '500px',
+-              border: 'none',
+-              borderRadius: 4,
+-              boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+-              my: 3
+-            }}
+-            title="Interactive Topic Map"
+-          />
+         </Box>
+ 
+         <Box sx={{ mb: 4 }}>

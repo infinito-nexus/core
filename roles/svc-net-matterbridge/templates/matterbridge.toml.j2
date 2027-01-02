@@ -1,0 +1,51 @@
+{% if MATTERBRIDGE_CHANNELS | length > 0 %}
+[mattermost.platform]
+Server={{ MATTERBRIDGE_MATTERMOST_URL | urlsplit('netloc') | to_json }}
+NoTLS={{ (MATTERBRIDGE_MATTERMOST_URL | urlsplit('scheme') != 'https') | to_json }}
+Team={{ MATTERBRIDGE_MATTERMOST_TEAM | to_json }}
+Token={{ MATTERBRIDGE_MATTERMOST_TOKEN | to_json }}
+UseUserName=true
+PrefixMessagesWithNick=true
+RemoteNickFormat="`{USERID}`: "
+ReplaceMessages=[]
+ReplaceNicks=[]
+ExtractNicks=[]
+
+[matrix.platform]
+Server={{ MATTERBRIDGE_MATRIX_URL | to_json }}
+MxID={{ MATTERBRIDGE_MATRIX_ID | to_json }}
+Token={{ MATTERBRIDGE_MATRIX_TOKEN | to_json }}
+DeviceID={{ MATTERBRIDGE_MATRIX_DEVICE | to_json }}
+http_proxy="http://127.0.0.1:9"
+RemoteNickFormat="{NICK}: "
+UseUserName=true
+IgnoreNicks="`"
+ReplaceNicks=[]
+ExtractNicks=[]
+ReplaceMessages=[["(?i)@(all|channel|here)(\\b|_)", "@\u200b$1$2"], ["(?i)@([a-z]*&#?[a-z0-9]+;)", "@\u200b$1"]]
+
+{% endif %}
+[api.health]
+BindAddress="127.0.0.1:{{ MATTERBRIDGE_PORT }}"
+
+[[gateway]]
+name="api.health"
+enable=true
+
+[[gateway.inout]]
+account="api.health"
+channel="api"
+{% for pair in MATTERBRIDGE_CHANNELS %}
+
+[[gateway]]
+name={{ pair.mattermost | to_json }}
+enable=true
+
+[[gateway.inout]]
+account="mattermost.platform"
+channel={{ pair.mattermost | to_json }}
+
+[[gateway.inout]]
+account="matrix.platform"
+channel={{ ('#' ~ pair.matrix ~ ':' ~ MATTERBRIDGE_MATRIX_SERVER_NAME) | to_json }}
+{% endfor %}

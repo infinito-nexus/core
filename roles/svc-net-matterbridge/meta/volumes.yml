@@ -1,0 +1,24 @@
+---
+matterbridge_configuration:
+  type: secret
+  source: "{{ [ lookup('container', 'svc-net-matterbridge', 'directories.instance'), 'matterbridge.toml' ] | path_join }}"
+  mode: "0400"
+  uid: "{{ lookup('users', 'matterbridge').uid }}"
+  gid: "{{ lookup('users', 'matterbridge').gid }}"
+  mounts:
+    - service: matterbridge
+      target: /etc/matterbridge/matterbridge.toml
+matterbridge_log_filter:
+  type: config
+  source: "{{ [ lookup('container', 'svc-net-matterbridge', 'directories.instance'), 'hide_token.awk' ] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: matterbridge
+      target: /etc/matterbridge/hide_token.awk
+matterbridge_start:
+  type: config
+  source: "{{ [ lookup('container', 'svc-net-matterbridge', 'directories.instance'), 'start.sh' ] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: matterbridge
+      target: /etc/matterbridge/start.sh

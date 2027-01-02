@@ -786,6 +786,24 @@ class TestReplay(TestCase):
                 databases.replay(self.generation, self.csv, engines=self.engines), 1
             )
 
+    def test_an_engine_in_the_project_named_like_its_database_is_no_consumer(self):
+        patches = self.cluster_only({"keycloak": ["bbb-postgres-1"]})
+        with patches[0], patches[1], patches[2]:
+            self.assertEqual(
+                databases.replay(self.generation, self.csv, engines=self.engines), 1
+            )
+
+    def test_a_consumer_beside_that_engine_aborts_the_cluster_replay(self):
+        patches = self.cluster_only({"keycloak": ["bbb-postgres-1", "keycloak-1"]})
+        with (
+            patches[0],
+            patches[1],
+            patches[2],
+            self.assertRaises(databases.RecoveryError) as raised,
+        ):
+            databases.replay(self.generation, self.csv, engines=self.engines)
+        self.assertIn("still runs keycloak-1;", str(raised.exception))
+
     def test_a_dump_only_the_manifest_can_place_is_replayed(self):
         root = Path(tempfile.mkdtemp())
         gen = generation(root)

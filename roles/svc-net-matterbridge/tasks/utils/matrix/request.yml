@@ -1,0 +1,23 @@
+---
+# Param: matterbridge_request_method  - request method
+# Param: matterbridge_request_path    - path on the homeserver
+# Param: matterbridge_request_body    - mapping that is sent as JSON; {} sends an empty object
+# Param: matterbridge_request_token   - access token the request is made with; '' sends none
+# Param: matterbridge_request_status  - accepted statuses
+# Param: matterbridge_request_changed - whether an accepted request changes something
+# Param: matterbridge_request_result  - name of the fact that receives the answer
+- name: "🌐 {{ matterbridge_request_method }} on the homeserver"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns_request.yml') }}"
+  vars:
+    netns_request_argv: "{{ MATTERBRIDGE_MATRIX_NETNS_PYTHON }}"
+    netns_request_host: "{{ MATTERBRIDGE_MATRIX_HOST_NODE }}"
+    netns_request_method: "{{ matterbridge_request_method }}"
+    netns_request_url: "{{ MATTERBRIDGE_MATRIX_LOCAL_URL }}{{ matterbridge_request_path }}"
+    netns_request_headers: "{{ {'Authorization': 'Bearer ' ~ matterbridge_request_token} if matterbridge_request_token else {} }}"
+    netns_request_body: "{{ '' if matterbridge_request_method == 'GET' else matterbridge_request_body | to_json }}"
+    netns_request_status: "{{ matterbridge_request_status }}"
+    netns_request_changed: "{{ matterbridge_request_status if matterbridge_request_changed else [] }}"
+    netns_request_retries: 10
+    netns_request_delay: 6
+    netns_request_no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+    netns_request_result: "{{ matterbridge_request_result }}"

@@ -1,8 +1,13 @@
+{% set logout_return_uri = DASHBOARD_APP_BASE_URL %}
+{% if (domain | network_of) in lookup('logout_networks', 'web-app-dashboard') %}
+{% set logout_return_uri = OIDC.CLIENT.LOGOUT_RETURN_DASHBOARD_URL ~ (domain | network_of) %}
+{% endif %}
 const KC_CONFIG = {
   url: "{{ OIDC.URL }}",
   realm: "{{ OIDC.CLIENT.REALM }}",
   clientId: "{{ DASHBOARD_OIDC_CLIENT_ID }}",
   redirectUri: "{{ DASHBOARD_APP_BASE_URL }}",
+  logoutReturnUri: "{{ logout_return_uri }}",
   silentCheckSsoRedirectUri: "{{ lookup('tls', DASHBOARD_APPLICATION_ID, 'url.origin') ~ DASHBOARD_LOCATION_SILENT_CHECK }}"
 };
 
@@ -119,7 +124,7 @@ function logoutMessages() {
 }
 
 function logoutResultUri(result) {
-  const target = new URL(KC_CONFIG.redirectUri);
+  const target = new URL(KC_CONFIG.logoutReturnUri);
   target.searchParams.set(LOGOUT_RESULT_PARAM, result);
   return target.toString();
 }

@@ -1,0 +1,70 @@
+---
+- name: "🤖 Make a bot when the name is free"
+  when: matterbridge_mattermost_account.rc != 0
+  block:
+    - name: "🤖 Create the account of the bridge"
+      ansible.builtin.command:
+        argv:
+          - container
+          - exec
+          - -i
+          - "{{ MATTERBRIDGE_MATTERMOST_LOCAL_CID }}" # nocheck: container-exec-resolver  resolved at delegate_to runtime
+          - sh
+          - -c
+          - "{{ lookup('file', lookup('path_absolute', 'roles/svc-net-matterbridge/files/shell/create_account.sh')) }}"
+          - create-account
+          - "{{ lookup('config', 'web-app-mattermost', 'services.mattermost.mmctl') }}"
+          - "{{ MATTERBRIDGE_USER }}"
+          - "{{ MATTERBRIDGE_EMAIL }}"
+        stdin: "{{ lookup('ansible.builtin.password', '/dev/null', length=48, chars=['ascii_letters', 'digits']) }}"
+      changed_when: true
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+      delegate_to: "{{ MATTERBRIDGE_MATTERMOST_HOST_NODE }}"
+      run_once: true
+
+    - name: "🤖 Turn the account into a bot nobody can sign in with"
+      ansible.builtin.command:
+        argv: "{{ MATTERBRIDGE_MATTERMOST_MMCTL + ['user', 'convert', MATTERBRIDGE_USER, '--bot'] }}"
+      changed_when: true
+      delegate_to: "{{ MATTERBRIDGE_MATTERMOST_HOST_NODE }}"
+      run_once: true
+
+- name: "🔑 Ask Mattermost for a token of the bot"
+  ansible.builtin.command:
+    argv: "{{ MATTERBRIDGE_MATTERMOST_MMCTL + ['token', 'generate', MATTERBRIDGE_USER, application_id] }}" # nocheck: task-argv-secret  token is the name of the command
+  register: matterbridge_mattermost_token
+  changed_when: true
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  delegate_to: "{{ MATTERBRIDGE_MATTERMOST_HOST_NODE }}"
+  run_once: true
+
+- name: "💾 Keep the token of the bot"
+  ansible.builtin.include_role:
+    name: sys-token-store
+    tasks_from: write.yml
+  vars:
+    sys_token_store_user_key: matterbridge-bot
+    sys_token_store_app: web-app-mattermost
+    sys_token_store_token: "{{ (matterbridge_mattermost_token.stdout | from_json | first).token }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🔎 List every token of the bot"
+  ansible.builtin.command:
+    argv: "{{ MATTERBRIDGE_MATTERMOST_MMCTL + ['token', 'list', MATTERBRIDGE_USER, '--all'] }}" # nocheck: task-argv-secret  token is the name of the command
+  register: matterbridge_mattermost_tokens
+  changed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  delegate_to: "{{ MATTERBRIDGE_MATTERMOST_HOST_NODE }}"
+  run_once: true
+
+- name: "🧹 End the tokens an earlier deploy made"
+  ansible.builtin.command:
+    argv: "{{ MATTERBRIDGE_MATTERMOST_MMCTL + ['token', 'revoke'] + matterbridge_mattermost_outdated }}" # nocheck: task-argv-secret  token is the name of the command
+  vars:
+    matterbridge_mattermost_outdated: "{{ matterbridge_mattermost_tokens.stdout | from_json | map(attribute='id') | difference([(matterbridge_mattermost_token.stdout
+      | from_json | first).id]) }}"
+  when: matterbridge_mattermost_outdated | length > 0
+  changed_when: true
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  delegate_to: "{{ MATTERBRIDGE_MATTERMOST_HOST_NODE }}"
+  run_once: true

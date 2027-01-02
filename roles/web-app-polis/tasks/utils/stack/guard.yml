@@ -1,0 +1,10 @@
+---
+- name: "🛑 Refuse an unknown way of taking part in {{ application_id }}"
+  ansible.builtin.assert:
+    that:
+      - POLIS_PARTICIPATION in POLIS_PARTICIPATION_MODES
+    fail_msg: >-
+      services.polis.participation is '{{ POLIS_PARTICIPATION }}', but only
+      {{ POLIS_PARTICIPATION_MODES | join(' and ') }} are known: guest lets
+      everybody with the link vote, verified asks for a sign-in first.
+    quiet: true

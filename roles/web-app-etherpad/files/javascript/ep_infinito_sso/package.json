@@ -1,0 +1,7 @@
+{
+  "name": "ep_infinito_sso",
+  "version": "1.0.0",
+  "description": "Signs Etherpad users in from the headers of the Infinito.Nexus gate",
+  "main": "index.js",
+  "private": true
+}

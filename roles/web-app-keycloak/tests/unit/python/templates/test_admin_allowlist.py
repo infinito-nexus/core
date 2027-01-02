@@ -36,10 +36,11 @@ REALM = "example.realm"
 
 STUBBED_FRAGMENTS = {
     "helper_iframes.conf.j2": "HELPER_IFRAMES\n",
+    "logout/return.conf.j2": "LOGOUT_RETURN\n",
     "admin_allowlist.conf.j2": (
         "{% for network in KEYCLOAK_ADMIN_NETWORKS %}allow {{ network }};{% endfor %}\n"
     ),
-    "logout_panel.conf.j2": "LOGOUT_PANEL\n",
+    "logout/panel.conf.j2": "LOGOUT_PANEL\n",
     "field_lock.conf.j2": "FIELD_LOCK\n",
 }
 
@@ -150,7 +151,7 @@ def extra_configuration(
     )
     with tempfile.TemporaryDirectory() as search_path:
         fragments = Path(search_path, ROLE_DIR.relative_to(PROJECT_ROOT), "templates")
-        (fragments / "nginx").mkdir(parents=True)
+        (fragments / "nginx" / "logout").mkdir(parents=True)
         for name, text in STUBBED_FRAGMENTS.items():
             (fragments / "nginx" / name).write_text(text, encoding="utf-8")
         templar = Templar(
@@ -209,9 +210,9 @@ class TestShippedValue(unittest.TestCase):
 class TestVhostExtras(unittest.TestCase):
     def test_no_declared_network_adds_no_text(self):
         for panel, javascript, expected in (
-            (True, True, "HELPER_IFRAMES\nLOGOUT_PANEL\nFIELD_LOCK\n"),
-            (False, True, "HELPER_IFRAMES\nFIELD_LOCK\n"),
-            (False, False, "HELPER_IFRAMES\n"),
+            (True, True, "HELPER_IFRAMES\nLOGOUT_RETURN\nLOGOUT_PANEL\nFIELD_LOCK\n"),
+            (False, True, "HELPER_IFRAMES\nLOGOUT_RETURN\nFIELD_LOCK\n"),
+            (False, False, "HELPER_IFRAMES\nLOGOUT_RETURN\n"),
         ):
             with self.subTest(
                 logout_panel_enabled=panel, javascript_enabled=javascript
@@ -221,13 +222,14 @@ class TestVhostExtras(unittest.TestCase):
     def test_declared_networks_sit_between_the_helpers_and_the_panel(self):
         self.assertEqual(
             extra_configuration(["203.0.113.0/24"], True, True),
-            "HELPER_IFRAMES\nallow 203.0.113.0/24;\nLOGOUT_PANEL\nFIELD_LOCK\n",
+            "HELPER_IFRAMES\nLOGOUT_RETURN\nallow 203.0.113.0/24;\n"
+            "LOGOUT_PANEL\nFIELD_LOCK\n",
         )
 
     def test_declared_networks_without_the_panel_follow_the_helpers(self):
         self.assertEqual(
             extra_configuration(["203.0.113.0/24"], False, True),
-            "HELPER_IFRAMES\nallow 203.0.113.0/24;\nFIELD_LOCK\n",
+            "HELPER_IFRAMES\nLOGOUT_RETURN\nallow 203.0.113.0/24;\nFIELD_LOCK\n",
         )
 
 

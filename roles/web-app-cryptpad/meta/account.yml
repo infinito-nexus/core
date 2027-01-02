@@ -1,0 +1,6 @@
+---
+account_policy:
+  username_max_length: 64
+  username_pattern: .+
+  source: https://github.com/cryptpad/cryptpad/blob/2026.10.2/src/common/common-credential.js#L18-L19
+  agent_reachable: false

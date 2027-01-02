@@ -46,6 +46,8 @@ header_filter_by_lua_block {
             ngx.log(ngx.WARN, "upstream sent ", encoding, "-encoded markup, nothing gets injected")
         end
     end
+
+{% include 'roles/web-svc-logout/templates/session/issuer.lua.j2' %}
 }
 
 proxy_hide_header Content-Security-Policy;

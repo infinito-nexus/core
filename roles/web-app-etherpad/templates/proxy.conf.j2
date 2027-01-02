@@ -1,0 +1,54 @@
+{% set application_id = front_proxy_application_id | default(application_id) %}
+{% set domain = front_proxy_domain | default(domain) %}
+{% set sso_gated = lookup('sso', application_id, 'is_proxy_gated') %}
+{% set guests_enabled = lookup('config', application_id, 'services.etherpad.guests.enabled') | bool %}
+server
+{
+  server_name {{ domain }};
+  {% include 'roles/sys-svc-proxy/templates/cdn.conf.j2' %}
+  {% include 'roles/sys-svc-proxy/templates/headers/buffers.conf.j2' %}
+
+  {% if sso_gated %}
+    {% include 'roles/web-app-keycloak/templates/sso_proxy/endpoint.conf.j2' %}
+  {% endif %}
+
+  {% if sso_gated and guests_enabled %}
+  {% set sso_proxy_instance = lookup('sso', application_id, 'proxy_instances') | selectattr('network', 'equalto', domain | network_of) | first %}
+  location = /oauth2/auth-guest {
+    internal;
+    {{ lookup('proxy_pass', application_id, sso_proxy_instance.service, 'http', tail='/oauth2/auth', local_port=lookup('config', application_id, 'services.' ~ (application_id | entity_name) ~ '.ports.local.' ~ sso_proxy_instance.port_key), internal_port=lookup('config', 'web-app-keycloak', 'services.sso_proxy.ports.internal.http')) }}
+
+    {% include 'roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2' %}
+    {% include 'roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2' %}
+
+    {% include 'roles/sys-svc-proxy/templates/headers/forwarded_base.conf.j2' %}
+
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_intercept_errors on;
+    error_page 401 403 = @guest;
+  }
+
+  location @guest {
+    internal;
+    return 204;
+  }
+  {% endif %}
+
+  {% include 'roles/sys-front-inj-all/templates/server.conf.j2' %}
+
+  {% include 'roles/sys-front-tls/templates/nginx_ssl_header.j2' %}
+
+  {% set sso_open_location_extra_configuration %}
+  auth_request /oauth2/auth-guest;
+  auth_request_set $authrequest_username $upstream_http_x_auth_request_preferred_username;
+  auth_request_set $authrequest_groups $upstream_http_x_auth_request_groups;
+  auth_request_set $authrequest_claim_name $upstream_http_x_auth_request_name;
+  proxy_set_header X-Forwarded-Preferred-Username $authrequest_username;
+  proxy_set_header X-Forwarded-Groups $authrequest_groups;
+  proxy_set_header X-Forwarded-Name $authrequest_claim_name;
+  {% endset %}
+  {% include 'roles/sys-svc-proxy/templates/location/sso_acl.conf.j2' %}
+
+  {% include 'roles/web-app-prometheus/templates/nginx/locations.conf.j2' %}
+}

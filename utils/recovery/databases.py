@@ -444,7 +444,9 @@ def replay(
             ignore=(engine,),
         )
         for database in databases_in(cluster):
-            recovery_docker.assert_no_consumers(database, docker_host)
+            recovery_docker.assert_no_consumers(
+                database, docker_host, ignore=(engine,)
+            )
 
     for cluster in clusters:
         container = engine_of_cluster[cluster.path]

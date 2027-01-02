@@ -1,0 +1,78 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - usage
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-polis/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-polis/README.md
+  - purpose: notification
+    data:
+      - contact
+    basis: consent
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-polis/README.md
+storage:
+  - name: oidc.*
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/compdemocracy/polis/v2.55.1/client-admin/src/index.js
+  - name: participant_token_*
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/compdemocracy/polis/v2.55.1/client-participation/js/util/polisStorage.js
+  - name: participant_token_*
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/compdemocracy/polis/v2.55.1/client-participation/js/util/polisStorage.js
+  - name: polisStatement:*
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-polis/files/patch/sign-in.patch
+  - name: polis-client-errors-rate
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/compdemocracy/polis/v2.55.1/client-participation/js/util/clientErrorReporter.js
+  - name: theme-ui-color-mode
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/compdemocracy/polis/v2.55.1/client-admin/src/theme/index.js
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: none
+  reason: "Polis has no setting for legal links, the role takes the privacy page of the upstream project out, and the pages draw their footer after the shared script looked for a place; the platform bar carries the legal entries."

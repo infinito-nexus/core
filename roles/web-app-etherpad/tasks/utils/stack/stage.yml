@@ -1,0 +1,13 @@
+---
+- name: "🔌 Stage the sign-in plugin of '{{ application_id }}'"
+  stack_host_copy:
+    src: "javascript/ep_infinito_sso/"
+    dest: "{{ ETHERPAD_PLUGIN_DIR }}/"
+    mode: "0644"
+    directory_mode: "0755"
+
+- name: "📄 Render the settings of '{{ application_id }}'"
+  stack_host_template:
+    src: "settings.json.j2"
+    dest: "{{ [ETHERPAD_INSTANCE_DIR, 'settings.json'] | path_join }}"
+    mode: "0644"

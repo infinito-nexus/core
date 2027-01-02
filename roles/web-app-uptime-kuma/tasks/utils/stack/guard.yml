@@ -1,0 +1,12 @@
+---
+- name: "🛑 Refuse a status page with a wrong address or unknown hidden apps"
+  ansible.builtin.assert:
+    that:
+      - UPTIME_KUMA_STATUS_PAGE.slug is match('^[a-z0-9]+(-[a-z0-9]+)*$')
+      - UPTIME_KUMA_STATUS_PAGE.slug != 'heartbeat'
+      - UPTIME_KUMA_STATUS_PAGE.hidden | reject('in', lookup('applications')) | list | length == 0
+    fail_msg: >-
+      {{ application_id }}: services.uptime-kuma.status_page.slug must be of lowercase letters, digits and single
+      hyphens and not heartbeat, got {{ UPTIME_KUMA_STATUS_PAGE.slug }}; status_page.hidden may name only roles,
+      unknown: {{ UPTIME_KUMA_STATUS_PAGE.hidden | reject('in', lookup('applications')) | join(', ') }}
+    quiet: true

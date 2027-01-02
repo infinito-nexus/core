@@ -1,0 +1,6 @@
+---
+status_codes:
+  default: "{{ [200, 302, 301] if (lookup('config', 'web-app-etherpad', 'services.sso.enabled') | bool) else [401] }}"
+vhosts:
+  default:
+    location_extra_template: nginx/sso_proxy_header.conf.j2

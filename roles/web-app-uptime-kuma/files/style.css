@@ -1,0 +1,15 @@
+.badge.bg-primary {
+  background-color: var(--design-success) !important;
+  color: var(--design-on-success) !important;
+}
+.badge.bg-warning {
+  background-color: var(--design-warning) !important;
+  color: var(--design-on-warning) !important;
+}
+.badge.bg-danger {
+  background-color: var(--design-danger) !important;
+  color: var(--design-on-danger) !important;
+}
+.word {
+  color: var(--design-text-muted) !important;
+}

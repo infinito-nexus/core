@@ -1,0 +1,38 @@
+---
+- name: "📌 Take the stack host, where Matrix runs beside Compose and Swarm"
+  ansible.builtin.set_fact:
+    MATTERBRIDGE_MATRIX_HOST_NODE: "{{ STACK_HOST }}"
+    MATTERBRIDGE_MATRIX_LOCAL_CID: "{{ lookup('config', 'web-app-matrix', 'services.matrix.name') }}"
+
+- name: "🔍 Resolve the container of Synapse, where Matrix is a stack of its own"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  vars:
+    resolve_service_key: synapse
+    resolve_service_name: "{{ lookup('container_service', 'web-app-matrix', 'synapse') }}"
+    resolve_output_prefix: MATTERBRIDGE_MATRIX
+    resolve_compose_cid: "{{ lookup('container_address', 'web-app-matrix', 'synapse') }}"
+    resolve_converge_retries: 120
+    resolve_converge_delay: 5
+  when: MATTERBRIDGE_MATRIX_FLAVOR == 'compose'
+
+- name: "🔍 Resolve the network namespace of Synapse"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns.yml') }}"
+  vars:
+    netns_output_prefix: MATTERBRIDGE_MATRIX
+
+- name: "🩺 Ask Synapse whose token is stored"
+  ansible.builtin.include_tasks: request.yml
+  vars:
+    matterbridge_request_method: GET
+    matterbridge_request_path: /_matrix/client/v3/account/whoami
+    matterbridge_request_body: {}
+    matterbridge_request_token: "{{ MATTERBRIDGE_MATRIX_TOKEN }}"
+    matterbridge_request_status: [200, 401]
+    matterbridge_request_changed: false
+    matterbridge_request_result: matterbridge_matrix_session
+
+- name: "🛑 Refuse the account of a person"
+  ansible.builtin.include_tasks: as_admin.yml
+  vars:
+    matterbridge_admin_tasks: refuse_person.yml
+  when: not MATTERBRIDGE_MATRIX_SIGNED_IN | bool

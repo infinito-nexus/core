@@ -1,0 +1,12 @@
+---
+matterbridge-bot:
+  accounts: []
+  description: Name of the bot account of the bridge in both chats. The hyphen keeps it apart from people, because Keycloak accepts none in a username.
+platform_administrator: {}
+matterbridge:
+  username: matterbridge
+  uid: 10000
+  gid: 10000
+  scope: container
+  accounts: []
+  description: Runtime user of the bridge container; pinned, it owns no persisted data

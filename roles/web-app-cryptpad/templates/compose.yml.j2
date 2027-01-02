@@ -1,0 +1,21 @@
+{% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
+
+  {% set service_name = entity_name %}
+  {{ service_name }}:
+    {{ lookup('template', 'roles/sys-svc-container/templates/build.yml.j2') | indent(4) }}
+      args:
+        CRYPTPAD_BASE: "{{ CRYPTPAD_BASE_IMAGE }}"
+        CRYPTPAD_SSO_REPO_URL: "{{ CRYPTPAD_SSO_REPO_URL }}"
+        CRYPTPAD_SSO_COMMIT: "{{ CRYPTPAD_SSO_COMMIT }}"
+    {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
+    command: ["sh", "-c", "node config/first_start.js && exec npm start"]
+    {{ lookup('container_image', application_id, service_name, custom=True) }}
+    {{ lookup('compose_only', 'container_name', CRYPTPAD_CONTAINER) }}
+    {{ lookup('container_ports', [service_name, 'http', DOCKER_BIND_HOST]) | indent(4) }}
+    {{ lookup('container_healthcheck', service_name) | indent(4) }}
+    {{ lookup('container_volumes', service_name) | indent(4) }}
+    {{ lookup('container_extra_hosts') | indent(4) }}
+    {{ lookup('container_networks') | indent(4) }}
+
+{{ lookup('compose_volumes') }}
+{{ lookup('compose_networks') }}

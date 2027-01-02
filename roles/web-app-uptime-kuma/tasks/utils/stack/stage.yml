@@ -1,0 +1,14 @@
+---
+- name: "📄 Stage the two scripts that run inside {{ application_id }}"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
+  vars:
+    role_templates:
+      - src: "{{ lookup('path_absolute', 'roles/web-app-uptime-kuma/files/javascript/gate.js') }}"
+        dest: "{{ UPTIME_KUMA_GATE_FILE_HOST }}"
+        mode: "0444"
+        notify: []
+      - src: "{{ lookup('path_absolute', 'roles/web-app-uptime-kuma/files/javascript/reconcile.js') }}"
+        dest: "{{ UPTIME_KUMA_RECONCILE_FILE_HOST }}"
+        mode: "0444"
+        notify: []

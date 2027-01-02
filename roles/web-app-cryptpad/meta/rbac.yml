@@ -1,0 +1,4 @@
+---
+roles:
+  user:
+    description: May open CryptPad, keep own encrypted documents and work on shared ones

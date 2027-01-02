@@ -1,0 +1,138 @@
+html.pad,
+html:has(> body > .body),
+.toolbar,
+.popup-content,
+#pad_title,
+#editorcontainerbox,
+#sidediv,
+#outerdocbody iframe,
+#innerdocbody,
+#chatbox {
+  --primary-color: var(--design-primary) !important;
+  --text-color: var(--design-text) !important;
+  --text-soft-color: var(--design-text-muted) !important;
+  --border-color: var(--design-border) !important;
+  --bg-color: var(--design-surface-2) !important;
+  --bg-soft-color: var(--design-surface-3) !important;
+  --ep-color: var(--design-primary) !important;
+  --muted-text: var(--design-text-muted) !important;
+  --muted-border: var(--design-border-strong) !important;
+  --muted-background: var(--design-surface-3) !important;
+  --etherpad-border: var(--design-border) !important;
+}
+#editorcontainerbox {
+  --bg-color: var(--design-surface-1) !important;
+}
+#online_count {
+  background: var(--design-surface-2);
+  border-radius: var(--design-radius-sm);
+  color: var(--design-text);
+}
+#titlelabel {
+  color: var(--design-link);
+}
+.editorloadingbox-message {
+  color: var(--design-text-muted);
+}
+.gritter-item:not(.error, .chat-gritter-msg) .popup-content,
+.gritter-item:not(.error, .chat-gritter-msg) .gritter-close .buttonicon {
+  color: var(--design-on-primary);
+}
+body:has(> .body) {
+  background: var(--design-surface-1);
+  color: var(--design-text);
+}
+.btn-primary {
+  color: var(--design-on-primary);
+}
+.btn-secondary,
+.btn-secondary:not(:disabled):not(:hover) {
+  border-color: var(--design-link);
+  color: var(--design-link);
+}
+.body {
+  background: var(--design-surface-1);
+}
+.body #wrapper,
+.pad-datalist,
+#settings-dialog {
+  background: var(--design-surface-2);
+  border-color: var(--design-border);
+  color: var(--design-text);
+}
+.pad-datalist h2 {
+  border-bottom-color: var(--design-border);
+}
+#label {
+  color: var(--design-text);
+}
+#padname,
+#codeInput {
+  background: var(--design-surface-1);
+  color: var(--design-text);
+}
+#button,
+#inner > button {
+  background: var(--design-surface-2);
+  color: var(--design-text);
+}
+#button:hover,
+#inner > button:hover {
+  background: var(--design-surface-hover);
+}
+#go2Name [type="submit"],
+#transferSessionButton {
+  background: var(--design-primary);
+  color: var(--design-on-primary);
+}
+#go2Name [type="submit"]:hover,
+#transferSessionButton:not(:disabled):hover {
+  background: var(--design-primary-hover);
+}
+#padname:focus-visible,
+#codeInput:focus-visible,
+#button:focus-visible,
+#go2Name [type="submit"]:focus-visible,
+.settings-button:focus-visible {
+  outline: 2px solid var(--design-link);
+  outline-offset: 2px;
+}
+.logo-box {
+  background: var(--design-primary);
+}
+.logo-box svg {
+  color: var(--design-on-primary);
+}
+.recent-pad:hover {
+  background: var(--design-surface-hover);
+}
+.recent-pad:hover a {
+  color: var(--design-text);
+}
+#logout {
+  color: var(--design-link);
+}
+#logout:focus {
+  background: var(--design-surface-3);
+}
+.toolbar #logout {
+  padding: 0 var(--design-space-4);
+}
+.mobile-layout .toolbar ul.menu_right > li:has(#logout),
+.mobile-layout .toolbar ul.menu_right > li #logout {
+  margin-left: 0;
+}
+.mobile-layout .toolbar ul.menu_right > li #logout {
+  padding: 0 var(--design-space-1);
+}
+@media (max-width: 345px) {
+  .mobile-layout .toolbar ul.menu_right > li {
+    margin-right: 0;
+  }
+}
+.body #logout {
+  display: block;
+  margin: 0 auto var(--design-space-4);
+  padding: var(--design-space-2);
+  width: fit-content;
+}

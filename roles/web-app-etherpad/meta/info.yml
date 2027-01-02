@@ -1,0 +1,5 @@
+---
+# nocheck: info-media  the project publishes no demo video of its own
+logo:
+  class: fa-solid fa-pen-nib
+homepage: https://etherpad.org/

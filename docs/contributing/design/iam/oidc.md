@@ -27,6 +27,8 @@ The keys consumers care about:
 | `OIDC.CLIENT.TOKEN_URL` | Token endpoint |
 | `OIDC.CLIENT.USER_INFO_URL` | Userinfo endpoint |
 | `OIDC.CLIENT.LOGOUT_URL` | RP-initiated logout endpoint |
+| `OIDC.CLIENT.LOGOUT_RETURN_URL` | Prefix of the issuer paths that lead a logout back to the conductor of a network; the network name follows, for example `/infinito/logout-return/tor`, see [network_modes.md](../network_modes.md#logout-across-networks) |
+| `OIDC.CLIENT.LOGOUT_RETURN_DASHBOARD_URL` | Prefix of the issuer paths that lead a logout back to the dashboard of a network; the network name follows, for example `/infinito/logout-return/dashboard/tor` |
 | `OIDC.CLIENT.CERTS` | JWKS endpoint, equal to discovery `jwks_uri` |
 | `OIDC.CLIENT.ACCOUNT.URL` | User self-service console root |
 | `OIDC.CLIENT.ACCOUNT.PROFILE_URL` | Personal-info section deep link |

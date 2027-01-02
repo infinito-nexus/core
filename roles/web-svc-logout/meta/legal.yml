@@ -2,10 +2,31 @@ processing:
   - purpose: authentication
     data: [technical]
     basis: legitimate_interests
-    retention: request
+    retention: session
     recipients: []
     evidence: https://github.com/kevinveenbirkenbach/universal-logout/blob/v1.6.0/app.py
-storage: []
+storage:
+  - name: infinito_sso_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: roles/web-svc-logout/README.md
+  - name: __Host-infinito_sso_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: roles/web-svc-logout/README.md
+  - name: infinito_sso_watched
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: years_2
+    party: instance
+    evidence: roles/web-svc-logout/README.md
 external_hosts:
   - host: cdn.jsdelivr.net
     purpose: operation

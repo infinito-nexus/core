@@ -1,0 +1,22 @@
+---
+# Param: matterbridge_login_username - localpart of the account
+# Param: matterbridge_login_password - its password
+# Param: matterbridge_login_device   - device id the access token belongs to
+# Param: matterbridge_login_result   - name of the fact that receives the answer
+- name: "🔑 Sign {{ matterbridge_login_username }} in"
+  ansible.builtin.include_tasks: request.yml
+  vars:
+    matterbridge_request_method: POST
+    matterbridge_request_path: /_matrix/client/v3/login
+    matterbridge_request_body:
+      type: m.login.password
+      identifier:
+        type: m.id.user
+        user: "{{ matterbridge_login_username }}"
+      password: "{{ matterbridge_login_password }}"
+      device_id: "{{ matterbridge_login_device }}"
+      initial_device_display_name: "{{ matterbridge_login_device }}"
+    matterbridge_request_token: ''
+    matterbridge_request_status: [200]
+    matterbridge_request_changed: false
+    matterbridge_request_result: "{{ matterbridge_login_result }}"
