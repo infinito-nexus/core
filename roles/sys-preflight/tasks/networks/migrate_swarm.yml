@@ -19,15 +19,20 @@
 
 - name: "🧮 Pick the moved networks, the deploy entities and the bridges to replace"
   ansible.builtin.set_fact:
-    preflight_migrate_networks: "{{ lookup('network_ownership', preflight_networks, group_names).relocatable }}"
+    preflight_migrate_ownership: "{{ lookup('network_ownership', preflight_networks, group_names) }}"
     preflight_migrate_entities: "{{ lookup('deploy_entities', group_names) }}"
     preflight_swarm_gateways: "{{ groups['svc-swarm-node'] | preflight_swarm_gateway_plan(hostvars, NETWORK_IPV6_ACTIVE) }}"
+
+- name: "🔍 Read the services of the swarm and the networks they borrow"
+  ansible.builtin.include_tasks: networks/migrate_swarm/services.yml
+  when: inventory_hostname == STACK_HOST
 
 - name: "🧮 Sort the networks the migration empties on this host"
   ansible.builtin.set_fact:
     preflight_swarm_moves: >-
       {{ preflight_networks
-         | preflight_swarm_networks(preflight_migrate_networks,
+         | preflight_swarm_networks((preflight_migrate_ownership.relocatable | list)
+                                    + hostvars[STACK_HOST].preflight_swarm_borrowed,
                                     inventory_hostname in preflight_swarm_gateways.remove) }}
 
 - name: "🔍 List the containers on each network the migration empties on this host"
@@ -88,6 +93,23 @@
     - name: "🧮 Plan the swarm stacks the migration stops"
       ansible.builtin.include_tasks: networks/migrate_swarm/plan.yml
 
+    - name: "💾 Keep the moved networks and the services the migration removes"
+      ansible.builtin.script:
+        cmd: >-
+          {{ lookup('path_absolute', 'roles/sys-preflight/files/python/swarm_services.py') }}
+          --state {{ SYS_PREFLIGHT_SWARM_STATE | quote }}
+          save
+          --moves {{ preflight_swarm_subnets | to_json | quote }}
+          {{ preflight_swarm_plan.services | map('quote') | join(' ') }}
+      changed_when: false
+      vars:
+        preflight_swarm_subnets: >-
+          {{ preflight_migrate_ownership.relocatable
+             | combine(preflight_migrate_ownership.borrowed)
+             | dict2items
+             | selectattr('key', 'in', preflight_swarm_moves.swarm)
+             | items2dict }}
+
     - name: "🛑 Remove the swarm services the migration stops and keep their volumes"
       ansible.builtin.command:
         argv: "{{ ['container', 'service', 'rm'] + preflight_swarm_plan.services }}"
@@ -132,7 +154,7 @@
   register: preflight_migrate_remaining
   changed_when: false
 
-- name: "🗑️ Remove the moved swarm networks so the deploy recreates them on their subnet"
+- name: "🗑️ Remove the moved swarm networks from their old subnet"
   ansible.builtin.command:
     argv: [container, network, rm, "{{ preflight_migrate_network }}"]
   register: preflight_swarm_network_rm
@@ -155,3 +177,13 @@
 
 - name: "🌉 Give every swarm node a {{ SWARM_GWBRIDGE }} of the selected flavor"
   ansible.builtin.include_tasks: networks/migrate_swarm/gateway.yml
+
+- name: "▶️ Create the kept networks on their subnet and bring the services back"
+  ansible.builtin.script:
+    cmd: >-
+      {{ lookup('path_absolute', 'roles/sys-preflight/files/python/swarm_services.py') }}
+      --state {{ SYS_PREFLIGHT_SWARM_STATE | quote }}
+      restore
+      --wait {{ lookup('timeout', 1200) | int }}
+    removes: "{{ SYS_PREFLIGHT_SWARM_STATE }}"
+  changed_when: true
