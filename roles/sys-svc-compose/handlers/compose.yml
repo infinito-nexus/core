@@ -127,7 +127,9 @@
     compose up -d --force-recreate --remove-orphans
   register: dc_up
   changed_when: true
-  timeout: "{{ lookup('timeout', 1800) | int }}"
+  timeout: "{{ lookup('timeout', 1800 + (lookup('config', lookup('database', application_id, 'id'),
+    'services.' ~ lookup('database', application_id, 'type') ~ '.upgrade.switch_seconds')
+    if lookup('database', application_id, 'local') | bool else 0)) | int }}"
   environment:
     COMPOSE_PARALLEL_LIMIT: "{{ '4' if (DOCKER_IN_CONTAINER | bool) else omit }}"
   args:

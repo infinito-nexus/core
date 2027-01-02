@@ -16,7 +16,7 @@
   changed_when: docker_swarm_init_result.rc == 0
 
 - name: "🔍 Read how often the nodes report to the manager"
-  ansible.builtin.command: container info --format '{{ "{{" }}.Swarm.Cluster.Spec.Dispatcher.HeartbeatPeriod{{ "}}" }}'
+  ansible.builtin.command: container info --format '{{ "{{" }}.Swarm.Cluster.Spec.Dispatcher.HeartbeatPeriod.Nanoseconds{{ "}}" }}'
   register: docker_swarm_heartbeat
   changed_when: false
 

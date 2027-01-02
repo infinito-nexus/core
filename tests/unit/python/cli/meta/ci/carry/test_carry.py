@@ -63,6 +63,37 @@ applications:
         mesh_private_key: {_vault(10)}"""
 
 
+KEYCLOAK = """\
+applications:
+  web-app-keycloak:
+    services:
+      keycloak:
+        email:
+          policy: mailbox
+          switch: false
+          secondary_required: true
+"""
+
+
+def _carried_email(applications: dict) -> dict | None:
+    """
+    Args:
+        applications: applications the tree under test knows.
+
+    Returns:
+        the email settings of Keycloak left after the carry, None without the
+        application.
+    """
+    with tempfile.TemporaryDirectory() as raw:
+        host_vars = Path(raw) / "host_vars" / "localhost.yml"
+        host_vars.parent.mkdir()
+        host_vars.write_text(KEYCLOAK, encoding="utf-8")
+        carry(Path(raw), applications, USERS)
+        document = load_document(host_vars)
+    keycloak = (document.get("applications") or {}).get("web-app-keycloak")
+    return keycloak and dict(keycloak["services"]["keycloak"]["email"])
+
+
 def _tree(root: Path) -> Path:
     """Args:
         root: directory the stand-in baseline inventory tree lands in.
@@ -180,6 +211,15 @@ class TestCarry(unittest.TestCase):
         self.assertNotIn(
             "meshes", document["applications"]["svc-net-wireguard"]["networks"]
         )
+
+    def test_the_email_policy_the_realm_holds_survives(self) -> None:
+        self.assertEqual(
+            {"policy": "mailbox", "switch": False},
+            _carried_email({"web-app-keycloak": {}}),
+        )
+
+    def test_negative_control_an_unknown_keycloak_carries_no_policy(self) -> None:
+        self.assertIsNone(_carried_email({}))
 
     def test_main_refuses_a_missing_tree(self) -> None:
         with (
