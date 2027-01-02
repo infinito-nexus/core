@@ -495,7 +495,9 @@ class TestBuildUrlsFromNginxConfs(unittest.TestCase):
 
 
 class TestBuildDockerCmd(unittest.TestCase):
-    def test_build_docker_cmd_defaults_to_host_network_and_root_user(self) -> None:
+    def test_build_docker_cmd_defaults_to_host_network_and_the_user_of_the_image(
+        self,
+    ) -> None:
         cmd = script.build_docker_cmd(
             image="ghcr.io/kevinveenbirkenbach/csp-checker:stable",
             urls=["http://example.com/"],
@@ -505,9 +507,7 @@ class TestBuildDockerCmd(unittest.TestCase):
 
         self.assertEqual(cmd[0:3], ["container", "run", "--rm"])
 
-        self.assertIn("--user", cmd)
-        uidx = cmd.index("--user")
-        self.assertEqual(cmd[uidx + 1], "0:0")
+        self.assertNotIn("--user", cmd)
 
         self.assertIn("--network", cmd)
         nidx = cmd.index("--network")
@@ -527,9 +527,7 @@ class TestBuildDockerCmd(unittest.TestCase):
 
         self.assertEqual(cmd[0:3], ["container", "run", "--rm"])
 
-        self.assertIn("--user", cmd)
-        uidx = cmd.index("--user")
-        self.assertEqual(cmd[uidx + 1], "0:0")
+        self.assertNotIn("--user", cmd)
 
         self.assertNotIn("--network", cmd)
         self.assertNotIn("host", cmd)
@@ -591,9 +589,7 @@ class TestRunChecker(unittest.TestCase):
 
         self.assertEqual(run_call.args[0][0:3], ["container", "run", "--rm"])
 
-        self.assertIn("--user", run_call.args[0])
-        uidx = run_call.args[0].index("--user")
-        self.assertEqual(run_call.args[0][uidx + 1], "0:0")
+        self.assertNotIn("--user", run_call.args[0])
 
     @patch("script.subprocess.run")
     def test_run_checker_returns_127_if_run_missing(self, mock_run: MagicMock) -> None:

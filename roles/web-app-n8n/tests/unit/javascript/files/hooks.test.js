@@ -145,10 +145,10 @@ for (const [secret, stamp] of [['', ''], [null, null], [null, '']]) {
     })
 }
 
-for (const url of ['/home/workflows', '/webhook/any']) {
-    test(`the secret reaches neither the handlers of ${url} nor the environment`, async () => {
+for (const url of ['/home/workflows', '/webhook/any', '/webhook-test/any', '/form/any']) {
+    test(`neither the secret nor the identity reaches the handlers of ${url}`, async () => {
         const { headers } = await signIn([], [], VERIFIED, { url })
-        assert.ok(!headers.includes(STAMP_HEADER))
+        assert.deepEqual(headers, ['accept'])
         assert.equal(process.env.SSO_PROXY_SECRET, undefined)
     })
 }

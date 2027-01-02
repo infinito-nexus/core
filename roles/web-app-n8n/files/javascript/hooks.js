@@ -12,8 +12,9 @@
  *
  * Security: the identity headers count only together with the secret of
  * SSO_PROXY_SECRET in X-Infinito-Sso-Proxy, which only the gated openresty
- * location sends. The first middleware drops the identity of a request without
- * it, and the secret itself from every request, so no workflow receives it.
+ * location sends. The first middleware takes the secret and the identity out of
+ * every request and hands the identity of a request with the secret to the
+ * sign-in alone.
  * Openresty stays the trust boundary: every front-proxy
  * location blanks a client-supplied identity through
  * roles/sys-svc-proxy/templates/headers/untrusted_identity_strips.conf.j2,
@@ -102,12 +103,16 @@ module.exports = {
           'x-forwarded-groups',
           'x-forwarded-access-token',
         ];
+        const identities = new WeakMap();
         const stampLayer = new Layer('/', { strict: false, end: false }, (req, _res, next) => {
           const stamp = headerValue(req.headers[stampHeader]);
           delete req.headers[stampHeader];
-          if (!timingSafeEqual(digest(stamp), proxyDigest)) {
-            identityHeaders.forEach((name) => delete req.headers[name]);
-          }
+          const identity = {};
+          identityHeaders.forEach((name) => {
+            identity[name] = headerValue(req.headers[name]);
+            delete req.headers[name];
+          });
+          if (timingSafeEqual(digest(stamp), proxyDigest)) identities.set(req, identity);
           next();
         });
 
@@ -127,9 +132,10 @@ module.exports = {
 
             // Read email from the trusted header, and optional given/family
             // names from the trusted access token forwarded alongside it.
-            const userEmail = headerValue(req.headers[headerName.toLowerCase()]);
-            const username = headerValue(req.headers['x-forwarded-preferred-username']);
-            const accessToken = headerValue(req.headers['x-forwarded-access-token']);
+            const identity = identities.get(req) || {};
+            const userEmail = identity[headerName.toLowerCase()];
+            const username = identity['x-forwarded-preferred-username'];
+            const accessToken = identity['x-forwarded-access-token'];
             let claims = {};
 
             if (accessToken) {
