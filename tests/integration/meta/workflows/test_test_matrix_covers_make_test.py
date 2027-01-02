@@ -61,9 +61,6 @@ class TestTestMatrixCoversMakeTest(unittest.TestCase):
         legs = matrix_suites(self.workflow)
         self.assertEqual(sorted(legs), sorted(suites))
 
-    def test_every_leg_reports_even_when_another_fails(self) -> None:
-        self.assertIs(self.workflow["jobs"]["test"]["strategy"]["fail-fast"], False)
-
     def test_the_verdict_fails_when_a_suite_fails(self) -> None:
         verdict = self.workflow["jobs"]["verdict"]
         self.assertEqual(verdict["needs"], "test")

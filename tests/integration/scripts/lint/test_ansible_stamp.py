@@ -21,6 +21,8 @@ LIBRARY = PROJECT_ROOT / "scripts" / "lint" / "ansible" / "stamp.sh"
 FIXTURES = Path(__file__).parent / "fixtures" / "ansible_stamp"
 CALL = FIXTURES / "call.sh"
 DEMO_TASKS = f"roles/web-app-demo/{ROLE_FILE_TASKS_MAIN}"
+ROLE_PLUGIN = "roles/web-app-demo/filter_plugins/demo.py"
+ROLE_PLUGIN_TEST = "roles/web-app-demo/tests/unit/python/filter_plugins/test_demo.py"
 VERSIONS = FIXTURES / "versions.sh"
 VERSIONS_BUMPED = FIXTURES / "versions_bumped.sh"
 VERSIONS_UNREADABLE = FIXTURES / "versions_unreadable.sh"
@@ -34,14 +36,8 @@ class TestAnsibleLintStamp(unittest.TestCase):
         self.tree = base / "tree"
         self.bin = base / "bin"
         self.home = base / "home"
-        for directory in (
-            self.tree / "roles" / "web-app-demo" / "tasks",
-            self.tree / "plugins" / "filter",
-            self.tree / "docs",
-            self.bin,
-            self.home,
-        ):
-            directory.mkdir(parents=True)
+        for directory in (self.bin, self.home):
+            directory.mkdir()
         self._write(DEMO_TASKS, "- name: demo\n")
         self._write("plugins/filter/demo.py", "VALUE = 1\n")
         self._write(".ansible-lint", "profile: min\n")
@@ -53,7 +49,9 @@ class TestAnsibleLintStamp(unittest.TestCase):
         lint.chmod(0o755)
 
     def _write(self, relative: str, content: str) -> None:
-        (self.tree / relative).write_text(content)
+        path = self.tree / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
 
     def _tool(self, fixture: Path) -> None:
         shutil.copyfile(fixture, self.interpreter)
@@ -100,6 +98,7 @@ class TestAnsibleLintStamp(unittest.TestCase):
             "yaml": lambda: self._write(DEMO_TASKS, "- name: changed\n"),
             "config": lambda: self._write(".ansible-lint", "profile: basic\n"),
             "plugin": lambda: self._write("plugins/filter/demo.py", "VALUE = 3\n"),
+            "role plugin": lambda: self._write(ROLE_PLUGIN, "VALUE = 3\n"),
             "tool": lambda: self._tool(VERSIONS_BUMPED),
         }
         for name, change in changes.items():
@@ -110,8 +109,10 @@ class TestAnsibleLintStamp(unittest.TestCase):
 
     def test_a_file_ansible_lint_never_reads_keeps_the_fingerprint(self) -> None:
         before = self._fingerprint("all")
-        self._write("docs/README.md", "# Changed\n")
-        self.assertEqual(self._fingerprint("all"), before)
+        for relative in ("docs/README.md", ROLE_PLUGIN_TEST):
+            with self.subTest(file=relative):
+                self._write(relative, "# Changed\n")
+                self.assertEqual(self._fingerprint("all"), before)
 
     def test_the_scope_and_the_linted_files_are_part_of_the_fingerprint(self) -> None:
         full = self._fingerprint("all")

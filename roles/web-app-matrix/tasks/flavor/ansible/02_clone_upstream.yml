@@ -12,3 +12,7 @@
     version: "{{ lookup('config', application_id, 'services.matrix.upstream.ref') }}"
     force: false
     update: true
+  register: matrix_mdad_clone
+  until: matrix_mdad_clone is succeeded
+  retries: 3
+  delay: 10

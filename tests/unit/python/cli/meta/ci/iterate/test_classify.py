@@ -117,9 +117,16 @@ class TestNonRolePaths(unittest.TestCase):
             (change.effect, change.tests), (subject.TESTS, ("tests/utils",))
         )
 
-    def test_test_fixture_runs_its_directory(self) -> None:
-        change = _run("tests/unit/python/x/fixture.yml", OLD, NEW)
-        self.assertEqual(change.tests, ("tests/unit/python/x",))
+    def test_test_file_no_import_can_name_runs_its_directory_as_well(self) -> None:
+        naming = "tests/unit/python/x/test_a.py"
+        for path in (
+            "tests/unit/python/x/fixture.yml",
+            "roles/web-app-a/tests/unit/python/_render.py",
+            "roles/web-app-a/tests/unit/php/files/FooTest.php",
+        ):
+            with self.subTest(path=path):
+                change = _run(path, OLD, NEW, _Index(Reach(tests={naming})))
+                self.assertEqual(set(change.tests), {naming, path.rpartition("/")[0]})
 
     def test_document_reaches_nothing(self) -> None:
         self.assertEqual(_run("docs/a.md", None, None).effect, subject.NONE)

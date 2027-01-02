@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
-SPEC_GLOB = "*/files/playwright/*.js"
+SPEC_GLOB = "*/tests/e2e/playwright/*.js"
 
 
 class Triggered(NamedTuple):
@@ -56,7 +56,7 @@ def specs_by_role(roles_dir: Path) -> dict[str, list[str]]:
     """Return ``{role: [spec file name, ...]}`` for every role shipping specs."""
     found: dict[str, list[str]] = {}
     for path in sorted(roles_dir.glob(SPEC_GLOB)):
-        found.setdefault(path.parts[-4], []).append(path.name)
+        found.setdefault(path.relative_to(roles_dir).parts[0], []).append(path.name)
     return found
 
 

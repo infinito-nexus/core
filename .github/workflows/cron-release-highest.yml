@@ -24,6 +24,7 @@ jobs:
       contents: read
       packages: read
       actions: write
+      checks: read
 
     steps:
       - name: ⬇️ Checkout repository (with tags)
@@ -60,6 +61,7 @@ jobs:
           OWNER: ${{ steps.vars.outputs.owner }}
           REPO_PREFIX: ${{ steps.vars.outputs.repo_prefix }}
           INFINITO_DISTROS: ${{ steps.vars.outputs.distros }}
+          WITHDRAWN_RELEASE_TAGS: ${{ vars.WITHDRAWN_RELEASE_TAGS }}
         run: |
           set -euo pipefail
           tag="$(scripts/meta/resolve/missing/highest_release_tag.sh)"
@@ -74,8 +76,16 @@ jobs:
           fi
           ./scripts/install/apt.sh gh
 
-      - name: ⚡ Trigger release workflow for missing tag
+      - name: 🧪 Ask for a green pipeline of the tag
+        id: proof
         if: ${{ steps.pick.outputs.tag != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.pick.outputs.tag }}
+        run: scripts/github/release/proven.sh
+
+      - name: ⚡ Trigger release workflow for missing tag
+        if: ${{ steps.proof.outputs.proven == 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.pick.outputs.tag }}

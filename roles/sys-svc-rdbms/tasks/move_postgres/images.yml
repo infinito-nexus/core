@@ -1,0 +1,65 @@
+---
+- name: "🖼️ For '{{ _database_consumer_id }}': Name the images of both majors"
+  ansible.builtin.set_fact:
+    _move_versions:
+      - "{{ _move.old_version }}"
+      - "{{ _dedicated_database.pinned }}"
+    _move_images:
+      - "{{ _move_image_name }}:{{ _move.old_version }}"
+      - "{{ _move_image_name }}:{{ _dedicated_database.pinned }}"
+  changed_when: false
+  vars:
+    _move_image_name: "{{ (_database_consumer_id | entity_name ~ '-database-move') if _move.libraries else _move.image }}"
+
+- name: "🖼️ For '{{ _database_consumer_id }}': Use the published images"
+  when: (_move.libraries | length) == 0
+  block:
+    - name: "🔍 For '{{ _database_consumer_id }}': Look for both images on the node"
+      ansible.builtin.command:
+        argv: [container, image, inspect, --format, "{{ '{{' }} .Id {{ '}}' }}", "{{ _move_image }}"]
+      register: _move_found_images
+      changed_when: false
+      failed_when:
+        - _move_found_images.rc != 0
+        - "'no such image' not in (_move_found_images.stderr | lower)"
+      loop: "{{ _move_images }}"
+      loop_control:
+        loop_var: _move_image
+      delegate_to: "{{ _dedicated_data.host }}"
+
+    - name: "📥 For '{{ _database_consumer_id }}': Pull the image the node lacks"
+      ansible.builtin.command:
+        argv: [container, pull, "{{ _move_missing._move_image }}"]
+      register: _move_pull
+      changed_when: true
+      retries: 3
+      delay: 30
+      until: _move_pull is succeeded
+      timeout: "{{ lookup('timeout', 3600) | int }}"
+      loop: "{{ _move_found_images.results | rejectattr('rc', 'equalto', 0) | list }}"
+      loop_control:
+        loop_var: _move_missing
+        label: "{{ _move_missing._move_image }}"
+      delegate_to: "{{ _dedicated_data.host }}"
+
+- name: "🔨 For '{{ _database_consumer_id }}': Build both majors with its libraries"
+  ansible.builtin.command:
+    argv: [container, build, --tag, "{{ _move_images[_move_index] }}", "-"]
+    stdin: "{{ lookup('ansible.builtin.template', lookup('path_absolute', 'roles/svc-db-postgres/templates/Dockerfile.j2')) }}"
+  register: _move_build
+  changed_when: true
+  retries: 3
+  delay: 30
+  until: _move_build is succeeded
+  timeout: "{{ lookup('timeout', 3600) | int }}"
+  loop: "{{ _move_versions }}"
+  loop_control:
+    loop_var: _move_version
+    index_var: _move_index
+  delegate_to: "{{ _dedicated_data.host }}"
+  when: (_move.libraries | length) > 0
+  vars:
+    POSTGRES_IMAGE: "{{ _move.image }}"
+    POSTGRES_VERSION: "{{ _move_version }}"
+    POSTGRES_VERSION_MAJOR: "{{ _move_version | regex_replace('^([0-9]+).*', '\\1') }}"
+    POSTGRES_LIBRARIES: "{{ _move.libraries }}"

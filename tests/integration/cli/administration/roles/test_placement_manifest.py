@@ -29,6 +29,7 @@ from ._fixtures import (
     git,
     inventory,
     local_role,
+    official_entry,
     role_repo,
     roles_dir,
     write,
@@ -231,23 +232,9 @@ class TestOfficialRolePull(_ManifestFixture, unittest.TestCase):
         self.addCleanup(redirect.stop)
 
     def list_official(self, bundled: bool, commit: str | None = None) -> None:
-        entry = {
-            "url": OFFICIAL_URL,
-            "version": "v1.0.0",
-            "commit": commit or self.official_commit,
-            "path": f"roles/{OFFICIAL}",
-            "description": "Demo.",
-            "infinito": {"version": "v17.0.0", "commit": "a" * 40},
-            "license": "MIT",
-            "maintainer": "acme",
-            "status": "verified",
-            "verified": {
-                "run": "https://github.example/acme/i8-role-demo/actions/runs/1",
-                "at": "2026-12-16",
-                "jobs_sha256": "b" * 64,
-            },
-            "bundled": bundled,
-        }
+        entry = official_entry(
+            OFFICIAL, OFFICIAL_URL, commit or self.official_commit, bundled
+        )
         manifest = self.roles.parent / MANIFEST_FILE
         manifest.unlink(missing_ok=True)
         write(manifest, json.dumps({OFFICIAL: entry}))

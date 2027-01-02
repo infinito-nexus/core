@@ -10,4 +10,4 @@ update:
   upstream_id: docker_manager
 config:
   repository: https://github.com/discourse/docker_manager.git
-  ref: f02629770bdfcdfd220d4705fc571385388bbd7d # nocheck: rolling -- commit pin following the default branch tip, no release tag contains it
+  ref: 4bbb1d9a4fc0076faccb342d300178aef2561b8c # nocheck: rolling -- commit pin following the default branch tip, no release tag contains it

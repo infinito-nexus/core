@@ -1,0 +1,4 @@
+{% include 'roles/sys-svc-container/templates/env.j2' %}
+
+WORKSPACE_CONTAINER={{ NOD_WORKSPACE_CONTAINER | dotenv_quote }}
+BROWSER_CONTAINER={{ NOD_BROWSER_CONTAINER | dotenv_quote }}

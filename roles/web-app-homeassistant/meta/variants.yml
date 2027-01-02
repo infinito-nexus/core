@@ -4,14 +4,17 @@
 
 - services:
     docs:
-      enabled: true
-      shared: true
+      enabled: false
+      shared: false
     container_backup:
       enabled: true
     dashboard:
       enabled: true
       shared: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     ldap:
@@ -37,8 +40,8 @@
       shared: false
 - services:
     docs:
-      enabled: false
-      shared: false
+      enabled: true
+      shared: true
     container_backup:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -46,6 +49,9 @@
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
     design:
+      enabled: false
+      shared: false
+    menu:
       enabled: false
       shared: false
     ldap:

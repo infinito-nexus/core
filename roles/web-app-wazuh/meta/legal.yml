@@ -1,0 +1,35 @@
+---
+processing:
+  - purpose: security
+    data:
+      - technical
+      - device
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-wazuh/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: legitimate_interests
+    retention: session
+    recipients: []
+    evidence: roles/web-app-wazuh/README.md
+storage:
+  - name: security_authentication
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-wazuh/README.md
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "With single sign-on the dashboard sends every page request without a session to the identity provider at once, read in https://raw.githubusercontent.com/wazuh/wazuh-security-dashboards-plugin/v5.0.0/server/auth/types/openid/openid_auth.ts, so the first page is the sign-in page and never a page of Wazuh; the platform bar carries the legal entries."

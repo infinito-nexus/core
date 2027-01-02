@@ -66,6 +66,100 @@ class TestPullRequestRefusals(unittest.TestCase):
         self.assertEqual(refusals, ["base branch is release, not main"])
 
 
+class TestPushRefusals(unittest.TestCase):
+    SHA = "d" * 40
+    BOT = "dependabot[bot]"
+
+    def refusals(self, *pushes, first="branch_creation"):
+        kinds = [first, *["push"] * len(pushes)]
+        recorded = [
+            {"activity_type": kind, "actor": actor, "after": after}
+            for kind, (actor, after) in zip(kinds, pushes, strict=False)
+        ]
+        return gate.push_refusals(recorded, self.BOT, self.SHA)
+
+    def test_a_branch_only_the_bot_pushed_to_passes(self):
+        self.assertEqual(self.refusals((self.BOT, "e" * 40), (self.BOT, self.SHA)), [])
+
+    def test_an_earlier_push_of_somebody_else_is_refused(self):
+        self.assertEqual(
+            self.refusals(("octocat", "e" * 40), (self.BOT, self.SHA)),
+            [f"octocat pushed to the branch of {self.BOT}"],
+        )
+
+    def test_every_other_account_is_named_once_also_a_deleted_one(self):
+        self.assertEqual(
+            self.refusals(
+                (None, "e" * 40), ("octocat", "f" * 40), ("octocat", self.SHA)
+            ),
+            [
+                f"None pushed to the branch of {self.BOT}",
+                f"octocat pushed to the branch of {self.BOT}",
+            ],
+        )
+
+    def test_a_record_that_starts_after_the_creation_is_refused(self):
+        self.assertEqual(
+            self.refusals((self.BOT, self.SHA), first="push"),
+            ["the creation of the branch is not recorded"],
+        )
+
+    def test_an_empty_record_is_refused(self):
+        self.assertEqual(len(self.refusals()), 2)
+
+    def test_a_head_without_a_recorded_push_is_refused(self):
+        self.assertEqual(
+            self.refusals((self.BOT, "e" * 40)),
+            [f"no recorded push put {self.SHA} on the branch"],
+        )
+
+
+class TestAncestryRefusals(unittest.TestCase):
+    HEAD = "d" * 40
+    UPDATE = "e" * 40
+    OTHER = "c" * 40
+    MAIN = "f" * 40
+
+    def refusals(self, *commits, total=None):
+        listed = [
+            {
+                "sha": sha,
+                "parents": list(parents),
+                "total": len(commits) if total is None else total,
+            }
+            for sha, *parents in commits
+        ]
+        return gate.ancestry_refusals(listed, self.HEAD, "main")
+
+    def test_a_merge_of_the_default_branch_passes(self):
+        self.assertEqual(
+            self.refusals(
+                (self.UPDATE, self.MAIN), (self.HEAD, self.UPDATE, self.MAIN)
+            ),
+            [],
+        )
+
+    def test_a_merge_of_another_branch_below_the_head_is_refused(self):
+        merged = "b" * 40
+        self.assertEqual(
+            self.refusals(
+                (self.UPDATE, self.MAIN),
+                (self.OTHER, self.MAIN),
+                (merged, self.UPDATE, self.OTHER),
+                (self.HEAD, merged, self.MAIN),
+            ),
+            [f"merge commit {merged} brings in {self.OTHER}, no commit of main"],
+        )
+
+    def test_an_incomplete_list_is_refused(self):
+        incomplete = [f"the commits {self.HEAD} adds to main are not listed completely"]
+        self.assertEqual(self.refusals(), incomplete)
+        self.assertEqual(self.refusals((self.UPDATE, self.MAIN)), incomplete)
+        self.assertEqual(
+            self.refusals((self.HEAD, self.UPDATE, self.OTHER), total=3), incomplete
+        )
+
+
 class TestCheckRefusals(unittest.TestCase):
     def test_skipped_and_neutral_count_as_green(self):
         runs = [check(conclusion="skipped"), check(conclusion="neutral")]
@@ -108,6 +202,7 @@ class TestRoles(unittest.TestCase):
         paths = [
             f"roles/web-app-nextcloud/{ROLE_FILE_META_SERVICES}",
             f"roles/sys-lint/{ROLE_FILE_META_SERVICES}",
+            "roles/web-app-gitea/tests/unit/python/test_a.py",
             "pyproject.toml",
             "docs/roles/web-app-matomo.md",
         ]

@@ -1,0 +1,30 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-fusiondirectory/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-fusiondirectory/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "#header-left, #window-footer"
+  reason: "Header of the signed-in pages and foot of the login box, rendered by the server, read in https://raw.githubusercontent.com/fusiondirectory/fusiondirectory/fusiondirectory-1.5/ihtml/themes/breezy/framework.tpl and https://raw.githubusercontent.com/fusiondirectory/fusiondirectory/fusiondirectory-1.5/ihtml/themes/breezy/login.tpl"

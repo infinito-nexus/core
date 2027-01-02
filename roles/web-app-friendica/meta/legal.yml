@@ -1,0 +1,115 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-friendica/README.md
+  - purpose: communication
+    data:
+      - communication
+      - contact
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-friendica/README.md
+  - purpose: federation
+    data:
+      - identity
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-friendica/README.md
+storage:
+  - name: PHPSESSID
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/friendica/friendica/blob/2026.05/src/Core/Session/Type/Native.php#L40
+  - name: Friendica
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/friendica/friendica/blob/2026.05/src/Model/User/Cookie.php#L22
+  - name: "*:*sidebar*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/friendica/friendica/blob/2026.05/view/js/main.js#L67
+  - name: "*:saved-search-list"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/friendica/friendica/blob/2026.05/view/js/main.js#L67
+  - name: "*:tagblock"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/friendica/friendica/blob/2026.05/view/js/main.js#L67
+  - name: "notification-lastitem:*"
+    kind: local_storage
+    purpose: notification
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/friendica/friendica/blob/2026.05/view/js/main.js#L366
+  - name: notification-permissions
+    kind: local_storage
+    purpose: notification
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/friendica/friendica/blob/2026.05/view/theme/frio/templates/settings/account.tpl#L202
+  - name: "comment-edit-text-*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/friendica/friendica/blob/2026.05/view/templates/item/compose.tpl#L212
+  - name: "last-saved-*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/friendica/friendica/blob/2026.05/view/templates/item/compose.tpl#L214
+  - name: compose_draft
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/friendica/friendica/blob/2026.05/view/theme/frio/js/compose.js#L134
+  - name: compose_post_submitted
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/friendica/friendica/blob/2026.05/view/theme/frio/js/compose.js#L99
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: "body > footer"
+  page: /friendica
+  reason: "Footer of every page, rendered by the server, read in https://github.com/friendica/friendica/blob/2026.05/view/theme/frio/php/default.php; with single sign-on the start page sends a guest to the identity provider, while the information page /friendica is public"

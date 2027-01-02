@@ -1,0 +1,16 @@
+processing:
+  - purpose: operation
+    data:
+      - content
+      - technical
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/svc-db-qdrant/meta/services.yml
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false

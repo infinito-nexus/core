@@ -1,3 +1,4 @@
+# covers: utils/roles/mapping.py utils/update/ref_pins.py
 from __future__ import annotations
 
 import tempfile

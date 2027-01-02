@@ -9,7 +9,6 @@ on:
     branches:
       - main
       - "feature/**"
-      - "hotfix/**"
       - "fix/**"
       - "update/**"
       - "chore/**"
@@ -98,6 +97,7 @@ jobs:
     outputs:
       is_version: ${{ steps.pick.outputs.is_version }}
       version_tag: ${{ steps.pick.outputs.version_tag }}
+      side_by_side: ${{ github.ref_name == 'main' && vars.CI_RELEASE_SIDE_BY_SIDE != 'false' && (steps.pick.outputs.is_version == 'true' || startsWith(github.event.head_commit.message, 'Release version ')) }}
     steps:
       - name: ⬇️ Checkout (with tags)
         uses: actions/checkout@v7.0.0
@@ -111,8 +111,12 @@ jobs:
 
   resolve-priority:
     if: needs.run-policy.outputs.should_run == 'true'
-    needs: run-policy
+    needs:
+      - run-policy
+      - detect-release
     uses: ./.github/workflows/call-resolve-priority.yml
+    with:
+      since_release: ${{ needs.detect-release.outputs.side_by_side == 'true' }}
 
   ci-orchestrator:
     if: needs.run-policy.outputs.should_run == 'true'
@@ -130,7 +134,8 @@ jobs:
     uses: ./.github/workflows/call-orchestrator.yml
     with:
       priority: ${{ needs.resolve-priority.outputs.priority }}
-      chunk_gate: ${{ !(github.ref_name == 'main' && needs.detect-release.outputs.is_version == 'true') }}
+      chunk_gate: ${{ needs.detect-release.outputs.side_by_side != 'true' }}
+      queue_rows: ${{ needs.detect-release.outputs.side_by_side == 'true' }}
     secrets: inherit
 
   release-guard:

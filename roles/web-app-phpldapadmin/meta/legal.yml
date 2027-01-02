@@ -1,0 +1,43 @@
+---
+processing:
+  - purpose: operation
+    data:
+      - identity
+      - account
+      - contact
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-phpldapadmin/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-phpldapadmin/README.md
+storage:
+  - name: laravel_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: hours
+    party: instance
+    evidence: https://github.com/leenooks/phpLDAPadmin/blob/2.3.12/config/session.php
+  - name: XSRF-TOKEN
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: hours
+    party: instance
+    evidence: https://github.com/laravel/framework/blob/v12.70.1/src/Illuminate/Foundation/Http/Middleware/VerifyCsrfToken.php
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "Administrative LDAP client with no footer or menu for legal links; the platform bar carries the legal entries."

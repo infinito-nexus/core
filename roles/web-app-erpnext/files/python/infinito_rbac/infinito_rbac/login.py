@@ -18,9 +18,8 @@ directory_ids: whether sign-ins read and check that id.
 """
 
 import frappe
+from frappe.integrations import oauth2_logins
 from frappe.integrations.doctype.ldap_settings.ldap_settings import LDAPSettings
-from frappe.integrations.oauth2_logins import custom as upstream_custom
-from frappe.integrations.oauth2_logins import decoder_compat
 from frappe.utils.oauth import get_email, get_info_via_oauth, login_oauth_user
 
 from infinito_rbac.guard import (
@@ -47,6 +46,7 @@ from infinito_rbac.roles import (
     record_id,
     recorded_ids,
 )
+from infinito_rbac.signin import attempt
 
 
 def directory_entry(ldap, username, email):
@@ -237,7 +237,8 @@ def guarded_login(code, state):
             f"Keycloak sign-in refused: the Social Login Key {PROVIDER} names no user_id_property.",
             frappe.PermissionError,
         )
-    info = get_info_via_oauth(PROVIDER, code, decoder=decoder_compat)
+    info = get_info_via_oauth(PROVIDER, code, decoder=oauth2_logins.decoder_compat)
+    attempt("sso", info.get(userid_claim))
     reason, uuid = refusal(info, userid_claim, settings)
     logger = frappe.logger(SETTINGS_KEY)
     if reason is not None:
@@ -273,7 +274,7 @@ def custom(code: str, state: str):
     if len(path) == 4 and path[3].strip().lower() == PROVIDER:
         guarded_login(code, state)
         return
-    upstream_custom(code, state)
+    oauth2_logins.custom(code, state)
 
 
 @frappe.whitelist()
@@ -355,6 +356,17 @@ def ldap_refusal(info, settings, uuid):
 
 
 class DirectoryLDAPSettings(LDAPSettings):
+    def authenticate(self, username, password):
+        """Args:
+            username: the username of the sign-in.
+            password: the password of the sign-in.
+
+        Returns:
+            The account of the LDAP sign-in.
+        """
+        attempt("ldap", username)
+        return super().authenticate(username, password)
+
     def create_or_update_user(self, user_data, groups=None):
         """Args:
             user_data: ``convert_ldap_entry_to_dict`` of the directory entry.

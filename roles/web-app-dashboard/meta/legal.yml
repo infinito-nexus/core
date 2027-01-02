@@ -1,0 +1,55 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-dashboard/templates/javascript/oidc.js.j2
+storage:
+  - name: infinito-logout-pending
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-dashboard/templates/javascript/oidc.js.j2
+  - name: "kc-callback-*"
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://github.com/keycloak/keycloak-js/blob/26.2.5/lib/keycloak.js#L2114
+  - name: portui.favourites
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/kevinveenbirkenbach/port-ui/blob/v2.3.0/app/static/js/dashboard.js#L313
+  - name: portui.density
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/kevinveenbirkenbach/port-ui/blob/v2.3.0/app/static/js/dashboard.js#L351
+  - name: portui.recent
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/kevinveenbirkenbach/port-ui/blob/v2.3.0/app/static/js/dashboard.js#L322
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: setting
+  per_network: true

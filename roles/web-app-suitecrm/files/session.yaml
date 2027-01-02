@@ -1,5 +1,6 @@
 ---
 framework:
+  trusted_proxies: "%env(TRUSTED_PROXIES)%"
   session:
     storage_factory_id: infinito.session.storage.factory.php_handler
     handler_id: infinito.session.handler.php_handler

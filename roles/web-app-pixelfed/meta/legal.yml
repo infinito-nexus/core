@@ -1,0 +1,134 @@
+---
+processing:
+  - purpose: content
+    data:
+      - identity
+      - account
+      - content
+      - communication
+    basis: contract
+    retention: account
+    recipients:
+      - name: "Other ActivityPub servers that receive federated posts of the users"
+        country: US
+        safeguard: standard_clauses
+    evidence: roles/web-app-pixelfed/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-pixelfed/README.md
+storage:
+  - name: pxfs
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: hours
+    party: instance
+    evidence: https://github.com/pixelfed/pixelfed/blob/v0.15.2/config/session.php#L128
+  - name: XSRF-TOKEN
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: hours
+    party: instance
+    evidence: https://github.com/laravel/framework/blob/v13.38.0/src/Illuminate/Foundation/Http/Middleware/PreventRequestForgery.php#L242
+  - name: laravel_token
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: hours
+    party: instance
+    evidence: https://github.com/laravel/passport/blob/v13.10.0/src/Passport.php#L85
+  - name: "remember_web_*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_400
+    party: instance
+    evidence: https://github.com/laravel/framework/blob/v13.38.0/src/Illuminate/Auth/SessionGuard.php#L62
+  - name: sidenav-state
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/pixelfed/pixelfed/blob/v0.15.2/resources/assets/js/lib/argon.js#L37
+  - name: "pf_m2s.*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/pixelfed/pixelfed/blob/v0.15.2/resources/assets/js/spa.js#L507
+  - name: px_dm_options
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/pixelfed/pixelfed/blob/v0.15.2/resources/assets/components/DirectMessage.vue#L676
+  - name: "metro-tips*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/pixelfed/pixelfed/blob/v0.15.2/resources/assets/js/components/AnnouncementsCard.vue#L116
+  - name: "pf_metro_ui.exp.spa*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/pixelfed/pixelfed/blob/v0.15.2/resources/assets/js/components/Timeline.vue#L962
+  - name: "pf.feed:avop"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/pixelfed/pixelfed/blob/v0.15.2/resources/assets/js/components/Timeline.vue#L925
+  - name: horizonColorScheme
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/laravel/horizon/blob/v5.50.1/resources/js/components/SchemeToggler.vue#L13
+  - name: horizonAutoLoadsNewEntries
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/laravel/horizon/blob/v5.50.1/resources/js/base.js#L43
+  - name: theme
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/laravel/pulse/blob/v1.8.1/resources/views/components/theme-switcher.blade.php#L22
+  - name: offline
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/pixelfed/pixelfed/blob/v0.15.2/public/sw.js#L2
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: redirect
+  paths:
+    imprint: /site/legal-notice
+    privacy: /site/privacy
+  reason: "Pixelfed links its own privacy policy, and its legal notice while that page is on, at fixed addresses from the footer of the start page, read in https://raw.githubusercontent.com/pixelfed/pixelfed/v0.15.2/resources/assets/components/landing/sections/footer.vue, and serves both, read in https://raw.githubusercontent.com/pixelfed/pixelfed/v0.15.2/routes/web.php; the role turns the legal notice on while the legal role is deployed, read in https://raw.githubusercontent.com/pixelfed/pixelfed/v0.15.2/config/instance.php"

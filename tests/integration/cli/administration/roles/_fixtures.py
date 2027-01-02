@@ -58,6 +58,34 @@ def git(cwd: Path, *args: str) -> str:
     ).stdout
 
 
+def official_entry(name: str, url: str, commit: str, bundled: bool) -> dict:
+    """A complete registry entry that pins the tag ``v1.0.0``.
+
+    Args:
+        name: the listed role; its path is ``roles/<name>``.
+        url: ``url`` of the entry.
+        commit: the commit ``v1.0.0`` resolves to.
+        bundled: ``bundled`` of the entry.
+    """
+    return {
+        "url": url,
+        "version": "v1.0.0",
+        "commit": commit,
+        "path": f"roles/{name}",
+        "description": "Demo.",
+        "infinito": {"version": "v17.0.0", "commit": "a" * 40},
+        "license": "MIT",
+        "maintainer": "acme",
+        "status": "verified",
+        "verified": {
+            "run": "https://github.example/acme/i8-role-demo/actions/runs/1",
+            "at": "2026-12-16",
+            "jobs_sha256": "b" * 64,
+        },
+        "bundled": bundled,
+    }
+
+
 def role_repo(root: Path, application_id: str = ROLE) -> Path:
     """A repository whose tag ``v1.0.0`` holds the role and whose branch ``feature`` moved on.
 

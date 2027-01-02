@@ -16,14 +16,28 @@ import sys
 import tempfile
 from pathlib import Path
 
-# Exception: release/host.py DIGEST_LOCK takes the same lock, so both values must match.
 LOCK_SUFFIX = ".lock"
 MODE = 0o644
 
 
+def _updated(old, segment, line):
+    """Args:
+    old: the text of the digest file.
+    segment: the ``host_segment`` of the host.
+    line: its digest line, None to drop it.
+
+    Returns:
+        The text with ``line`` as the host's only line, empty without any.
+    """
+    lines = [each for each in old.splitlines() if each.split(" ", 1)[0] != segment]
+    if line is not None:
+        lines.append(line)
+    return "".join(f"{each}\n" for each in lines)
+
+
 def converge(path, segment, line):
     """Args:
-    path: the digest file, whose directory exists.
+    path: the digest file; a line to write creates its directory.
     segment: the ``host_segment`` of the host.
     line: its digest line, None to drop it.
 
@@ -36,6 +50,10 @@ def converge(path, segment, line):
     """
     if line is not None and line.split(" ", 1)[0] != segment:
         raise ValueError(f"the line names another host than {segment}")
+    if line is not None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    elif not path.parent.is_dir():
+        return False
     handle = os.open(
         f"{path}{LOCK_SUFFIX}", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600
     )
@@ -44,14 +62,8 @@ def converge(path, segment, line):
         if path.is_symlink():
             raise ValueError(f"{path} is a symbolic link")
         old = path.read_text(encoding="utf-8") if path.exists() else None
-        kept = [
-            each
-            for each in (old or "").splitlines()
-            if each.split(" ", 1)[0] != segment
-        ]
-        lines = kept + ([line] if line is not None else [])
-        text = "".join(f"{each}\n" for each in lines)
-        if not lines:
+        text = _updated(old or "", segment, line)
+        if not text:
             path.unlink(missing_ok=True)
             return old is not None
         if text == old:

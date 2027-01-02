@@ -7,6 +7,7 @@ import io
 import json
 import os
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase, main, mock
@@ -56,7 +57,16 @@ class TestResolveDigests(TestCase):
 
     def test_an_image_the_mirror_does_not_serve_is_an_error(self):
         _grouped, _sources, errors = self._resolve([_ref("web-app-a", "a")], {})
-        self.assertIn("the mirror served no digest", errors[0])
+        self.assertIn("the registry served no digest", errors[0])
+
+    def test_an_image_without_a_mirror_copy_is_read_from_upstream(self):
+        ref = replace(_ref("web-app-a", "a"), mirrored=False)
+        _grouped, sources, errors = self._resolve(
+            [ref], {"docker.io/library/php:8.4.26-cli": "sha256:abc"}
+        )
+        self.assertEqual(
+            (sources, errors), ({"sha256:abc": "docker.io/library/php"}, [])
+        )
 
     def test_an_unresolvable_mirror_aborts(self):
         with (

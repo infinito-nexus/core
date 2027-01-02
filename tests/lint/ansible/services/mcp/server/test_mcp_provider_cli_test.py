@@ -5,7 +5,7 @@ Nothing stops a role from declaring one principal and provisioning another, or
 from advertising tools the server never exposes; a client would then discover an
 endpoint whose credential belongs to nobody, or whose allowlist is fiction.
 
-Every provider closes that gap the same way: ``files/test/test.sh`` drives the
+Every provider closes that gap the same way: ``tests/e2e/cli/test.sh`` drives the
 shared contract harness, which speaks the declared transport against the live
 endpoint with the header a client would send, compares ``tools/list`` against
 the allowlist and calls the declared read probe. A provider without that test
@@ -35,7 +35,7 @@ from . import PROJECT_ROOT
 
 _RULE = "mcp-provider-cli-test"
 _SERVER_DIRECTIONS = frozenset({"server", "both"})
-_SCRIPT = "files/test/test.sh"
+_SCRIPT = "tests/e2e/cli/test.sh"
 _ENV_TEMPLATE = "templates/test.env.j2"
 _HARNESS = "shared/mcp/run.sh"
 

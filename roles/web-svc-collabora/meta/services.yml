@@ -27,6 +27,7 @@ collabora:
   shared: true
   image: collabora/code
   version: "26.04.6.2.1"
+  seccomp_sha256: 0523d069558aab11de1617e1868f4ffeeb87645b32fb35bb97e9501de9e1892a
   name: collabora
   min_storage: 734MB
   cpus: 2
@@ -46,6 +47,12 @@ collabora:
 design:
   enabled: false
   shared: false
+# nocheck: bond-baseline, variants-coverage  the variants pin no true and false design pair the bar could mirror; no task of the role branches on the bar, the provider's own variants switch it on and off
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"

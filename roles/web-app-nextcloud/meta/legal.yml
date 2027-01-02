@@ -1,0 +1,381 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-nextcloud/README.md
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-nextcloud/README.md
+  - purpose: collaboration
+    data:
+      - identity
+      - contact
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-nextcloud/README.md
+  - purpose: operation
+    data:
+      - technical
+      - usage
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-nextcloud/README.md
+  - purpose: ai
+    data:
+      - content
+      - communication
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-nextcloud/meta/addons/integration_openai.yml
+storage:
+  - name: "oc*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/nextcloud/server/blob/v34.0.7/lib/private/legacy/OC_Util.php#L537
+  - name: oc_sessionPassphrase
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/nextcloud/server/blob/v34.0.7/lib/private/Session/CryptoWrapper.php#L38
+  - name: "nc_sameSiteCookie*"
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: year_2100
+    party: instance
+    evidence: https://github.com/nextcloud/server/blob/v34.0.7/lib/base.php#L538
+  - name: "__Host-nc_sameSiteCookie*"
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: year_2100
+    party: instance
+    evidence: https://github.com/nextcloud/server/blob/v34.0.7/lib/base.php#L538
+  - name: nc_username
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_15
+    party: instance
+    evidence: https://github.com/nextcloud/server/blob/v34.0.7/lib/private/User/Session.php#L1122
+  - name: nc_token
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_15
+    party: instance
+    evidence: https://github.com/nextcloud/server/blob/v34.0.7/lib/private/User/Session.php#L1132
+  - name: nc_session_id
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_15
+    party: instance
+    evidence: https://github.com/nextcloud/server/blob/v34.0.7/lib/private/User/Session.php#L1143
+  - name: cookie_test
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://github.com/nextcloud/server/blob/v34.0.7/lib/private/User/Session.php#L495
+  - name: appt_cncf_t1
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: seconds
+    party: instance
+    evidence: https://github.com/SergeyMosin/Appointments/blob/v2.9.1/src/cncf.js#L91
+  - name: "nextcloud_per_cHVibGlj_*"
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud-libraries/nextcloud-auth/blob/v2.6.0/lib/guest.ts#L20
+  - name: "nextcloud_per_bmV4dGNsb3Vk_*"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud-libraries/nextcloud-vue/blob/v9.15.0/src/components/NcAvatar/NcAvatar.vue#L368
+  - name: "nextcloud_per_bmV4dGNsb3VkLXZ1ZQ==_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud-libraries/nextcloud-vue/blob/v9.15.0/src/functions/emoji/emoji.ts#L108
+  - name: "nextcloud_vol_Y29yZQ==_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/nextcloud/server/blob/v34.0.7/core/src/views/UnsupportedBrowser.vue#L109
+    cleared: https://github.com/nextcloud/server/blob/v34.0.7/core/src/utils/xhr-request.js#L75
+  - name: "nextcloud_vol_Y29yZTpjb250YWN0cw==_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/nextcloud/server/blob/v34.0.7/core/src/views/ContactsMenu.vue#L66
+    cleared: https://github.com/nextcloud/server/blob/v34.0.7/core/src/utils/xhr-request.js#L75
+  - name: "nextcloud_vol_bm90aWZpY2F0aW9ucw==_*"
+    kind: local_storage
+    purpose: notification
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/nextcloud/notifications/blob/v34.0.7/src/services/notificationsService.js#L28
+    cleared: https://github.com/nextcloud/server/blob/v34.0.7/core/src/utils/xhr-request.js#L75
+  - name: "nextcloud_per_dGFsaw==_*"
+    kind: local_storage
+    purpose: communication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/spreed/blob/v24.0.11/src/stores/chatExtras.ts#L557
+  - name: "nextcloud_per_Y29udGFjdHM=_*"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/contacts/blob/v8.10.2/src/components/ContactDetails.vue#L1305
+  - name: "nextcloud_per_bmV4dGNsb3VkLW5ld3M=_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/news/blob/30.0.0/src/components/ContentTemplate.vue#L206
+  - name: "text-lastPos-*"
+    kind: local_storage
+    purpose: content
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/text/blob/v34.0.7/src/extensions/Autofocus.ts#L43
+  - name: "text-indexeddb-conflict-*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/text/blob/v34.0.7/src/components/Editor.vue#L413
+  - name: nick
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/text/blob/v34.0.7/src/components/Editor/GuestNameDialog.vue#L91
+  - name: plyr
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/sampotts/plyr/blob/v3.7.8/src/js/config/defaults.js#L125
+  - name: FIE_pinnedColors
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/scaleflex/filerobot-image-editor/blob/v4.9.1/packages/react-filerobot-image-editor/src/components/common/ColorInput/index.jsx#L11
+  - name: office.overview.gridView
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/office/blob/v34.0.7/src/services/config.ts#L13
+  - name: "emoji-mart.*"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/serebrov/emoji-mart-vue/blob/15.0.5/src/utils/store.js#L35
+  - name: calendar-attendee-details
+    kind: local_storage
+    purpose: collaboration
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/calendar/blob/v6.7.2/src/services/attendeeDetails.js#L83
+  - name: orderKey
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/contacts/blob/v8.10.2/src/components/AppNavigation/Settings/SettingsSortContacts.vue#L82
+  - name: "deck.*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/deck/blob/v1.18.7/src/store/main.js#L232
+  - name: "collectives/pinia/*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/collectives/blob/v4.9.0/src/stores/pages.js#L19
+  - name: "nextcloud_forms_*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/forms/blob/v5.5.2/src/views/Submit.vue#L668
+  - name: "dialog-position-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/whiteboard/blob/v2.1.3/src/components/DraggableDialog.tsx#L53
+  - name: bpmnClipboard
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/kirstenhh/nc-bpm-app/blob/v1.8.4/src/imports/copypaste/CopyPasteProvider.ts#L68
+  - name: "pdfjs.*"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/files_pdfviewer/blob/v34.0.7/js/pdfjs/web/viewer.mjs#L17549
+  - name: "nextcloud_per_cHVibGlj_*"
+    kind: session_storage
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/nextcloud-libraries/nextcloud-dialogs/blob/v7.6.0/lib/components/PublicAuthPrompt.vue#L155
+  - name: "nextcloud_vol_dGFsaw==_*"
+    kind: session_storage
+    purpose: communication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/nextcloud/spreed/blob/v24.0.11/src/store/participantsStore.js#L1093
+  - name: NC.FilePicker.LastPath
+    kind: session_storage
+    purpose: content
+    category: preferences
+    lifetime: session
+    party: instance
+    evidence: https://github.com/nextcloud-libraries/nextcloud-dialogs/blob/v7.6.0/lib/components/FilePicker/FilePicker.vue#L212
+  - name: "vue-router:scroll"
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/vuejs/router/blob/v5.6.1/packages/router/src/scrollBehavior.ts#L166
+  - name: "*/initialGroups"
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/nextcloud-libraries/nextcloud-vue/blob/v9.15.0/src/components/NcSettingsSelectGroup/NcSettingsSelectGroup.vue#L195
+  - name: "collectives/pinia/root/*"
+    kind: session_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/nextcloud/collectives/blob/v4.9.0/src/stores/root.js#L11
+  - name: "text-*"
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/text/blob/v34.0.7/src/composables/useIndexedDbProvider.ts#L23
+  - name: WhiteboardDatabase
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/whiteboard/blob/v2.1.3/src/database/db.ts#L26
+  - name: workbox-expiration
+    kind: indexed_db
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/server/blob/v34.0.7/build/frontend-legacy/webpack.common.cjs#L226
+  - name: previews
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/nextcloud/server/blob/v34.0.7/build/frontend-legacy/webpack.common.cjs#L227
+  - name: images
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/nextcloud/photos/blob/v34.0.7/vite.config.ts#L74
+  - name: "collectives-*"
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/nextcloud/collectives/blob/v4.9.0/src/service-worker.ts#L53
+  - name: "workbox-precache-*"
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/nextcloud/collectives/blob/v4.9.0/src/service-worker.ts#L33
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+  service:
+    - litellm
+    - openwebui
+publishes_user_content: true
+native_entry:
+  route: setting

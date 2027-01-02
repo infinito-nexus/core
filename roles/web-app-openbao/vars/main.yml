@@ -18,6 +18,7 @@ OPENBAO_PKI_ENABLED: "{{ lookup('config', application_id, 'services.openbao.pki.
 OPENBAO_LOG_LEVEL: "{{ lookup('config', application_id, 'services.openbao.log_level') }}"
 
 OPENBAO_BASE_URL: "{{ lookup('tls', application_id, 'url.origin') }}"
+OPENBAO_TRUSTED_PROXIES: "{{ lookup('proxy_hops', application_id) if (IS_COMPOSE_MODE | bool) else [NETWORK_LOOPBACK_IPV4] }}"
 
 OPENBAO_CONFIG_HOST: "{{ [lookup('container', application_id, 'directories.config'), 'openbao.hcl'] | path_join }}"
 OPENBAO_PLUGINS_CONFIG_HOST: "{{ [lookup('container', application_id, 'directories.config'), 'plugins.hcl'] | path_join }}"
@@ -142,6 +143,13 @@ OPENBAO_EXPORT_SCHEDULE_ROLES:
   prune-exports: "prune exports"
 OPENBAO_STORE_SEMAPHORE_PATH: "store/semaphore"
 OPENBAO_STORE_GITEA_PATH: "store/gitea"
+OPENBAO_STORE_ERPNEXT_IDENTITIES:
+  - orders
+  - catalog_read
+  - catalog_sync
+  - crm
+  - privacy
+  - partners
 OPENBAO_STORE_CREDENTIAL_PATHS:
   - "{{ OPENBAO_STORE_SEMAPHORE_PATH }}"
   - "{{ OPENBAO_STORE_GITEA_PATH }}"
@@ -167,6 +175,7 @@ OPENBAO_STORE_APPROLE: "store"
 OPENBAO_STORE_APPROLE_CONFIG: "{{ lookup('config', application_id, 'services.openbao.workspaces.store') }}"
 OPENBAO_STORE_ROLE_ID: "{{ lookup('config', application_id, 'secrets.credentials.store_approle_role_id') }}"
 OPENBAO_STORE_SECRET_ID: "{{ lookup('config', application_id, 'secrets.credentials.store_approle_secret_id') }}"
+OPENBAO_STORE_SECRET_ID_LIMIT: 1
 OPENBAO_STORE_WORKSPACES_PATH: "store/semaphore/workspaces"
 OPENBAO_PLAYWRIGHT_APPROLE: "playwright"
 OPENBAO_PLAYWRIGHT_ENABLED: "{{ RUNTIME in ['dev', 'act', 'github'] and OPENBAO_WORKSPACES_ENABLED | bool }}"

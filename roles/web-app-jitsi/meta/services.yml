@@ -43,6 +43,11 @@ design:
     logo:
       width: 142
       height: 64
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 # nocheck: shared-provider a custom role pulled from its own repository registers the key; without it the key resolves to no role and nothing changes
 cosmos:
   flavor: colors
@@ -57,6 +62,8 @@ jitsi:
   bond: 1
   enabled: true
   shared: true
+  former_subdomain: meet
+  peer_to_peer: false
   healthcheck:
     flavor: tcp
   modes:
@@ -87,11 +94,6 @@ jitsi:
   mem_reservation: 1g
   mem_limit: 3g
   pids_limit: 2048
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "stable-11031"
-        until: 2026-12-31
 web:
   name: jitsi-web
   cpus: "0.5"
@@ -115,11 +117,6 @@ prosody:
   mem_reservation: 512m
   mem_limit: 1g
   pids_limit: 1024
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "stable-11031"
-        until: 2026-12-31
 # nocheck: playwright-service-flag - internal sub-component (conference focus)
 # nocheck: image-healthcheck  XMPP component, no internal port declared
 jicofo:
@@ -130,11 +127,6 @@ jicofo:
   mem_reservation: 512m
   mem_limit: 1g
   pids_limit: 1024
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "stable-11031"
-        until: 2026-12-31
 # nocheck: playwright-service-flag - internal sub-component (video bridge, media plane)
 # nocheck: image-healthcheck  media bridge on UDP, no internal port declared
 jvb:
@@ -145,11 +137,6 @@ jvb:
   mem_reservation: 1g
   mem_limit: 2g
   pids_limit: 2048
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "stable-11031"
-        until: 2026-12-31
 # nocheck: dynamic-flag  operator switch for the JWT moderator path; vars/main.yml also requires services.sso.enabled, so the adapter never runs without Keycloak
 # nocheck: dockerfile-custom  built from the upstream nordeck/jitsi-keycloak-adapter sources at `ref` on the multi-arch Deno image, because the published ghcr.io image is amd64-only and its stock context.ts issues a moderator token to every realm user
 keycloak_adapter:
@@ -157,7 +144,7 @@ keycloak_adapter:
   shared: false
   name: jitsi-keycloak-adapter
   image: denoland/deno
-  version: "2.9.9"
+  version: "2.9.10"
   custom: true
   repository: https://github.com/nordeck/jitsi-keycloak-adapter.git
   ref: v20261116

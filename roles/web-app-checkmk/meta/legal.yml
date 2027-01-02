@@ -1,0 +1,29 @@
+---
+processing:
+  - purpose: monitoring
+    data:
+      - technical
+      - device
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-checkmk/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-checkmk/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "#check_mk_sidebar, #foot"
+  reason: "The option for footer links (login_screen) reaches the login page only, whose footer is the second place, read in https://github.com/Checkmk/checkmk/blob/v2.4.0p44/cmk/gui/login.py; with single sign-on the sign-in proxy replaces that page. After the sign-in the frame around every view has the sidebar, a column with the entries below its elements, read in https://github.com/Checkmk/checkmk/blob/v2.4.0p44/cmk/gui/sidebar/__init__.py and https://github.com/Checkmk/checkmk/blob/v2.4.0p44/packages/cmk-frontend/src/themes/facelift/scss/_sidebar.scss"

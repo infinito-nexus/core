@@ -238,20 +238,9 @@ class TestComposeVolumes(unittest.TestCase):
 
         self.assertNotIn("seaweedfs", data["volumes"])
 
-    def test_minio_enabled_not_shared_adds_minio_volume(self):
-        apps = self._base_apps()
-        apps["app"]["services"]["minio"] = {"enabled": True, "shared": False}
-
-        rendered = _call(apps, "app")
-        data = self._parse_yaml(rendered)
-
-        self.assertIn("minio", data["volumes"])
-        self.assertEqual(data["volumes"]["minio"]["name"], "app_minio")
-
-    def test_objstore_engines_disabled_add_no_volumes(self):
+    def test_seaweedfs_disabled_adds_no_volume(self):
         apps = self._base_apps()
         apps["app"]["services"]["seaweedfs"] = {"enabled": False, "shared": False}
-        apps["app"]["services"]["minio"] = {"enabled": False, "shared": False}
 
         rendered = _call(apps, "app")
         data = self._parse_yaml(rendered)

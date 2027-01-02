@@ -1,0 +1,137 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+      - technical
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-keycloak/README.md
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-keycloak/README.md
+storage:
+  - name: AUTH_SESSION_ID
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/keycloak/keycloak/blob/26.8.4/server-spi-private/src/main/java/org/keycloak/cookie/CookieType.java#L27
+  - name: KC_AUTH_SESSION_HASH
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: seconds
+    party: instance
+    evidence: https://github.com/keycloak/keycloak/blob/26.8.4/server-spi-private/src/main/java/org/keycloak/cookie/CookieType.java#L22
+  - name: KEYCLOAK_IDENTITY
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: hours
+    party: instance
+    evidence: https://github.com/keycloak/keycloak/blob/26.8.4/services/src/main/java/org/keycloak/services/managers/AuthenticationManager.java#L949
+  - name: KEYCLOAK_SESSION
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: hours
+    party: instance
+    evidence: https://github.com/keycloak/keycloak/blob/26.8.4/services/src/main/java/org/keycloak/services/managers/AuthenticationManager.java#L956
+  - name: KC_RESTART
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/keycloak/keycloak/blob/26.8.4/server-spi-private/src/main/java/org/keycloak/cookie/CookieType.java#L17
+  - name: KC_STATE_CHECKER
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://github.com/keycloak/keycloak/blob/26.8.4/services/src/main/java/org/keycloak/forms/login/freemarker/DetachedInfoStateChecker.java#L77
+  - name: KEYCLOAK_REMEMBER_ME
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/keycloak/keycloak/blob/26.8.4/server-spi-private/src/main/java/org/keycloak/cookie/CookieType.java#L41
+  - name: KEYCLOAK_LOCALE
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/keycloak/keycloak/blob/26.8.4/services/src/main/java/org/keycloak/authentication/requiredactions/UpdateUserLocaleAction.java#L36
+  - name: KEYCLOAK_3P_COOKIE*
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: seconds
+    party: instance
+    evidence: https://github.com/keycloak/keycloak/blob/26.8.4/services/src/main/resources/org/keycloak/protocol/oidc/endpoints/3p-cookies-step1.html#L51
+  - name: kc-callback-*
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://github.com/keycloak/keycloak-js/blob/26.2.2/lib/keycloak.js#L1719
+  - name: recentRealms
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/keycloak/keycloak/blob/26.8.4/js/apps/admin-ui/src/context/RecentRealms.tsx#L39
+  - name: helpEnabled
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/keycloak/keycloak/blob/26.8.4/js/libs/ui-shared/src/context/HelpContext.tsx#L19
+  - name: pageSize
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/keycloak/keycloak/blob/26.8.4/js/libs/ui-shared/src/controls/table/KeycloakDataTable.tsx#L424
+  - name: _oauth2_proxy
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/oauth2-proxy/oauth2-proxy/blob/v7.15.6/pkg/apis/options/cookie.go#L53
+  - name: _oauth2_proxy_*_csrf
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://github.com/oauth2-proxy/oauth2-proxy/blob/v7.15.6/pkg/cookies/csrf.go#L294
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: ".pf-v5-c-login__main-body > .pf-v5-c-login__main-footer"
+  per_network: false
+  reason: "The start page leads an anonymous visitor to the server-rendered sign-in page, whose frame holds this footer on every page (https://github.com/keycloak/keycloak/blob/26.8.4/themes/src/main/resources/theme/keycloak.v2/login/template.ftl#L268)."

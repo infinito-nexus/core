@@ -17,7 +17,8 @@ plan <inventory file> <plan file> <primary domain>: reads ``ansible-inventory
     fails its check prints the refusal line and exits 2.
 preflight <plan file> <login file>: refuses a DNS_LABEL bound to another host
     and any pending Checkmk change, before any write, and writes the Checkmk
-    login, mode 0600.
+    login and ``held``, whether an earlier ``apply`` set MONITOR_HOST up,
+    mode 0600.
 secrets <plan file> <secrets file>: converges MONITOR_HOST's federation token
     and the digest the instance reads, mirrors the platform monitoring public
     key for an agent host, binds DNS_LABEL to MONITOR_HOST on ``apply``, and
@@ -28,9 +29,13 @@ checkmk <plan file> <login file> <result file>: converges MONITOR_HOST in
 prometheus <plan file> <secrets file> <state file>: writes the scrape
     configuration of MONITOR_HOST, mode 0600, for prometheus_instances.py.
 settle <plan file>: exits 3 when a release claimed or released MONITOR_HOST
-    while the ``apply`` ran, after every one of its writes, so
-    ``monitoring.sh`` removes the Checkmk host and the scrape file again;
-    0 otherwise.
+    or the workspace was destroyed while the ``apply`` ran, after every one
+    of its writes, so ``monitoring.sh`` removes the Checkmk host and the
+    scrape file again; 0 otherwise.
+keep <plan file> <login file>: judges an ``apply`` that failed. Exits 3 when
+    ``monitoring.sh`` has to take it back, since no earlier ``apply`` set
+    MONITOR_HOST up or ``settle`` would exit 3; else the earlier monitoring
+    stays: it activates the changes the run left pending and exits 0.
 result <plan file> <checkmk result> <prometheus result>: prints the last line
     ``{"workspace": <id>, "host": <host>, "checkmk": .., "prometheus": ..}``.
 
@@ -38,8 +43,9 @@ Settings, each required and checked by every command: ``SETTINGS`` of
 ``monitoring/survey.py``. The ``validate`` command also requires its
 ``SHELL_SETTINGS`` and ``PRESENT_SETTINGS``, everything ``monitoring.sh``
 reads, so a missing one refuses before any write.
-``secrets``, ``preflight``, ``settle`` and ``inventory-key`` read BAO_ADDR, BAO_CACERT, BAO_TOKEN_FILE
-and INFINITO_SRC_DIR. No credential reaches an argument or the output.
+``secrets``, ``preflight``, ``settle``, ``keep`` and ``inventory-key`` read
+BAO_ADDR, BAO_CACERT, BAO_TOKEN_FILE and INFINITO_SRC_DIR. No credential
+reaches an argument or the output.
 """
 
 from __future__ import annotations
@@ -57,11 +63,12 @@ from monitoring.openbao import (
     CHECKMK_PATH,
     MOUNT,
     converge_secrets,
+    ended,
+    holds_token,
     inventory_key,
     label_refusal,
     mint_token,
     openbao,
-    released,
     released_refusal,
     workspace_digest_file,
 )
@@ -79,7 +86,7 @@ from monitoring.survey import (
 )
 
 SECRET_MODE = 0o600
-SETTLE_RELEASED = 3
+TAKE_BACK = 3
 UNDO_VAR = "MONITOR_UNDO"
 
 
@@ -172,11 +179,36 @@ def openbao_step(command, args, workspace, config, client, sleep, api):
         if planned["action"] == "apply":
             workspace_digest_file(client, planned["alias"])
         label_refusal(client, planned)
-        login = {"checkmk": client.read_all(MOUNT, CHECKMK_PATH)}
-        site_of(login["checkmk"], config, sleep, api).refuse_pending_changes()
-        write_secret(args[1], login)
+        login = client.read_all(MOUNT, CHECKMK_PATH)
+        site = site_of(login, config, sleep, api)
+        site.refuse_pending_changes()
+        held = holds_token(client, planned) or site.holds(
+            planned["alias"], planned["host"]
+        )
+        write_secret(args[1], {"checkmk": login, "held": held})
     else:
         write_secret(args[1], converge_secrets(client, load(args[0]), mint_token))
+
+
+def keep(planned, login, config, client, sleep, api):
+    """Args:
+    planned: the result of ``plan``.
+    login: what ``preflight`` wrote, ``checkmk`` and ``held``.
+    config: the result of ``settings``.
+    client: an ``OpenBaoClient`` logged in as the ``monitoring`` role.
+    sleep: ``time.sleep`` or a stand-in.
+    api: a stand-in for the Checkmk call function, else None.
+
+    Returns:
+        ``TAKE_BACK`` when the failed ``apply`` leaves nothing worth keeping,
+        else 0, once the changes it left pending are activated.
+    """
+    if not login["held"] or ended(client, planned):
+        return TAKE_BACK
+    site = site_of(login["checkmk"], config, sleep, api)
+    if site.refuse_pending_changes(own=True):
+        site.activate()
+    return 0
 
 
 def main(
@@ -208,6 +240,7 @@ def main(
         "preflight": 2,
         "secrets": 2,
         "settle": 1,
+        "keep": 2,
         "checkmk": 3,
         "prometheus": 3,
         "result": 3,
@@ -237,11 +270,15 @@ def main(
                     resolver,
                 ),
             )
-        elif command in ("inventory-key", "secrets", "preflight", "settle"):
+        elif command in ("inventory-key", "secrets", "preflight", "settle", "keep"):
             failure, client = bao or openbao(env)
             try:
                 if command == "settle":
-                    return SETTLE_RELEASED if released(client, load(args[0])) else 0
+                    return TAKE_BACK if ended(client, load(args[0])) else 0
+                if command == "keep":
+                    return keep(
+                        load(args[0]), load(args[1]), config, client, sleep, api
+                    )
                 openbao_step(command, args, workspace, config, client, sleep, api)
             except failure as error:
                 raise RunError(str(error)) from error
@@ -259,7 +296,9 @@ def main(
         elif command == "prometheus":
             write_secret(
                 args[2],
-                prometheus_state(load(args[0]), load(args[1])["token"]),
+                prometheus_state(
+                    load(args[0]), load(args[1])["token"], config["limits"]
+                ),
             )
         elif command == "result":
             print(

@@ -1,0 +1,608 @@
+---
+processing:
+  - purpose: communication
+    data:
+      - identity
+      - contact
+      - communication
+      - content
+      - technical
+    basis: contract
+    retention: account
+    recipients:
+      - name: "Other Matrix homeservers that receive federated room events"
+        country: US
+        safeguard: standard_clauses
+    evidence: roles/web-app-matrix/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-matrix/README.md
+  - purpose: ai
+    data:
+      - communication
+      - content
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-matrix/meta/addons/baibot.yml
+storage:
+  - name: oidc_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://github.com/element-hq/synapse/blob/v1.167.1/synapse/handlers/oidc.py#L96
+  - name: oidc_session_no_samesite
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://github.com/element-hq/synapse/blob/v1.167.1/synapse/handlers/oidc.py#L97
+  - name: mx_hs_url
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L74
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_is_*"
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L75
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: mx_user_id
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L990
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: mx_device_id
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1009
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_has_*"
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/utils/tokens/tokens.ts#L35
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_access_token*"
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/utils/tokens/tokens.ts#L24
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_refresh_token*"
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/utils/tokens/tokens.ts#L25
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: mx_soft_logout
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1051
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_sso_*"
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/BasePlatform.ts#L39
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: force_verification_on_at_login
+    kind: local_storage
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L969
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: must_verify_device
+    kind: local_storage
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.28/apps/web/src/Lifecycle.ts#L874
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.28/apps/web/src/Lifecycle.ts#L1146
+  - name: mx_crypto_initialised
+    kind: local_storage
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/utils/StorageManager.ts#L232
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "react_sdk_session_lock_*"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/utils/SessionLock.ts#L40
+  - name: mx_local_settings
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/settings/handlers/DeviceSettingsHandler.ts#L78
+  - name: "mx_setting_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/settings/handlers/RoomDeviceSettingsHandler.ts#L70
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_labs_feature_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/settings/handlers/DeviceSettingsHandler.ts#L128
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: mx_accepts_unsupported_browser
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/SupportedBrowser.ts#L19
+  - name: mx_defer_update
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/BasePlatform.ts#L62
+  - name: mx_show_images_migration_done
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/settings/SettingsStore.ts#L705
+  - name: notifications_hidden
+    kind: local_storage
+    purpose: notification
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Notifier.ts#L466
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: mx_snooze_bulk_unverified_device_nag
+    kind: local_storage
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/utils/device/snoozeBulkUnverifiedDeviceReminder.ts#L11
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_threepid_invite_*"
+    kind: local_storage
+    purpose: communication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/stores/ThreepidInviteStore.ts#L50
+  - name: mx_registration_time
+    kind: local_storage
+    purpose: account
+    category: preferences
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/MatrixClientPeg.ts#L175
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_profile_*"
+    kind: local_storage
+    purpose: account
+    category: preferences
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/stores/OwnProfileStore.ts#L37
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: mx_active_space
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/stores/spaces/SpaceStore.ts#L65
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_space_*"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/stores/spaces/SpaceStore.ts#L71
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_last_room_*"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/components/structures/MatrixChat.tsx#L1056
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_rhs_size*"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/components/structures/MainSplit.tsx#L58
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "timeline_scroll_*"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/viewmodels/room/timeline/RoomTimelineViewModel.ts#L368
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "hide_preview_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/viewmodels/message-body/UrlPreviewGroupViewModel.ts#L136
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_mjolnir_render_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/viewmodels/room/timeline/event-tile/EventTileMjolnirBodyState.ts#L12
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "*_hide_widget_drawer"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/components/views/rooms/AppsDrawer.tsx#L188
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_voice_message_clocks_*"
+    kind: local_storage
+    purpose: content
+    category: preferences
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/audio/PlaybackQueue.ts#L84
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_cider_state_*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/components/views/rooms/SendMessageComposer.tsx#L74
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_wysiwyg_state_*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/components/views/rooms/MessageComposer.tsx#L69
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_edit_*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Editing.ts#L12
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: mx_draft_cleanup
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/DraftCleaner.ts#L16
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_pending_events_*"
+    kind: local_storage
+    purpose: communication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/matrix-org/matrix-js-sdk/blob/v45.4.0/src/store/indexeddb.ts#L417
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mxjssdk_memory_filter_*"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/matrix-org/matrix-js-sdk/blob/v45.4.0/src/store/memory.ts#L275
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: mx_live_beacon_created_id
+    kind: local_storage
+    purpose: communication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/stores/OwnBeaconStore.ts#L63
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "mx_widget_*"
+    kind: local_storage
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/stores/widgets/WidgetPermissionStore.ts#L44
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: "widget_*_approved_caps"
+    kind: local_storage
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.28/apps/web/src/stores/widgets/ElementWidgetDriver.ts#L78
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.28/apps/web/src/Lifecycle.ts#L1146
+  - name: "mx_scalar_token_at_*"
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/ScalarAuthClient.ts#L46
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: mx_decryption_failure_event_ids
+    kind: local_storage
+    purpose: monitoring
+    category: statistics
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/DecryptionFailureTracker.ts#L18
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: mx_fresh_login
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L486
+  - name: mx_screen_after_login
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/vector/routing.ts#L93
+  - name: skip_mobile_redirect
+    kind: session_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/vector/mobile_guide/index.ts#L18
+  - name: "mx_cider_history_*"
+    kind: session_storage
+    purpose: content
+    category: preferences
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/components/views/rooms/SendMessageComposer.tsx#L180
+  - name: matrix-react-sdk
+    kind: indexed_db
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/utils/StorageAccess.ts#L34
+  - name: "matrix-js-sdk:riot-web-sync"
+    kind: indexed_db
+    purpose: communication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/utils/StorageManager.ts#L17
+    cleared: https://github.com/matrix-org/matrix-js-sdk/blob/v45.4.0/src/client.ts#L1678
+  - name: "matrix-js-sdk::matrix-sdk-crypto*"
+    kind: indexed_db
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/matrix-org/matrix-js-sdk/blob/v45.4.0/src/client.ts#L1694
+    cleared: https://github.com/matrix-org/matrix-js-sdk/blob/v45.4.0/src/client.ts#L1699
+  - name: logs
+    kind: indexed_db
+    purpose: support
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/rageshake/rageshake.ts#L134
+  - name: "matrix-setting-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/element-hq/element-call/blob/v0.30.2/src/settings/settings.ts#L23
+    cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
+  - name: logs-element-call
+    kind: indexed_db
+    purpose: support
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/element-hq/element-call/blob/v0.30.2/src/settings/rageshake.ts#L152
+  - name: element-call-background-images
+    kind: indexed_db
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/element-hq/element-call/blob/v0.30.2/src/tracks/backgroundImages.ts#L164
+  - name: features/recent-list
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11146/react/features/recent-list/reducer.ts#L42
+  - name: features/base/settings
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11146/react/features/base/settings/reducer.ts#L123
+  - name: features/base/jwt
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11146/react/features/base/jwt/reducer.ts#L26
+  - name: features/base/known-domains
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11146/react/features/base/known-domains/reducer.ts#L25
+  - name: features/calendar-sync
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11146/react/features/calendar-sync/reducer.tsx#L62
+  - name: features/custom-panel
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11146/react/features/custom-panel/reducer.ts#L66
+  - name: features/dropbox
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11146/react/features/dropbox/reducer.ts#L20
+  - name: features/keyboard-shortcuts
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11146/react/features/keyboard-shortcuts/reducer.ts#L23
+  - name: features/noise-suppression
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11146/react/features/noise-suppression/reducer.ts#L18
+  - name: features/polls-history
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11146/react/features/polls-history/reducer.ts#L21
+  - name: features/prejoin
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11146/react/features/prejoin/reducer.ts#L56
+  - name: features/video-quality-persistent-storage
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11146/react/features/video-quality/reducer.ts#L54
+  - name: features/virtual-background
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11146/react/features/virtual-background/reducer.ts#L34
+  - name: virtualBackgrounds
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11146/react/features/virtual-background/components/VirtualBackgrounds.tsx#L219
+  - name: language
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11146/react/features/base/i18n/languageDetector.web.ts#L62
+  - name: jitsiMeetId
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/lib-jitsi-meet/blob/v2180.0.0+edf33a3b/modules/settings/Settings.ts#L70
+  - name: callStatsUserName
+    kind: local_storage
+    purpose: statistics
+    category: statistics
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/lib-jitsi-meet/blob/v2180.0.0+edf33a3b/modules/settings/Settings.ts#L39
+  - name: offline
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11146/pwa-worker.js#L14
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+  service: litellm
+publishes_user_content: true
+native_entry:
+  route: setting

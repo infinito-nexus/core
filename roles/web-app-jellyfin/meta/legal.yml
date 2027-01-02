@@ -1,0 +1,29 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-jellyfin/README.md
+  - purpose: content
+    data:
+      - usage
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-jellyfin/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "body:not(.hideMainDrawer) .mainDrawer .userMenuOptions:not(.hide), #loginPage .loginDisclaimerContainer"
+  reason: "The web client has no option for legal links. The sign-in page has the container of the login disclaimer, read in https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/controllers/session/login/index.html. The drawer has a user section, which stays in the page after a sign-out while the body hides the drawer, read in https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/scripts/libraryMenu.js"

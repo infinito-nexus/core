@@ -1,0 +1,5 @@
+---
+# nocheck: info-media the upstream README of v0.9.13-beta links no demo video
+logo:
+  class: fa-solid fa-person-chalkboard
+homepage: https://presenton.ai/

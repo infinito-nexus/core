@@ -8,6 +8,8 @@
 
 Checkmk Raw bundles its own monitoring core (Nagios), RRD storage, and an Apache-served web GUI, so it needs no external database. All state lives on one persistent volume mounted at `/omd/sites`, and the GUI is served under the OMD site path (`/cmk/check_mk/`). The image `checkmk/check-mk-raw` is pinned in `meta/services.yml`; Checkmk renamed the Raw image to `check-mk-community` from 2.5, so bump the tag only after reviewing the upstream [version notes](https://docs.checkmk.com/latest/en/cmk_versions.html).
 
+The volume also holds the site's runtime files (`tmp/`), pid files included. Every container start removes those pid files through [clear-runtime.sh](files/shell/clear-runtime.sh), a `pre-entrypoint` hook of the image: after a killed container or a restored backup, Checkmk could otherwise take another process for its own Apache and never start the GUI.
+
 ## Features
 
 - **Open-source monitoring:**
@@ -31,6 +33,15 @@ Checkmk Raw bundles its own monitoring core (Nagios), RRD storage, and an Apache
 - **Agent receiver:**
   Container port 8000 is mapped to a host port (`local.agent`); customer hosts register no agent, Checkmk pulls theirs over SSH (see below).
 
+- **Logs on stdout:**
+  The access log and error log of the site Apache, `web.log` and `security.log` with the failed sign-ins go to the stdout of the `checkmk` container.
+  All other logs stay below `var/log` of the site on the data volume.
+  The files of these four logs from an earlier version are kept as `*.old` and deleted 90 days after their last line (`services.checkmk.garbage_collector.days`).
+  The start hook [logs-to-stdout.sh](./files/shell/logs-to-stdout.sh) forwards the four logs, because the site user cannot open the stdout of the container.
+  The sign-in lines name the address of the front proxy; the address of the visitor stands at the start of the access lines.
+  The access lines name no user, because Apache would write any name a visitor claims.
+  The support diagnostics of Checkmk cannot collect the four logs any more, because they are pipes and no files.
+
 - **Break-glass `cmkadmin`:**
   Seeded on first run via `CMK_PASSWORD` and re-converged onto the running site on every deploy; reachable via the local login form only when the SSO gate is absent.
 
@@ -41,7 +52,7 @@ Checkmk Raw bundles its own monitoring core (Nagios), RRD storage, and an Apache
   With Semaphore and OpenBao in the inventory, [provision/monitoring_identity.py](./files/python/provision/monitoring_identity.py) converges the automation user `monitoring` of the Semaphore template `monitoring` (requirement 146). Its role `workspaces` may manage hosts, folders, services and rules, run service discovery and activate its own changes; every other permission, the ones inherited from `user` and `wato.add_or_modify_executables` included, is an explicit `no`, so it can never write a rule that runs a program. The folder `/workspaces` alone grants its contact group write access, recursively. The deploy writes the user's login to OpenBao at `platform/monitoring/checkmk`, which only that template's task token reads.
 
 - **Workspace agents over SSH (requirement 146 Decision 6):**
-  The deploy generates the platform monitoring key once inside the site ([monitoring_agent.sh](./files/shell/monitoring_agent.sh)); the private half stays at `~/.ssh/infinito_monitoring` of the site user, and only the public half is written to OpenBao at `platform/monitoring/agent-key` (`public_key`). It installs [infinito_agent_ssh.py](./files/python/infinito_agent_ssh.py) as `~/local/bin/infinito_agent_ssh` and keeps one `datasource_programs` rule on `/workspaces` that calls it with `$HOSTNAME$ $HOSTADDRESS$`. The program reads the host's labels `infinito/ssh_user`, `infinito/ssh_port`, `infinito/ssh_host_key_type` and `infinito/ssh_host_key`, which the template sets from the workspace inventory, checks each again and runs ssh without a shell, with that key, `StrictHostKeyChecking=yes`, no known_hosts file and the inventory's host key pinned through `KnownHostsCommand`. It passes the agent output on only when it starts with the `<<<infinito_workspace>>>` section naming the workspace of the host's `workspace` label, which only the template sets; otherwise it prints nothing and exits non-zero. `services.checkmk.monitoring.tls_expiry` holds the warn and crit days of the TLS expiry check the template sets up per instance domain.
+  The deploy generates the platform monitoring key once inside the site ([monitoring_agent.sh](./files/shell/monitoring_agent.sh)); the private half stays at `~/.ssh/infinito_monitoring` of the site user, and only the public half is written to OpenBao at `platform/monitoring/agent-key` (`public_key`). It installs [infinito_agent_ssh.py](./files/python/infinito_agent_ssh.py) as `~/local/bin/infinito_agent_ssh` and keeps one `datasource_programs` rule on `/workspaces` that calls it with `$HOSTNAME$ $HOSTADDRESS$`. The program reads the host's labels `infinito/ssh_user`, `infinito/ssh_port`, `infinito/ssh_host_key_type` and `infinito/ssh_host_key`, which the template sets from the workspace inventory, checks each again and runs ssh without a shell, with that key, `StrictHostKeyChecking=yes`, no known_hosts file and the inventory's host key pinned through `KnownHostsCommand`. It passes the agent output on only when it starts with the `<<<infinito_workspace>>>` section naming the workspace of the host's `workspace` label, which only the template sets, holds no piggyback section for another host and stays below 8 MiB; otherwise, and when the host does not end the call within 60 seconds, it prints nothing and exits non-zero. In swarm `services.checkmk.stack_host` pins Checkmk to the stack host, whose address every agent host admits for that key. `services.checkmk.monitoring.tls_expiry` holds the warn and crit days of the TLS expiry check the template sets up per instance domain.
 
 ## Biber coverage
 

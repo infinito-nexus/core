@@ -8,7 +8,7 @@ from pathlib import Path
 from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
-SCANNED = ("templates", "files", "tasks", "vars")
+SCANNED = ("templates", "files", "tasks", "vars", "tests/e2e")
 SUFFIXES = {".j2", ".sql", ".yml", ".yaml", ".py", ".sh"}
 INSERT = re.compile(
     r"INSERT\s+INTO\s+(?:public\.)?runner\s*\(([^)]*)\)\s*(?:SELECT|VALUES)\s*(.*?)(?:\bFROM\b|\bWHERE\b|\bRETURNING\b|;)",

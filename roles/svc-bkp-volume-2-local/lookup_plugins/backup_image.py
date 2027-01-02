@@ -7,6 +7,8 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
+from plugins.lookup.native_metrics_apps import compose_mode_force
+
 
 class LookupModule(LookupBase):
     """Exact deployed image references of every service whose ``backup.<marker>``
@@ -14,7 +16,8 @@ class LookupModule(LookupBase):
     ``custom``-built, for baudolo's exact ``--images-*`` matching.
 
     The ref is resolved via the ``image`` lookup, so it is byte-identical to the
-    container's ``.Config.Image`` after deploy: swarm registry prefix included,
+    container's ``.Config.Image`` after deploy: swarm registry prefix included
+    unless the owner role forces ``compose`` through ``compose_mode_force``,
     and ``services.<key>.custom`` declarations resolve to the locally-built
     ``*_custom`` name exactly as the compose template deploys them. Image-less,
     non-custom shared references are skipped: their owner role carries the
@@ -81,7 +84,10 @@ class LookupModule(LookupBase):
                         continue
                     ref = image.run(
                         [application_id, service_key],
-                        variables=vars_,
+                        variables={
+                            **vars_,
+                            "compose_mode_force": compose_mode_force(application_id),
+                        },
                     )[0]
                     refs.add(ref)
         return [sorted(refs)]

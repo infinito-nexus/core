@@ -1,0 +1,163 @@
+---
+processing:
+  - purpose: operation
+    data:
+      - identity
+      - account
+      - content
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-phpmyadmin/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-phpmyadmin/README.md
+storage:
+  - name: "*phpMyAdmin*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/libraries/classes/Session.php#L192
+  - name: "*pma_lang*"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/libraries/classes/Common.php#L214
+  - name: "*pma_theme*"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/libraries/classes/ThemeManager.php#L46
+  - name: "*pmaUser-1*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/libraries/classes/Plugins/Auth/AuthenticationCookie.php#L522
+  - name: "*pmaAuth-1*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/libraries/classes/Plugins/Auth/AuthenticationCookie.php#L544
+  - name: "*pma_*_filename_template*"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/libraries/classes/Export.php#L351
+  - name: NavigationWidth
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/js/src/navigation.js#L1210
+  - name: "Console*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/js/src/console.js#L420
+  - name: "autoSavedSql*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/js/src/sql.js#L987
+  - name: "showThisQuery*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/js/src/sql.js#L78
+  - name: favoriteTables
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/js/src/functions.js#L3845
+  - name: "monitor*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/js/src/server/status/monitor.js#L2314
+  - name: "config*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/js/src/config.js#L776
+  - name: navTreePaths
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/js/src/navigation.js#L23
+  - name: server
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/js/src/navigation.js#L24
+  - name: token
+    kind: session_storage
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/js/src/navigation.js#L25
+  - name: navTreeSearchFilters
+    kind: session_storage
+    purpose: search
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/js/src/navigation.js#L52
+  - name: guid
+    kind: session_storage
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/js/src/functions.js#L1005
+  - name: pma_designer
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/js/src/designer/database.js#L59
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "#page_content"
+  reason: "The server renders this element around the content of every page, the sign-in page included, so the entries stand below the content, read in https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/templates/header.twig and https://github.com/phpmyadmin/phpmyadmin/blob/RELEASE_5_2_3/templates/footer.twig"

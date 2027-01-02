@@ -24,14 +24,14 @@ flowchart TB
         direction TB
         host["🖥️ Host facts<br/>meta, uname, df/free/uptime,<br/>journal, dmesg OOM evidence"]:::store
         dumps["📂 local-dumps/<br/>in-play role evidence from<br/>DIR_RESCUE_DIAGNOSTICS (pg_hba, xwiki)"]:::store
-        rtc["🐳 Runtime state<br/>info, stats, ps -a,<br/>per-container logs + inspect"]:::store
+        rtc["🐳 Runtime state<br/>info, stats, ps -a,<br/>per-container logs + inspect,<br/>certificate list (trust_bundle.py)"]:::store
         svc["🐝 Swarm services<br/>ls, per-service ps + logs"]:::store
     end
 
     subgraph recursion["🔁 Recursion (RESCUE_MAX_DEPTH, default 3)"]
         direction TB
         probe["🔍 For every RUNNING container:<br/>has python3 + docker/container runtime?"]:::step
-        copy["📤 Copy itself + best_effort.py + host.py in<br/>(stdin → /tmp/rescue-self/)"]:::step
+        copy["📤 Copy itself + best_effort.py + host.py + trust_bundle.py in<br/>(stdin → /tmp/rescue-self/)"]:::step
         nested["🩺 Run nested capture<br/>RESCUE_DEPTH+1, own staging dir"]:::step
         pull["📥 tar the nested snapshot back to<br/>containers/&lt;name&gt;/nested/ + clean up"]:::step
         probe -->|yes| copy --> nested --> pull

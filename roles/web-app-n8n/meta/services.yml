@@ -49,6 +49,11 @@ design:
     brand:
       width: 160
       height: 80
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 # nocheck: shared
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag — DB engine, covered by role-local integration tests
@@ -69,6 +74,7 @@ n8n:
   bond: 1
   personalization_enabled: false
   diagnostics_enabled: false
+  instance_mcp: "{{ 'web-app-nod' in group_names }}"
   healthcheck:
     flavor: wget
     path: healthz/readiness
@@ -79,11 +85,14 @@ n8n:
       enabled: true
   backup:
     stop_required: true
+  signin_log:
+    field_limit: 256
   image: n8nio/n8n
-  version: "3.7.4"
+  version: "3.7.6"
   update:
-    type: registry_tags
-    image: n8nio/n8n
+    type: http_regex
+    url: https://raw.githubusercontent.com/n8n-io/n8n/stable/package.json
+    pattern: '"version": "([0-9.]+)"'
   name: n8n
   min_storage: 422MB
   cpus: "1.0"

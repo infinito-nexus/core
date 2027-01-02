@@ -70,7 +70,7 @@ SHARED_RENDERER = "roles/sys-front-inj-javascript/templates/profile_lock.js.j2"
 CATALOGUE_SOURCE = "roles/sys-front-inj-javascript/files/profile_lock_i18n.yml"
 CATALOGUE_CONTEXT = "profile_lock"
 ROLE_SCRIPT = "templates/javascript.js.j2"
-ROLE_SPEC = "files/playwright/test-profile-lock.js"
+ROLE_SPEC = "tests/e2e/playwright/test-profile-lock.js"
 ROLE_SPEC_ENTRY = re.compile(
     r"^\s*require\(\s*[\"']\./test-profile-lock(?:\.js)?[\"']\s*\)", re.MULTILINE
 )
@@ -122,7 +122,6 @@ NONE_NEEDED: dict[str, str] = {
     "web-app-lam": "edits LDAP live",
     "web-app-mailu": "display name: end of life, no fixes",
     "web-app-map-animator": "no editable profile",
-    "web-app-minio": "no user profile",
     "web-app-openbao": "no self-service profile",
     "web-app-openclaw": "identity per request from the header",
     "web-app-openpost": "OIDC claims read at JIT creation only, no sync",

@@ -22,12 +22,12 @@ helper:
 
 RETIRED = """---
 demo:
-  image: quay.io/minio/minio
-  version: RELEASE.2025-09-07T16-13-09Z
+  image: registry.example.com/demo/server
+  version: "1.0.0"
   lifecycle: eol
 client:
-  image: quay.io/minio/mc
-  version: RELEASE.2025-08-13T08-35-41Z
+  image: registry.example.com/demo/client
+  version: "1.0.0"
 """
 
 DEPRECATED = """---

@@ -72,7 +72,7 @@ def spec_files() -> list[tuple[str, str]]:
     return [
         (path, content)
         for path, content in iter_project_files_with_content(extensions=(".js",))
-        if "/files/playwright/" in path.replace("\\", "/")
+        if "/tests/e2e/playwright/" in path.replace("\\", "/")
     ]
 
 

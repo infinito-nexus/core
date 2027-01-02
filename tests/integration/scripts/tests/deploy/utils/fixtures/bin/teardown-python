@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Param: NODE_LOG  file the last argument of every stack teardown is appended to
+printf '%s\n' "${*: -1}" >>"${NODE_LOG}"

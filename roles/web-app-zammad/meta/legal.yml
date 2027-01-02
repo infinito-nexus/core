@@ -1,0 +1,37 @@
+processing:
+  - purpose: support
+    data: [identity, contact, content, communication, technical]
+    basis: contract
+    retention: account
+    recipients:
+      - name: "Zammad (pictures for e-mail addresses, places for IP addresses)"
+        country: DE
+    evidence: roles/web-app-zammad/README.md
+  - purpose: ai
+    data:
+      - content
+      - communication
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-zammad/files/ruby/apply/ai_provider.rb
+storage:
+  - name: "_zammad_session_*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-zammad/README.md
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+  service: litellm
+  pinned: true
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: "#navigation, .login .js-footer, #app main.m-auto, #app main > .p-4"
+  reason: "Zammad's public links show on the sign-in pages only. Its sidebar exists only with a session, read in https://github.com/zammad/zammad/blob/7.1.2/app/assets/javascripts/app/controllers/_plugin/navigation.coffee, and the sign-in page always draws its footer, read in https://github.com/zammad/zammad/blob/7.1.2/app/assets/javascripts/app/views/login.jst.eco. A phone gets another app, whose sign-in page and home page have the two last places, read in https://github.com/zammad/zammad/blob/7.1.2/app/frontend/apps/mobile/pages/authentication/views/Login.vue and https://github.com/zammad/zammad/blob/7.1.2/app/frontend/apps/mobile/pages/home/views/Home.vue"

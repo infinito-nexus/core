@@ -68,12 +68,12 @@ def _files(directory: Path, extensions: tuple[str, ...] | None) -> list[Path]:
         extensions: the suffixes to keep, None for every file.
 
     Returns:
-        The project files below ``directory``.
+        The project files below ``directory`` a deploy reads.
     """
     prefix = f"{directory}{os.sep}"
     return [
         Path(path)
-        for path in iter_project_files(extensions=extensions)
+        for path in iter_project_files(extensions=extensions, exclude_tests=True)
         if path.startswith(prefix)
     ]
 

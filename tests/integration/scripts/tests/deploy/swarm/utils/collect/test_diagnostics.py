@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -43,15 +44,30 @@ TOPICS = (
     "node-disk",
 )
 RESOLVER_HEADING = "per-node name resolution state"
+CONTROLLER_ADDRESS = "198.51.100.1"
+IP_STUB = f"""#!{sys.executable}
+import ipaddress
+import sys
+
+args = sys.argv[1:]
+wanted = args[args.index("to") + 1] if "to" in args else "0.0.0.0/0"
+if ipaddress.ip_address("{CONTROLLER_ADDRESS}") in ipaddress.ip_network(wanted):
+    print("    inet {CONTROLLER_ADDRESS}/24 scope global lab")
+"""
 
 
 class TestSwarmDiagnosticsRouting(unittest.TestCase):
-    def _run(self, tmp: Path, rescue: Path) -> subprocess.CompletedProcess:
+    def _run(
+        self, tmp: Path, rescue: Path, **overrides: str
+    ) -> subprocess.CompletedProcess:
         stub_bin = tmp / "bin"
         stub_bin.mkdir()
         docker = stub_bin / "docker"
         docker.write_text("#!/usr/bin/env bash\necho stub-docker-output\nexit 0\n")
         docker.chmod(0o755)
+        ip = stub_bin / "ip"
+        ip.write_text(IP_STUB)
+        ip.chmod(0o755)
 
         env = dict(os.environ)
         env.update(
@@ -62,6 +78,7 @@ class TestSwarmDiagnosticsRouting(unittest.TestCase):
             PATH=f"{stub_bin}:{env['PATH']}",
             BASH_ENV="",
         )
+        env.update(overrides)
         return subprocess.run(
             ["bash", str(COLLECTOR)],
             cwd=PROJECT_ROOT,
@@ -108,6 +125,22 @@ class TestSwarmDiagnosticsRouting(unittest.TestCase):
             proc = self._run(Path(tmp), blocker / "rescue")
             self.assertIn("no writable output dir", proc.stdout)
             self.assertIn(RESOLVER_HEADING, proc.stdout)
+
+    def _controller_section(self, lab_subnet: str) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            rescue = Path(tmp) / "rescue"
+            self._run(Path(tmp), rescue, INFINITO_SWARM_LAB_SUBNET=lab_subnet)
+            return read_text(str(rescue / f"{APP_ID}-stack" / "controller-nfs.txt"))
+
+    def test_a_controller_address_in_the_configured_range_is_shown(self) -> None:
+        section = self._controller_section("198.51.100.0/24")
+        self.assertIn(f"inet {CONTROLLER_ADDRESS}/24", section)
+        self.assertNotIn("controller has no", section)
+
+    def test_a_range_without_a_controller_address_is_named(self) -> None:
+        section = self._controller_section("203.0.113.0/24")
+        self.assertIn("(controller has no 203.0.113.0/24 address)", section)
+        self.assertNotIn(CONTROLLER_ADDRESS, section)
 
 
 if __name__ == "__main__":

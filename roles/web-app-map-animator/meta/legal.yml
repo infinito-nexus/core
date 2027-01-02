@@ -1,0 +1,37 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-map-animator/README.md
+  - purpose: content
+    data:
+      - content
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-map-animator/README.md
+storage: []
+external_hosts:
+  - host: tiles.versatiles.org
+    purpose: content
+    country: DE
+    evidence: https://versatiles.org/privacy/
+  - host: versatiles.org
+    purpose: content
+    country: DE
+    evidence: https://versatiles.org/privacy/
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "footer.sidebar-footer, form[action='/renders/login']"
+  reason: "Footer of the editor sidebar, read in https://raw.githubusercontent.com/versatiles-org/versatiles-map-animator/v0.3.3/src/lib/components/sidebar/Sidebar.svelte, and the form of the login page a visitor without a session gets instead, read in https://raw.githubusercontent.com/versatiles-org/versatiles-map-animator/v0.3.3/server/page/login.html"

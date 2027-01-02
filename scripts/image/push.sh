@@ -30,14 +30,16 @@ metadata="$(mktemp)"
 
 max_attempts="${MAX_ATTEMPTS:-7}"
 retry_delay_seconds="${RETRY_DELAY_SECONDS:-20}"
+attempt_timeout="${ATTEMPT_TIMEOUT:?Missing ATTEMPT_TIMEOUT}"
 attempt=1
 
 nix_arg=()
 if [[ "${USE_NIX_TOKEN}" == "true" ]]; then
 	: "${NIX_GITHUB_TOKEN:?Missing NIX_GITHUB_TOKEN}"
-	nix_arg=(--build-arg "NIX_CONFIG=access-tokens = github.com=${NIX_GITHUB_TOKEN}")
+	export NIX_CONFIG="access-tokens = github.com=${NIX_GITHUB_TOKEN}"
+	nix_arg=(--secret "id=nix_config,env=NIX_CONFIG")
 else
-	echo "pull_request_target on fork detected: skipping NIX_CONFIG token build-arg."
+	echo "pull_request_target on fork detected: building without the NIX_CONFIG token."
 fi
 
 cache_to_arg=()
@@ -50,7 +52,7 @@ fi
 while true; do
 	echo "=== Build & push attempt ${attempt}/${max_attempts} ==="
 
-	if docker buildx build \
+	if timeout --foreground --kill-after=30 "${attempt_timeout}" docker buildx build \
 		--file "${BUILD_CONTEXT_DIR}/Dockerfile" \
 		--platform "linux/${IMAGE_ARCH}" \
 		--output "type=image,name=${image},push-by-digest=true,name-canonical=true,push=true" \
@@ -62,6 +64,8 @@ while true; do
 		--build-arg "INFINITO_PACKAGE_INSTALL_SCRIPT=${INFINITO_PACKAGE_INSTALL_SCRIPT:?source scripts/meta/env/load.sh}" \
 		--build-arg "INFINITO_PYTHON_INSTALL_SCRIPT=${INFINITO_PYTHON_INSTALL_SCRIPT:?source scripts/meta/env/load.sh}" \
 		--build-arg "INFINITO_DOCKER_CLI_INSTALL_SCRIPT=${INFINITO_DOCKER_CLI_INSTALL_SCRIPT:?source scripts/meta/env/load.sh}" \
+		--build-arg "INFINITO_APT_UBUNTU_MIRRORS=${INFINITO_APT_UBUNTU_MIRRORS:?source scripts/meta/env/load.sh}" \
+		--build-arg "INFINITO_APT_UBUNTU_PORTS_MIRRORS=${INFINITO_APT_UBUNTU_PORTS_MIRRORS:?source scripts/meta/env/load.sh}" \
 		"${nix_arg[@]}" \
 		--cache-from "type=registry,ref=${cache_ref}" \
 		"${cache_to_arg[@]}" \

@@ -58,10 +58,10 @@ for asset in "${PERSONAS_SRC}" "${PLAYWRIGHT_CONFIG_SRC}"; do
 	fi
 done
 
-mapfile -t SPEC_FILES < <(find roles -type f -path '*/files/playwright/playwright.spec.js' | sort)
+mapfile -t SPEC_FILES < <(find roles -type f -path '*/tests/e2e/playwright/playwright.spec.js' | sort)
 
 if [[ ${#SPEC_FILES[@]} -eq 0 ]]; then
-	echo "lint-playwright: no Playwright specs found under roles/*/files/playwright/" >&2
+	echo "lint-playwright: no Playwright specs found under roles/*/tests/e2e/playwright/" >&2
 	exit 1
 fi
 

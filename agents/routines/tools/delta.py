@@ -1,19 +1,18 @@
 """Relevant delta: whether the files changed since a loop's last run can change
 that run's outcome for the roles under test. A rerun that runs the test suite
 (``make test``, a workflow) reads every path. A rerun that only deploys leaves
-out what no deploy reads (under ``tests/``, or a Markdown or reStructuredText
-file outside ``roles/``), the skip rule of
-``scripts/meta/resolve/diff/affected_roles.sh``; a path outside ``roles/``
-reaches every role; a path in another role reaches the roles under test only
-when the affected-roles resolver lists one of them.
+out what no deploy reads: a unit, integration, lint or external test, or a
+Markdown or reStructuredText file outside ``roles/``. Of the rest, a path
+outside ``roles/`` reaches every role; a path in another role reaches the roles
+under test only when the affected-roles resolver lists one of them.
 """
 
 from __future__ import annotations
 
 from agents.routines.tools.affected import matrix_size
 from utils.roles.display import VARIANT_SEPARATOR
+from utils.tests.layout import is_static_test_path
 
-_NO_DEPLOY_PREFIXES = ("tests/",)
 _NO_DEPLOY_SUFFIXES = (".md", ".rst")
 
 
@@ -31,9 +30,9 @@ def role_file(path: str) -> tuple[str, str] | None:
 
 
 def deployed_paths(paths: list[str]) -> list[str]:
-    """Return the paths a deploy reads: every path under ``roles/<role>/`` and
-    every other path that is neither under ``tests/`` nor a Markdown or
-    reStructuredText file.
+    """Return the paths a deploy reads: every path that is no unit,
+    integration, lint or external test, except a Markdown or reStructuredText
+    file outside ``roles/<role>/``.
 
     Args:
         paths: repository-relative paths.
@@ -41,10 +40,8 @@ def deployed_paths(paths: list[str]) -> list[str]:
     return [
         path
         for path in paths
-        if role_file(path)
-        or not (
-            path.startswith(_NO_DEPLOY_PREFIXES) or path.endswith(_NO_DEPLOY_SUFFIXES)
-        )
+        if not is_static_test_path(path)
+        and (role_file(path) or not path.endswith(_NO_DEPLOY_SUFFIXES))
     ]
 
 

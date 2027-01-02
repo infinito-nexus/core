@@ -44,6 +44,8 @@ class ImageRef:
             an updater bumps
         architecture: the one architecture an ``architecture_tags`` ref is
             pulled on; empty for a ref every other architecture pulls
+        mirrored: the public mirror carries a copy; ``False`` when the
+            service declares ``mirror_policy: skip``
 
     """
 
@@ -56,6 +58,7 @@ class ImageRef:
     source_file: str = ROLE_FILE_META_SERVICES
     derived: bool = False
     architecture: str = ""
+    mirrored: bool = True
 
     @property
     def addressable(self) -> str:
@@ -281,6 +284,8 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
             if not is_mirrorable_image(image):
                 continue
 
+            mirrored = str(service.get("mirror_policy")).strip().lower() != "skip"
+
             for tag in version_tags(version, service.get("version_variants")):
                 yield ImageRef(
                     role=role_name,
@@ -291,6 +296,7 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
                     registry=_detect_registry(image),
                     source_file=ROLE_FILE_META_SERVICES,
                     derived=tag != version,
+                    mirrored=mirrored,
                 )
 
             tags = architecture_tags(version, service.get("architecture_tags"))
@@ -305,7 +311,19 @@ def iter_role_images(repo_root: Path) -> Iterable[ImageRef]:
                     source_file=ROLE_FILE_META_SERVICES,
                     derived=True,
                     architecture=architecture,
+                    mirrored=mirrored,
                 )
+
+
+def iter_mirrored_images(repo_root: Path) -> Iterable[ImageRef]:
+    """
+    Args:
+        repo_root: repository root that holds ``roles/``.
+
+    Returns:
+        the role images the public mirror carries a copy of.
+    """
+    return (ref for ref in iter_role_images(repo_root) if ref.mirrored)
 
 
 RUNNER_ROLE = "runner"

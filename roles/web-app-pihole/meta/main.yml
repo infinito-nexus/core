@@ -1,8 +1,8 @@
 ---
 galaxy_info:
   author: Prageeth Panicker
-  description: Network-wide DNS sinkhole for blocking ads and trackers across all devices, with DHCP and a web admin dashboard
-  license: Infinito.Nexus Community License (Non-Commercial)
+  description: DNS sinkhole for blocking ads and trackers, with a web admin dashboard
+  license: Business Source License 1.1
   company: |
     Kevin Veen-Birkenbach
     https://www.veen.world

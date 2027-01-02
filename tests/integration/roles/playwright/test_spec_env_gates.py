@@ -3,7 +3,7 @@
 Forwards: every ``<NAME>_SERVICE_ENABLED=`` flag declared in a role's
 ``templates/playwright.env.j2`` MUST be gated by at least one
 ``service-gating`` helper call in the role's
-``files/playwright/playwright.spec.js``.
+``tests/e2e/playwright/playwright.spec.js``.
 
 Backwards: every service a role's own specs gate through one of the
 STRICT helpers MUST have its flag declared in that role's env
@@ -101,7 +101,7 @@ def _js_files_under(spec_dir: Path) -> list[str]:
     """Return every ``.js`` path beneath one role's playwright directory.
 
     Args:
-        spec_dir: the role's ``files/playwright`` directory.
+        spec_dir: the role's ``tests/e2e/playwright`` directory.
     """
     prefix = f"{spec_dir}/"
     return sorted(

@@ -1,23 +1,24 @@
 ---
-_meta:
-  type: "roles"
-  config_version: 2
-
 security_analyst:
   reserved: true
-  description: "Security Analyst: read alerts/logs/dashboards, no security-config or RBAC-management access."
+  description: "Security Analyst: read events, findings, states and dashboards, no security-config or RBAC-management access."
   cluster_permissions:
     - "cluster_composite_ops_ro"
   index_permissions:
     - index_patterns:
-        - "wazuh-alerts-*"
-        - "wazuh-archives-*"
-        - "wazuh-monitoring-*"
-        - "wazuh-statistics-*"
+        - "wazuh-events-v5-*"
+        - "wazuh-findings-v5-*"
+        - "wazuh-states-*"
+        - "wazuh-metrics-*"
+        - "wazuh-alerts-4.x-*"
       allowed_actions:
         - "read"
         - "indices:admin/mappings/get"
         - "indices:admin/get"
+    - index_patterns:
+        - ".kibana*"
+      allowed_actions:
+        - "read"
   tenant_permissions:
     - tenant_patterns:
         - "global_tenant"
@@ -26,12 +27,13 @@ security_analyst:
 
 readonly_auditor:
   reserved: true
-  description: "Read-only Auditor: read-only access to dashboards and alerts across all Wazuh indices, no agent/rule/configuration actions."
+  description: "Read-only Auditor: read-only access to dashboards and every Wazuh index, no agent/rule/configuration actions."
   cluster_permissions:
     - "cluster_composite_ops_ro"
   index_permissions:
     - index_patterns:
         - "wazuh-*"
+        - ".kibana*"
       allowed_actions:
         - "read"
   tenant_permissions:

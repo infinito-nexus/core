@@ -39,6 +39,11 @@ design:
     symbol:
       width: 60
       height: 60
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: false
 # nocheck: dynamic-flag — gated on services.sso.enabled, not on group_names
 # nocheck: playwright-service-flag — runtime DOM patch, no probe-able surface flag
 javascript:
@@ -60,6 +65,7 @@ prometheus:
   bond: 1
   # nocheck: default-placement-manager  TSDB on-disk data; node-local in swarm
   placement: manager
+  stack_host: true
   enabled: true
   shared: true
   provides:
@@ -74,6 +80,10 @@ prometheus:
   alerting:
     telegram:
       chat_id: 0
+  federation:
+    sample_limit: 50000
+    label_limit: 64
+    body_size_limit: 32MB
   ports:
     local:
       sso: 16492

@@ -8,17 +8,12 @@ from pathlib import Path
 
 from monitoring.survey import ALIAS_PREFIX, SHARE, RefusalError, RunError, path_host
 
-MOUNT = "platform"
+MOUNT = SHARE.FEDERATION_MOUNT
 CHECKMK_PATH = "monitoring/checkmk"
 AGENT_KEY_SOURCE = "monitoring/agent-key"
-FEDERATION_PATH = "monitoring/federation/{alias}/{host}"
 INVENTORY_KEY_PATH = "monitoring/inventory/{alias}"
-DIGEST_MOUNT = "monitoring"
-DIGEST_PATH = "{alias}/federation/{host}"
-RELEASED_PATH = "{alias}/released/{host}"
-RELEASING_PATH = "{alias}/releasing/{host}"
+DIGEST_MOUNT = SHARE.DIGEST_MOUNT
 DIGEST_FIELD = "federation_token_sha256"
-AGENT_KEY_PATH = "{alias}/agent/{host}"
 AGENT_KEY_FIELD = "public_key"
 TOKEN_BYTES = 32
 HTTP_PRESENT = 200
@@ -38,7 +33,7 @@ def openbao(env):
     module = importlib.import_module("utils.openbao_client")
     token = Path(env["BAO_TOKEN_FILE"]).read_text(encoding="utf-8").strip()
     return module.OpenBaoError, module.OpenBaoClient(
-        env["BAO_ADDR"], env["BAO_CACERT"], token
+        env["BAO_ADDR"], env["BAO_CACERT"] or None, token
     )
 
 
@@ -58,6 +53,19 @@ def bao_path(template, **segments):
         return SHARE.bao_path(template, **segments)
     except ValueError as error:
         raise RunError(str(error)) from error
+
+
+def host_path(template, alias, host):
+    """Args:
+    template: a path template of ``utils/platform_monitoring.py`` for one
+        host of a workspace.
+    alias: ``ws-<id>``.
+    host: the path segment of the host.
+
+    Returns:
+        The path of :func:`bao_path`.
+    """
+    return bao_path(template, workspace=alias.removeprefix(ALIAS_PREFIX), host=host)
 
 
 def _read(client, mount, path):
@@ -134,12 +142,10 @@ def converge_secrets(client, planned, mint):
     """
     alias, entry = planned["alias"], planned["entry"]
     host = path_host(planned["host"])
-    token_path = bao_path(FEDERATION_PATH, alias=alias, host=host)
-    digest_path = bao_path(DIGEST_PATH, alias=alias, host=host)
-    mirror = bao_path(AGENT_KEY_PATH, alias=alias, host=host)
-    monitored_path = bao_path(
-        SHARE.MONITORED_PATH, workspace=alias.removeprefix(ALIAS_PREFIX), host=host
-    )
+    token_path = host_path(SHARE.FEDERATION_PATH, alias, host)
+    digest_path = host_path(SHARE.DIGEST_PATH, alias, host)
+    mirror = host_path(SHARE.AGENT_KEY_PATH, alias, host)
+    monitored_path = host_path(SHARE.MONITORED_PATH, alias, host)
     binding = (
         bao_path(LABEL_PATH, alias=alias, label=planned["label"])
         if planned.get("label")
@@ -151,7 +157,7 @@ def converge_secrets(client, planned, mint):
         digest_file = workspace_digest_file(client, alias)
     token = None
     if binding and not client.write_create_only(
-        DIGEST_MOUNT, binding, {LABEL_FIELD: planned["host"]}
+        DIGEST_MOUNT, binding, {LABEL_FIELD: bound_name(planned)}
     ):
         label_refusal(client, planned)
     if digest_file:
@@ -199,9 +205,19 @@ def converge_secrets(client, planned, mint):
         for label in client.list_tree(DIGEST_MOUNT, folder):
             binding = bao_path(LABEL_PATH, alias=alias, label=label)
             bound = _fields(client, DIGEST_MOUNT, binding).get(LABEL_FIELD)
-            if bound == planned["host"]:
+            if bound == bound_name(planned):
                 _erase(client, DIGEST_MOUNT, binding)
     return {"checkmk": client.read_all(MOUNT, CHECKMK_PATH), "token": token}
+
+
+def bound_name(planned):
+    """Args:
+    planned: the result of ``plan``.
+
+    Returns:
+        The one spelling of MONITOR_HOST a DNS_LABEL binding holds.
+    """
+    return SHARE.canonical_host(planned["host"])
 
 
 def unbind(client, planned):
@@ -215,7 +231,7 @@ def unbind(client, planned):
     if not planned.get("label"):
         return
     binding = bao_path(LABEL_PATH, alias=planned["alias"], label=planned["label"])
-    if _fields(client, DIGEST_MOUNT, binding).get(LABEL_FIELD) == planned["host"]:
+    if _fields(client, DIGEST_MOUNT, binding).get(LABEL_FIELD) == bound_name(planned):
         _erase(client, DIGEST_MOUNT, binding)
 
 
@@ -251,10 +267,36 @@ def released(client, planned):
     alias = planned["alias"]
     host = path_host(planned["host"])
     return any(
-        _read(client, DIGEST_MOUNT, bao_path(template, alias=alias, host=host))
-        is not None
-        for template in (RELEASED_PATH, RELEASING_PATH)
+        _read(client, DIGEST_MOUNT, host_path(template, alias, host)) is not None
+        for template in (SHARE.MARKER_PATH, SHARE.CLAIM_PATH)
     )
+
+
+def ended(client, planned):
+    """Args:
+    client: an ``OpenBaoClient`` logged in as the ``monitoring`` role.
+    planned: the result of ``plan``.
+
+    Returns:
+        Whether a release claimed or released MONITOR_HOST or the workspace
+        was destroyed, whose destroy drops the inventory record
+        ``workspace apply`` wrote before it erases anything else.
+    """
+    record = bao_path(INVENTORY_KEY_PATH, alias=planned["alias"])
+    return released(client, planned) or _read(client, MOUNT, record) is None
+
+
+def holds_token(client, planned):
+    """Args:
+    client: an ``OpenBaoClient`` logged in as the ``monitoring`` role.
+    planned: the result of ``plan``.
+
+    Returns:
+        Whether an earlier ``apply`` left MONITOR_HOST a federation token.
+    """
+    host = path_host(planned["host"])
+    path = host_path(SHARE.FEDERATION_PATH, planned["alias"], host)
+    return _read(client, MOUNT, path) is not None
 
 
 def workspace_digest_file(client, alias):
@@ -303,7 +345,7 @@ def label_refusal(client, planned):
         return
     path = bao_path(LABEL_PATH, alias=planned["alias"], label=planned["label"])
     bound = _fields(client, DIGEST_MOUNT, path).get(LABEL_FIELD)
-    if bound and bound != planned["host"]:
+    if bound and bound != bound_name(planned):
         raise RefusalError(
             f"DNS_LABEL {planned['label']} is bound to host {bound}, not to"
             f" {planned['host']}"

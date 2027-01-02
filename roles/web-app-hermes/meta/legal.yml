@@ -1,0 +1,32 @@
+---
+processing:
+  - purpose: ai
+    data:
+      - communication
+      - content
+      - account
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-hermes/README.md
+  - purpose: security
+    data:
+      - technical
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-hermes/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+  service:
+    - litellm
+    - webui
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "#app-sidebar, main > footer"
+  reason: "The sidebar of the web UI is a column, so the entries stand below its own footer, read in https://github.com/NousResearch/hermes-agent/blob/v1.1.0/web/src/App.tsx, and the sign-in page has a footer of its own, read in https://github.com/NousResearch/hermes-agent/blob/v1.1.0/hermes_cli/dashboard_auth/login_page.py. Without services.webui.enabled the site serves only the API and no page that could show an entry or the platform bar"

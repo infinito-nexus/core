@@ -3,9 +3,11 @@
 An external role is one the pull places as ``roles/<name>`` with a
 marker: an entry of :data:`MANIFEST_FILE` or an inventory group whose
 ``applications.<group>`` block marks it with ``custom: true`` and names
-the repository it comes from under ``source``. The pull lists every
-placed path in ``.git/info/exclude``; the deprecated ``web-app-cst-``
-prefix is also kept out of commits by ``.gitignore``.
+the repository it comes from under ``source``. An inventory that runs its
+own copy of a :data:`MANIFEST_FILE` role names that repository under
+``applications.<role>.fork`` instead. The pull lists every placed path in
+``.git/info/exclude``; the deprecated ``web-app-cst-`` prefix is also kept
+out of commits by ``.gitignore``.
 
 Keep this module free of imports beyond the standard library: the
 project-tree scan helpers in :mod:`utils.cache` read it.
@@ -32,6 +34,7 @@ PREFIX: str = "web-app-cst-"
 ROLES_GLOB: str = f"roles/{PREFIX}*"
 CUSTOM_KEY: str = "custom"
 SOURCE_KEY: str = "source"
+FORK_KEY: str = "fork"
 MANIFEST_FILE: str = "meta/official_roles.yml"
 MANIFEST_COMMIT_KEY: str = "commit"
 RELEASE_TAG: re.Pattern[str] = re.compile(r"v?\d+\.\d+\.\d+", re.ASCII)
@@ -138,7 +141,9 @@ def marker_fields(role: Path) -> dict[str, str]:
 
     Returns:
         ``directory``, ``group``, ``source`` and, when the pull found one,
-        ``version``; empty when the role carries no readable marker.
+        ``version`` and ``commit``; a fork also carries ``replaces``, the
+        registry pin it stands in for. Empty when the role carries no
+        readable marker.
     """
     try:
         descriptor = os.open(

@@ -11,6 +11,7 @@ from typing import Any
 from cli.administration.inventory.user_renames import (
     RENAMED_USER_KEYS,
     migrate_user_keys,
+    remove_retired_users,
 )
 
 from .credentials_generator import generate_credentials_for_roles
@@ -150,10 +151,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--vars-file",
-        default=None,
+        action="append",
+        default=[],
+        type=Path,
         help=(
             "Optional YAML file with additional values for host_vars/<host>.yml. "
-            "Merged and overwrites existing values."
+            "Merged and overwrites existing values. Repeatable; a later file "
+            "wins over an earlier one."
         ),
     )
 
@@ -270,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
     gateway_host = named_gateway_host(
         host_vars_file,
         args.vars,
-        Path(args.vars_file).resolve() if args.vars_file else None,
+        args.vars_file,
     )
     if gateway_host and drop_gateway_role(dyn_inv):
         print(
@@ -321,6 +325,8 @@ def main(argv: list[str] | None = None) -> int:
 
     for old_key in migrate_user_keys(host_vars_file):
         print(f"[INFO] Moved users.{old_key} to users.{RENAMED_USER_KEYS[old_key]}")
+    for retired in remove_retired_users(host_vars_file):
+        print(f"[INFO] Removed users.{retired}, no role uses it any more")
 
     print(
         f"[INFO] Pinning a password for every user the {len(application_ids)} "
@@ -369,12 +375,12 @@ def main(argv: list[str] | None = None) -> int:
             "[WARN] No application_ids found after filtering. Skipping credentials generation."
         )
 
-    if args.vars_file:
+    for vars_file in args.vars_file:
         print(
-            f"[INFO] Applying YAML overrides to host_vars for host '{args.host}' via --vars-file"
+            f"[INFO] Applying YAML overrides to host_vars for host '{args.host}' via --vars-file {vars_file}"
         )
         apply_vars_overrides_from_file(
-            host_vars_file=host_vars_file, vars_file=Path(args.vars_file).resolve()
+            host_vars_file=host_vars_file, vars_file=vars_file.resolve()
         )
 
     if args.vars:

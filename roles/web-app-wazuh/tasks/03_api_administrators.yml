@@ -1,0 +1,34 @@
+---
+- name: "🔐 Grant the Wazuh API role '{{ item.api_role }}' to its platform backend roles"
+  ansible.builtin.shell:
+    cmd: >-
+      IFS= read -r API_PASSWORD
+      || { echo '[FAIL] no Wazuh API password line arrived on stdin.' >&2; exit 1; };
+      : "${API_PASSWORD:?arrived empty on stdin}" && export API_PASSWORD &&
+      container exec -i
+      -e API_USERNAME
+      -e API_PASSWORD
+      -e WAZUH_API_CA
+      -e WAZUH_RBAC_RULE_NAME
+      -e WAZUH_RBAC_BACKEND_ROLES
+      -e WAZUH_RBAC_API_ROLE
+      {{ WAZUH_MANAGER_CONTAINER_ADDRESS }}
+      {{ WAZUH_MANAGER_PYTHON }} -
+    stdin: |-
+      {{ WAZUH_API_PASSWORD }}
+      {{ lookup('file', 'python/api_administrators.py') }}
+  environment:
+    API_USERNAME: "{{ WAZUH_API_USERNAME }}"
+    WAZUH_API_CA: "{{ WAZUH_MANAGER_API_CA }}"
+    WAZUH_RBAC_RULE_NAME: "{{ item.rule }}"
+    WAZUH_RBAC_BACKEND_ROLES: "{{ item.backend_roles | to_json }}"
+    WAZUH_RBAC_API_ROLE: "{{ item.api_role }}"
+  loop: "{{ WAZUH_API_ROLE_MAPPINGS }}"
+  loop_control:
+    label: "{{ item.rule }} -> {{ item.api_role }}"
+  register: wazuh_api_administrators
+  changed_when: wazuh_api_administrators.stdout == 'CHANGED'
+  retries: 30
+  delay: 10
+  until: wazuh_api_administrators.rc == 0
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

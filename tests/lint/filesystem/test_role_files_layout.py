@@ -13,9 +13,8 @@ Exemption
 ---------
 
 Some directories under ``files/`` are trees whose shape is dictated from
-outside: a Playwright suite the runner discovers by path, a WordPress
-mu-plugin, a Joomla extension, an app with its own entry point. Sorting those
-by extension would break them.
+outside: a WordPress mu-plugin, a Joomla extension, an app with its own entry
+point. Sorting those by extension would break them.
 
 Such a directory carries a ``.nocheck`` file whose contents state why, and
 everything at or below it is exempt. The rationale is mandatory - an empty
@@ -34,6 +33,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
+from utils.tests.layout import is_static_test_path
 
 ROLES = PROJECT_ROOT / "roles"
 MARKER = ".nocheck"
@@ -57,6 +57,8 @@ def _sorted_files():
         path = Path(raw)
         if ROLES not in path.parents:
             continue
+        if is_static_test_path(path.relative_to(PROJECT_ROOT).as_posix()):
+            continue
         parts = path.relative_to(ROLES).parts
         if "files" not in parts:
             continue
@@ -73,6 +75,7 @@ def _markers():
         for raw in iter_project_files()
         if (marker := Path(raw)).name.endswith(MARKER)
         and ROLES in marker.parents
+        and not is_static_test_path(marker.relative_to(PROJECT_ROOT).as_posix())
         and "files" in marker.relative_to(ROLES).parts
     )
 

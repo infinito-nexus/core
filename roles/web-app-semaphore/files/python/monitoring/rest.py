@@ -18,18 +18,19 @@ def rest_api(base, user, secret, cafile):
     base: the REST API base, ending in ``/check_mk/api/1.0``.
     user: the automation user.
     secret: its automation secret.
-    cafile: the CA bundle the site's certificate chains to.
+    cafile: the deployment CA under ``TLS_MODE`` ``self_signed``, trusted
+        beside the system store; empty trusts the system store alone.
 
     Returns:
         The call function ``Checkmk`` takes.
     """
-    context = ssl.create_default_context(cafile=cafile)
-    # Exception: urllib re-sends the Authorization header to any redirect target, so Unredirected turns a 3xx into its status instead of following it.
+    context = ssl.create_default_context()
+    if cafile:
+        context.load_verify_locations(cafile=cafile)
     opener = urllib.request.build_opener(
         urllib.request.HTTPSHandler(context=context), Unredirected
     )
 
-    # A site or proxy may echo the request, Authorization header included, into its answer.
     def redacted(raw):
         return raw.replace(secret.encode(), b"<secret>") if secret else raw
 

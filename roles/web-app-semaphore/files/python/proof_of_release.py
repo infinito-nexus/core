@@ -273,10 +273,16 @@ def report(host, release_result, proofs, marked=False, share_line=None):
         refused too; without the marker the refusal fails. With neither
         ``marked`` nor ``share_line`` the release ran without the monitoring
         share, as on a platform without monitoring: ``apply`` counts
-        ``BASE_COUNTS`` alone and a refused login is a release without its
-        result.
+        ``BASE_COUNTS`` alone and a refused login is a refusal of the
+        release.
     """
     monitored = marked or share_line is not None
+    if not monitored and denied(release_result):
+        return 2, ended(
+            host,
+            refused=f"{host} refuses the task agent key already, "
+            "so it is released or never let this task in",
+        )
     already = monitored and denied(release_result)
     if already and not marked:
         return 1, ended(

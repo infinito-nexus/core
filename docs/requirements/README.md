@@ -13,8 +13,13 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 - [140 - Role-local Test Layout](140-role-local-test-layout.md)
 - [141 - Fingerprint-based Test Selection with passledger](141-fingerprint-test-selection-with-passledger.md)
 - [142 - Official Roles: External `i8-role-<name>` Repositories, Verification and Catalog](142-official-roles.md)
+- [146 - Customer Instances Shared with the Platform's Checkmk and Prometheus](146-customer-instances-shared-with-platform-checkmk-and-prometheus.md)
 - [148 - Faster and More Specific Test Selection with passledger](148-faster-and-more-specific-test-selection-with-passledger.md)
 - [159 - Lifecycle Promotion on Evidence](159-lifecycle-promotion-on-evidence.md)
+- [166 - The Shared Login Client Keeps Its Secret](166-the-shared-login-client-keeps-its-secret.md)
+- [167 - Games Page: web-app-romm](167-web-app-romm.md)
+- [185 - PeerTube from a Fork Image (proposal)](185-peertube-fork-image.md)
+- [202 - Skills by Phase, a Checked Deploy and One Command Line](202-skills-by-phase-and-deploy.md)
 
 ## Archive
 

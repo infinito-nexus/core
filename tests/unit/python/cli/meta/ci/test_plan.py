@@ -1,9 +1,16 @@
 # covers: ansible.cfg meta/distros.yml meta/lifecycle.yml
 from __future__ import annotations
 
+import io
+import os
 import unittest
+import unittest.mock as mock
+from contextlib import redirect_stdout
 
 from cli.meta.ci import plan
+from tests.utils.ci.staged_roles import DEPLOYED, OUTSIDE, stage_roles
+from utils.github.variant import migration
+from utils.github.variant.parts import PARTS, part_glyph
 from utils.symbol_glossary import keycap, to_emoji
 
 
@@ -18,6 +25,9 @@ def _entry(
     covered: str = "0",
     clone: bool = False,
     instructions: str = "",
+    baseline: str = "",
+    dependencies: str = "",
+    part: str = "",
 ) -> dict:
     return {
         "apps": app,
@@ -25,6 +35,9 @@ def _entry(
         "mode": mode,
         "network": network,
         "vpn": "true" if mode == "swarm" else "false",
+        "migration": "true" if baseline else "false",
+        "baseline": baseline,
+        "dependencies": dependencies,
         "disable": "",
         "priority": "true" if priority else "false",
         "instructions": instructions,
@@ -35,6 +48,7 @@ def _entry(
         "filesystem": "zfs",
         "architecture": "arm64",
         "label": f"{to_emoji(mode)}{app} {variant}",
+        "part": part,
     }
 
 
@@ -158,6 +172,83 @@ class TestCells(unittest.TestCase):
         architecture = plan._COLUMNS.index("architecture")
         self.assertTrue(all(row[architecture] == to_emoji("arm64") for row in rows))
 
+    def test_every_row_shows_its_migration_glyph(self) -> None:
+        fresh = _entry("web-app-a", "0", "compose", priority=True)
+        upgraded = _entry("web-app-a", "0", "compose", priority=True, baseline="v9.1.0")
+        rows = plan.cells([fresh, upgraded], [[fresh, upgraded]])
+        column = plan._COLUMNS.index("migration")
+        self.assertEqual(
+            [row[column] for row in rows],
+            [migration.migration_glyph(False), migration.migration_glyph(True)],
+        )
+
+    def test_the_two_jobs_of_a_row_report_their_own_chunk_and_glyph(self) -> None:
+        jobs = [
+            _entry("web-app-a", "0", "swarm", baseline="v9.1.0", part=part)
+            for part in PARTS
+        ]
+        rows = plan.cells(jobs, [[jobs[0]], [jobs[1]]])
+        batch = plan._COLUMNS.index("batch")
+        glyph = plan._COLUMNS.index("migration")
+        self.assertEqual([row[batch] for row in rows], [keycap(0), keycap(1)])
+        self.assertEqual(
+            [row[glyph] for row in rows],
+            [migration.migration_glyph(True) + part_glyph(part) for part in PARTS],
+        )
+
+    def test_an_upgrade_row_names_origin_and_destination_per_dependency(
+        self,
+    ) -> None:
+        upgraded = _entry(
+            "web-app-a",
+            "0",
+            "compose",
+            baseline="v9.1.0",
+            dependencies="postgres=16>18,redis=6>7",
+        )
+        fresh = _entry("web-app-a", "0", "compose")
+        rows = plan.cells([upgraded, fresh], [[upgraded, fresh]])
+        origin = plan._COLUMNS.index("origin")
+        destination = plan._COLUMNS.index("destination")
+        self.assertEqual(
+            rows[0][origin].split(plan.LINE_BREAK),
+            ["v9.1.0", "postgres 16", "redis 6"],
+        )
+        self.assertEqual(
+            rows[0][destination].split(plan.LINE_BREAK),
+            [plan.HEAD, "postgres 18", "redis 7"],
+        )
+        self.assertEqual((rows[1][origin], rows[1][destination]), ("", ""))
+
+    def test_cli_spreads_a_multi_line_cell_over_aligned_lines(self) -> None:
+        upgraded = _entry(
+            "web-app-a",
+            "0",
+            "compose",
+            baseline="v9.1.0",
+            dependencies="postgres=16>18,redis=6>7",
+        )
+        out = plan.render_cli("sweep 0", plan.cells([upgraded], [[upgraded]]))
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 3 + 3)
+        self.assertNotIn(plan.LINE_BREAK, out)
+        starts = [
+            plan._dwidth(line[: line.index(value)])
+            for line, value in zip(
+                lines[1:2] + lines[3:],
+                (f"{to_emoji('origin')} Origin", "v9.1.0", "postgres", "redis"),
+                strict=True,
+            )
+        ]
+        self.assertEqual(len(set(starts)), 1)
+
+    def test_the_fresh_and_the_migration_deploy_report_their_own_chunk(self) -> None:
+        fresh = _entry("web-app-a", "0", "compose", priority=True)
+        upgraded = _entry("web-app-a", "0", "compose", priority=True, baseline="v9.1.0")
+        rows = plan.cells([fresh, upgraded], [[upgraded]])
+        batch = plan._COLUMNS.index("batch")
+        self.assertEqual([row[batch] for row in rows], ["", keycap(0)])
+
 
 class TestRender(unittest.TestCase):
     def _rows(self) -> list[tuple[str, ...]]:
@@ -186,6 +277,47 @@ class TestRender(unittest.TestCase):
         self.assertEqual(lines[0], "sweep 0")
         self.assertTrue(lines[2].startswith("---"))
         self.assertEqual(len(lines), 3 + len(_ENTRIES))
+
+
+class TestDroppedRoles(unittest.TestCase):
+    _CHUNKS = (_PRIORITY, _REGULAR)
+
+    def setUp(self) -> None:
+        stage_roles(self, {"web-app-a": "beta", **OUTSIDE})
+
+    def _plan(self, *argv: str) -> str:
+        out = io.StringIO()
+        with (
+            mock.patch.dict(os.environ),
+            mock.patch.object(plan.matrix, "entries_of", return_value=_ENTRIES),
+            mock.patch.object(plan.matrix, "chunks_of", return_value=self._CHUNKS),
+            redirect_stdout(out),
+        ):
+            plan.main(["--lifecycles", DEPLOYED, "--sweep", "0", *argv])
+        return out.getvalue()
+
+    def test_the_plan_names_every_dropped_role_below_its_table(self) -> None:
+        lines = self._plan(
+            "--priority",
+            "web-app-a web-app-mirofish dsk-mcp-remote",
+            "--whitelist",
+            "web-app-mirofish",
+        ).splitlines()
+        self.assertEqual(lines[-2], "")
+        self.assertEqual(
+            lines[-1],
+            "not deployed: web-app-mirofish (pre-alpha), dsk-mcp-remote (pre-alpha); "
+            f"the lifecycles of this run are {DEPLOYED}",
+        )
+
+    def test_a_plan_that_drops_no_role_is_the_table_alone(self) -> None:
+        table = plan.render_markdown(
+            plan._title(self._CHUNKS, 0), plan.cells(_ENTRIES, self._CHUNKS)
+        )
+        self.assertEqual(
+            self._plan("--priority", "web-app-a", "--whitelist", "web-app-a"),
+            f"{table}\n",
+        )
 
 
 if __name__ == "__main__":

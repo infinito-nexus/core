@@ -16,7 +16,9 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 HOST_NAME = re.compile(r"ws-[0-9a-f-]{36}-[A-Za-z0-9_.-]{1,253}")
 LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
@@ -36,7 +38,9 @@ WORKSPACE = re.compile(
 )
 WORKSPACE_LABEL = "workspace"
 SECTION = b"<<<infinito_workspace>>>"
+FOREIGN_DATA = re.compile(rb"(?:^|[\r\n])\s*<<<<(?!>>>>)")
 TIMEOUT = 60
+OUTPUT_LIMIT = 8 * 1024 * 1024
 KEY_FILE = "infinito_monitoring"
 
 
@@ -81,7 +85,9 @@ def agent_output(stdout, workspace):
         into its ``authorized_keys`` line, which names its workspace.
 
     Raises:
-        RefusedError: the section is missing or names another workspace.
+        RefusedError: the section is missing or names another workspace, or
+            the output opens a piggyback section, whose data Checkmk would
+            file under the host it names.
     """
     section, _, rest = (stdout or b"").partition(b"\n")
     named, _, rest = rest.partition(b"\n")
@@ -94,7 +100,43 @@ def agent_output(stdout, workspace):
         raise RefusedError(
             f"the host's agent line was installed for another workspace than {workspace}"
         )
+    if FOREIGN_DATA.search(rest):
+        raise RefusedError("the host reports data for another host")
     return rest
+
+
+def pull(argv):
+    """Args:
+    argv: the ssh argv.
+
+    Returns:
+        ``returncode`` and ``stdout`` of the call.
+
+    Raises:
+        RefusedError: the host printed more than ``OUTPUT_LIMIT`` bytes or
+            did not end within ``TIMEOUT`` seconds.
+    """
+    expired = threading.Event()
+    with subprocess.Popen(argv, stdout=subprocess.PIPE) as process:
+
+        def expire():
+            expired.set()
+            process.kill()
+
+        timer = threading.Timer(TIMEOUT, expire)
+        timer.start()
+        try:
+            output = process.stdout.read(OUTPUT_LIMIT + 1)
+            if len(output) > OUTPUT_LIMIT:
+                process.kill()
+            returncode = process.wait()
+        finally:
+            timer.cancel()
+    if expired.is_set():
+        raise RefusedError(f"the host did not end within {TIMEOUT} seconds")
+    if len(output) > OUTPUT_LIMIT:
+        raise RefusedError(f"the host printed more than {OUTPUT_LIMIT} bytes")
+    return SimpleNamespace(returncode=returncode, stdout=output)
 
 
 def checked_address(value):
@@ -164,7 +206,6 @@ def command(key_file, address, ssh):
     ]
 
 
-# Real I/O by default: __main__ passes none, tests pass stand-ins.
 def labels_of(name, query=subprocess.run):
     result = query(
         ["lq"],
@@ -180,8 +221,7 @@ def labels_of(name, query=subprocess.run):
     return rows[0][0]
 
 
-# Real I/O by default: __main__ passes none, tests pass stand-ins.
-def main(argv, env, query=subprocess.run, run=subprocess.run, out=None):
+def main(argv, env, query=subprocess.run, run=pull, out=None):
     if len(argv) != 2:
         sys.stderr.write("infinito_agent_ssh: expects the host name and address\n")
         return 2
@@ -194,10 +234,10 @@ def main(argv, env, query=subprocess.run, run=subprocess.run, out=None):
             checked_address(address),
             access(labels),
         )
+        result = run(argv_ssh)
     except RefusedError as error:
         sys.stderr.write(f"infinito_agent_ssh: {error}\n")
         return 2
-    result = run(argv_ssh, check=False, timeout=TIMEOUT, stdout=subprocess.PIPE)
     try:
         output = agent_output(result.stdout, workspace)
     except RefusedError as error:

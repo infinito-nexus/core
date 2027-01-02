@@ -1,8 +1,9 @@
 """Grant one Wazuh API role to the platform backend roles that hold it.
 
 Environment:
-    API_USERNAME: Wazuh API account name, set in the wazuh.manager container.
-    API_PASSWORD: Wazuh API account password, set in the wazuh.manager container.
+    API_USERNAME: Wazuh API superuser name, passed in by the task that runs this script.
+    API_PASSWORD: Wazuh API superuser password, passed in by the task that runs this script.
+    WAZUH_API_CA: Path, inside the manager container, of the root CA that signed the Server API certificate.
     WAZUH_RBAC_RULE_NAME: Name of the security rule this script owns.
     WAZUH_RBAC_BACKEND_ROLES: JSON list of backend roles that receive the API role.
     WAZUH_RBAC_API_ROLE: Name of the Wazuh API role the rule is linked to.
@@ -33,7 +34,7 @@ def call(method, path, token=None, body=None, auth=None):
     try:
         with urllib.request.urlopen(  # noqa: S310 - API is a module constant, so the scheme is always https
             request,
-            context=ssl._create_unverified_context(),  # noqa: S323 - the Wazuh API answers on loopback inside the container this script is exec'd into, where its self-signed certificate has no issuer to verify and no path to intercept
+            context=ssl.create_default_context(cafile=os.environ["WAZUH_API_CA"]),
         ) as response:
             return json.loads(response.read())["data"]
     except urllib.error.HTTPError as error:

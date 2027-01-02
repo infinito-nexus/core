@@ -1,0 +1,8 @@
+---
+mysql:
+  username: mysql
+  uid: 999
+  gid: 999
+  scope: container
+  accounts: []
+  description: "MySQL/MariaDB database server; mariadb image: MariaDB/mariadb-docker Dockerfile adds the mysql system group and user first, so both take the first system id 999"

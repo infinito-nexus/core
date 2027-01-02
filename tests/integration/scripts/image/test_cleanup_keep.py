@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ._checkout import (
     DISTRO,
+    MIRROR_ARGS,
     PARENT_IMAGE,
     git,
     loaded_env,
@@ -18,7 +19,8 @@ from ._checkout import (
 )
 
 DOTENV = (
-    "INFINITO_CA_BUNDLE_CANDIDATES=\n"
+    "".join(f"{key}={value}\n" for key, value in MIRROR_ARGS.items())
+    + "INFINITO_CA_BUNDLE_CANDIDATES=\n"
     f"INFINITO_DISTRO={DISTRO}\n"
     "INFINITO_LINT_RUNNER=docker\n"
     f"INFINITO_PARENT_IMAGE={PARENT_IMAGE}\n"

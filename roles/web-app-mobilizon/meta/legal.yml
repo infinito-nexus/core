@@ -1,0 +1,175 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-mobilizon/README.md
+  - purpose: content
+    data:
+      - identity
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-mobilizon/README.md
+  - purpose: notification
+    data:
+      - contact
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-mobilizon/README.md
+storage:
+  - name: ueberauth.state_param
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/ueberauth/ueberauth/blob/v0.10.8/lib/ueberauth/strategy.ex#L411
+  - name: auth-access-token
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/constants.ts#L1
+    cleared: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/utils/auth.ts#L48
+  - name: auth-refresh-token
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/constants.ts#L2
+    cleared: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/utils/auth.ts#L48
+  - name: auth-user-id
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/constants.ts#L3
+    cleared: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/utils/auth.ts#L48
+  - name: auth-user-email
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/constants.ts#L4
+    cleared: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/utils/auth.ts#L48
+  - name: auth-user-actor-id
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/constants.ts#L5
+    cleared: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/utils/auth.ts#L48
+  - name: auth-user-role
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/constants.ts#L6
+    cleared: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/utils/auth.ts#L48
+  - name: redirect_after_login
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/kaihuri/mobilizon/5.3.0/images/sha256-8a94acbfa22e4d4ab29f86e2fdacbb9ad413b5f81b766a5335f122633a305151
+  - name: welcome-back
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/views/User/LoginView.vue#L262
+  - name: user-locale
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/constants.ts#L7
+  - name: theme
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/views/Settings/PreferencesView.vue#L188
+  - name: address
+    kind: local_storage
+    purpose: search
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/utils/location.ts#L64
+  - name: radius
+    kind: local_storage
+    purpose: search
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/utils/location.ts#L87
+  - name: ANONYMOUS_PARTICIPATIONS
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/services/AnonymousParticipationStorage.ts#L3
+  - name: "workbox-precache*"
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/service-worker.ts#L25
+  - name: pages
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/service-worker.ts#L33
+  - name: assets
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/service-worker.ts#L54
+  - name: images
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/service-worker.ts#L80
+  - name: workbox-expiration
+    kind: indexed_db
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/lyontechhub/mobilizon-mirror/blob/5.2.4/src/service-worker.ts#L78
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: none
+  reason: "Mobilizon is a Vue single-page application with terms and privacy pages configured in its admin settings, not as a startup option, and no stable footer selector verified upstream; the platform bar carries the legal entries."

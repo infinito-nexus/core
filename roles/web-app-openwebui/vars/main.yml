@@ -71,6 +71,8 @@ OPENWEBUI_MCP_SERVERS: "{{ (OPENWEBUI_MCP_CONFIG.servers | mcp_with_credentials(
 OPENWEBUI_MCP_GROUP_OWNER: "openwebui-mcp-groups"
 OPENWEBUI_MCP_GROUP_IDS: "{{ (lookup('users', OPENWEBUI_MCP_GROUP_OWNER, {}) | default({}, true)).get('tokens', {}) }}"
 OPENWEBUI_MCP_MEMBERS: "{{ lookup('users') | mcp_group_members(OPENWEBUI_MCP_SERVERS, 'mcp-reader') }}"
+OPENWEBUI_MCP_AUDIT_SERVER: "{{ lookup('mcp_ui_audit_target').provider }}"
+OPENWEBUI_MCP_AUDIT_MODEL: "{{ lookup('config', 'svc-ai-litellm', 'services.litellm.freellmapi.alias') if OPENWEBUI_MCP_AUDIT_SERVER else '' }}"
 OPENWEBUI_INTERNAL_HTTP_PORT: "{{ lookup('config', application_id, 'services.openwebui.ports.internal.http') }}"
 OPENWEBUI_API_BOT_USER: "{{ lookup('users', 'openwebui-api-bot') }}"
 OPENWEBUI_ADMIN_USER: "{{ lookup('users', 'platform_administrator') }}"

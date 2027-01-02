@@ -289,6 +289,28 @@ def restricted_locations(raw: Any) -> list[dict[str, Any]]:
     return gates
 
 
+def gates_path(sso: Mapping[str, Any], path: str) -> bool:
+    """
+    Args:
+        sso: the mapping ``get_sso_config`` returns for the application.
+        path: absolute URL path on the application's vhost.
+
+    Returns:
+        Whether a visitor without a session gets the sign-in page for
+        ``path``: the longest matching prefix decides, as nginx picks among
+        the locations of
+        ``roles/sys-svc-proxy/templates/location/sso_acl.conf.j2``.
+    """
+    if not sso["is_proxy_gated"]:
+        return False
+    acl = sso["oauth2_acl"]
+    blacklisted = "blacklist" in acl
+    listed = acl["blacklist"] if blacklisted else acl.get("whitelist", ())
+    gated = {"/": not blacklisted, **dict.fromkeys(listed, blacklisted)}
+    gated |= {gate["location"]: True for gate in sso["oauth2_restricted_locations"]}
+    return gated[max(filter(path.startswith, gated), key=len)]
+
+
 def proxy_instances(
     app_domains: Any, config_file: str, alpha_config_file: str
 ) -> list[dict[str, str]]:

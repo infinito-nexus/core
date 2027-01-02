@@ -1,0 +1,21 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+    basis: legitimate_interests
+    retention: session
+    recipients: []
+    evidence: roles/web-app-fediwall/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: "#page footer > div"
+  page: /default/
+  reason: "Link line in the footer of every wall, read in https://raw.githubusercontent.com/defnull/fediwall/v1.4.0/src/App.vue; the root page only redirects to the one wall or lists the walls (templates/index.html.j2)"

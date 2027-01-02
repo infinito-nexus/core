@@ -1,0 +1,133 @@
+---
+processing:
+  - purpose: content
+    data:
+      - identity
+      - account
+      - content
+      - communication
+    basis: contract
+    retention: account
+    recipients:
+      - name: "Other Mastodon servers that receive federated posts of the users"
+        country: US
+        safeguard: standard_clauses
+    evidence: roles/web-app-mastodon/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+      - technical
+    basis: contract
+    retention: years_1
+    recipients: []
+    evidence: https://github.com/mastodon/mastodon/blob/v4.6.2/app/workers/scheduler/ip_cleanup_scheduler.rb#L6
+storage:
+  - name: _mastodon_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/mastodon/mastodon/blob/v4.6.2/config/initializers/session_store.rb#L9
+  - name: _session_id
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/mastodon/mastodon/blob/v4.6.2/config/initializers/devise.rb#L9
+  - name: mastodon_push_notification_data.*
+    kind: local_storage
+    purpose: notification
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/mastodon/mastodon/blob/v4.6.2/app/javascript/mastodon/settings.ts#L53
+  - name: mastodon_tag_history.*
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/mastodon/mastodon/blob/v4.6.2/app/javascript/mastodon/settings.ts#L55
+  - name: mastodon_banner_settings.*
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/mastodon/mastodon/blob/v4.6.2/app/javascript/mastodon/settings.ts#L58
+  - name: mastodon_search_history.*
+    kind: local_storage
+    purpose: search
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/mastodon/mastodon/blob/v4.6.2/app/javascript/mastodon/settings.ts#L61
+  - name: mastodon_player.*
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/mastodon/mastodon/blob/v4.6.2/app/javascript/mastodon/settings.ts#L64
+  - name: wrapstodon.*
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/mastodon/mastodon/blob/v4.6.2/app/javascript/mastodon/settings.ts#L68
+  - name: mastodon_home
+    kind: local_storage
+    purpose: federation
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/mastodon/mastodon/blob/v4.6.2/app/javascript/mastodon/features/interaction_modal/index.tsx#L42
+  - name: account-filters;*
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/mastodon/mastodon/blob/v4.6.2/app/javascript/mastodon/features/account_timeline/hooks/useAccountContext.ts#L37
+  - name: "@@scroll|*"
+    kind: session_storage
+    purpose: preferences
+    category: preferences
+    lifetime: session
+    party: instance
+    evidence: https://github.com/mastodon/mastodon/blob/v4.6.2/app/javascript/mastodon/containers/scroll_container/state_storage.ts#L3
+  - name: mastodon-emoji
+    kind: indexed_db
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/mastodon/mastodon/blob/v4.6.2/app/javascript/mastodon/features/emoji/db-schema.ts#L66
+  - name: keyval-store
+    kind: indexed_db
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jakearchibald/idb-keyval/blob/v6.2.1/src/index.ts#L32
+  - name: mastodon-*
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/mastodon/mastodon/blob/v4.6.2/app/javascript/mastodon/service_worker/caching.ts#L6
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: "footer[data-context]"
+  reason: "Footer the web app draws beside its columns, read in https://github.com/mastodon/mastodon/blob/v4.6.2/app/javascript/mastodon/features/ui/components/link_footer.tsx; its class is a hashed CSS-module name, so only the element and its attribute are stable"

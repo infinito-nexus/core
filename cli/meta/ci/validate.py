@@ -2,7 +2,7 @@
 
 Usage:
   python -m cli.meta.ci.validate [--whitelist "..."] [--priority "..."]
-      [--modes auto] [--network auto] [--vpn auto]
+      [--modes auto] [--network auto] [--vpn auto] [--migration auto]
       [--distros "..."] [--filesystem "..."]
       [--architectures "..."]
       [--lifecycles "..."] [--require-discovery]
@@ -30,7 +30,11 @@ change reaches. Role names themselves are checked against `roles/` before the
 run starts (scripts/github/resolve/effective_whitelist.sh), so a typo is caught
 there rather than swallowed here.
 
-``--require-discovery`` makes that warning an error. It is for a caller that
+Every role the lifecycle envelope drops is named with its stage in one warning
+for both inputs (:mod:`cli.meta.ci.stages`). In a manual run a person named the
+role, so there it is an error.
+
+``--require-discovery`` makes those warnings errors. It is for a caller that
 deploys exactly the row it names, such as ``make swarm-zombie``: there nothing
 else can be discovered instead, so the run would only bring a job up to find
 it has nothing to deploy.
@@ -41,9 +45,10 @@ from __future__ import annotations
 import argparse
 import sys
 
-from cli.meta.ci import matrix, query
+from cli.meta.ci import matrix, query, stages
 from utils.cache.applications import get_variants
-from utils.github.variant import axes, network, pools, selection, vpn
+from utils.github.variant import axes, migration, network, pools, selection, vpn
+from utils.github.variant.latest import baseline_tag
 from utils.roles.display import display_names
 
 
@@ -60,6 +65,7 @@ def problems(
     label: str,
     priority: bool = False,
     discovered_for: str = "",
+    migration_mode: str = "disabled",
 ) -> tuple[list[str], list[str]]:
     """Every reason the tokens of one input cannot deploy on this branch.
 
@@ -85,6 +91,8 @@ def problems(
         discovered_for: a line holding every role of *tokens*, whose
             discovery is queried instead, so checks of single tokens of one
             line share one query; empty queries *tokens* alone.
+        migration_mode: the run's migration axis; ``enabled``, ``latest``
+            or ``disabled`` refuses a migration pin that contradicts it.
 
     Returns:
         ``(errors, warnings)``; every warning names a token whose role the
@@ -93,6 +101,7 @@ def problems(
     pins = selection.parse_list(display_names().decode_list(tokens))
     if not pins:
         return [], []
+    migrating = migration_mode != "disabled"
 
     queried = (
         selection.parse_list(display_names().decode_list(discovered_for))
@@ -163,13 +172,14 @@ def problems(
                 (errors if pin.pinned else warnings).append(message)
                 continue
             deployed = matrix.with_deployed_services(discovered[(pin.app, variant)])
+            variant_csv = "" if variant is None else str(variant)
             try:
                 row_architectures = axes.row_architectures(
                     pin.app, architectures, deployed["services"]
                 )
                 axes.check_pins(
                     pin.app,
-                    "" if variant is None else str(variant),
+                    variant_csv,
                     offered,
                     pin_mode=pin.mode,
                     pin_network=pin.network,
@@ -177,6 +187,20 @@ def problems(
                     pin_filesystem=pin.filesystem,
                     pin_architecture=pin.architecture,
                     pin_vpn=pin.vpn,
+                    pin_migration=pin.migration,
+                    baselines={
+                        mode: baseline_tag(
+                            pin.app,
+                            mode,
+                            pin.architecture,
+                            variant_csv,
+                            migration_mode=migration_mode,
+                        )
+                        for mode in offered
+                    }
+                    if migrating
+                    else {},
+                    migration_mode=migration_mode,
                     states=states_of(pin.app, variant),
                     network_input=network_input,
                     vpn_mode=vpn_mode,
@@ -231,6 +255,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--modes", default=query.ALL_MODES)
     parser.add_argument("--network", default=None)
     parser.add_argument("--vpn", default=None)
+    parser.add_argument("--migration", default=None)
     parser.add_argument("--distros", default="")
     parser.add_argument("--filesystem", default="")
     parser.add_argument("--architectures", default="")
@@ -248,7 +273,9 @@ def main(argv: list[str] | None = None) -> int:
     distros = pools.resolve_distros(args.distros)
     filesystems = pools.resolve_filesystems(args.filesystem)
     architectures = pools.resolve_architectures(args.architectures)
+    migration_mode = migration.resolve_migration_mode(args.migration)
 
+    dropped = stages.dropped(f"{args.priority} {args.whitelist}", args.lifecycles)
     errors: list[str] = []
     warnings: list[str] = []
     with query.memoized():
@@ -257,7 +284,7 @@ def main(argv: list[str] | None = None) -> int:
             ("priority", args.priority),
         ):
             found, warned = problems(
-                tokens,
+                stages.without(tokens, dropped),
                 modes=modes,
                 network_input=network_input,
                 vpn_mode=vpn_mode,
@@ -267,6 +294,7 @@ def main(argv: list[str] | None = None) -> int:
                 lifecycles=args.lifecycles,
                 label=label,
                 priority=label == "priority",
+                migration_mode=migration_mode,
             )
             errors += found
             warnings += warned
@@ -274,6 +302,10 @@ def main(argv: list[str] | None = None) -> int:
             errors = planner_refusals(
                 args.whitelist, args.priority, modes=modes, lifecycles=args.lifecycles
             )
+    if dropped and (stages.manual_run() or args.require_discovery):
+        errors.append(stages.refusal(dropped, args.lifecycles))
+    elif dropped:
+        warnings.insert(0, stages.report(dropped, args.lifecycles))
 
     undiscovered: list[str] = []
     if args.require_discovery:

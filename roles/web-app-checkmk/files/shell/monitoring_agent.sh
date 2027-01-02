@@ -2,7 +2,7 @@
 # Param: $1  the private key file of the platform monitoring key, generated once and never read out
 # Param: $2  the agent datasource program to install
 # Param: stdin  the content of that program
-# Prints the public key line, then CHANGED or UNCHANGED.
+# Param: stdout  the public key line, then CHANGED or UNCHANGED
 set -eu
 
 key="$1"
@@ -15,6 +15,10 @@ if [ ! -f "${key}" ]; then
 	changed=CHANGED
 fi
 chmod 0600 "${key}"
+if [ ! -s "${key}.pub" ]; then
+	ssh-keygen -y -f "${key}" >"${key}.pub"
+	changed=CHANGED
+fi
 
 install -d -m 0755 "$(dirname "${program}")"
 staged="$(mktemp "${program}.XXXXXX")"

@@ -41,5 +41,6 @@
   when:
     - lookup('validate') | bool
     - IS_STACK_HOST | bool
+    - not (RESET | bool and IS_SWARM_MODE | bool)
 
 - include_tasks: utils/once/flag.yml

@@ -80,7 +80,7 @@ def call(method, path, payload=None, headers=None):
         return 0, {"detail": f"unreachable: {error}"}
 
 
-TRANSIENT_STATUS = frozenset({0, 429, 502, 503, 504})
+TRANSIENT_STATUS = frozenset({0, 423, 429, 502, 503, 504})
 
 
 def fail(message, status=None):

@@ -1,0 +1,33 @@
+---
+processing:
+  - purpose: ai
+    data:
+      - content
+      - account
+      - technical
+    basis: contract
+    retention: account
+    recipients:
+      - name: "Anthropic, the provider of the Claude model used by the Claude Code extension"
+        country: US
+        safeguard: standard_clauses
+    evidence: roles/web-app-workspace/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-workspace/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: ".part.statusbar > .left-items"
+  reason: "The status bar of the editor is a row at the lower edge whose left part grows, so the entries stand behind the items on the left, read in https://github.com/gitpod-io/openvscode-server/blob/openvscode-server-v1.99.3/src/vs/workbench/browser/parts/statusbar/statusbarPart.ts and https://github.com/gitpod-io/openvscode-server/blob/openvscode-server-v1.99.3/src/vs/workbench/browser/parts/statusbar/media/statusbarpart.css; the folded platform bar covers the right part only"

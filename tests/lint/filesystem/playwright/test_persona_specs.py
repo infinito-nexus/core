@@ -73,7 +73,7 @@ RULE = "playwright-sso-ldap-gate"
 _MIN_REASON = 10
 _TOKENS = frozenset({"ldap", "oidc", "sso"})
 _TOPOLOGY_PREDICATE_RE = re.compile(r"\bisSplitRealmOidc\s*\(\s*\)")
-_PLAYWRIGHT_DIR = "/files/playwright/"
+_PLAYWRIGHT_DIR = "/tests/e2e/playwright/"
 
 _SKIP_RE = re.compile(
     r"(?<![\w$])(?:test\.info\(\)|testInfo|test)\.(?:skip|fixme)\s*\("

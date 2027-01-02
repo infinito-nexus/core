@@ -161,12 +161,8 @@
     - name: "🎫 Bind the task token role of the monitoring template to its template"
       ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
         container exec -i {{ OPENBAO_LOCAL_CID | quote }}
-        sh -c 'set -e;
-        p=auth/{{ OPENBAO_JWT_MOUNT }}/role/{{ OPENBAO_MONITORING_ROLE }};
-        before=$(bao read -format=json $p 2>/dev/null | grep -v request_id || true);
-        bao write $p - >/dev/null;
-        after=$(bao read -format=json $p | grep -v request_id);
-        [ "$before" = "$after" ] || echo OPENBAO_CHANGED'
+        sh -c {{ lookup('file', 'shell/bind-role.sh') | quote }} bind-role
+        {{ ('auth/' ~ OPENBAO_JWT_MOUNT ~ '/role/' ~ OPENBAO_MONITORING_ROLE) | quote }}
       args:
         stdin: "{{ lookup('template', 'monitoring_role.json.j2') | from_json | to_json }}"
       register: openbao_monitoring_role
@@ -286,6 +282,15 @@
   changed_when: "'OPENBAO_CHANGED' in openbao_store_secret_id.stdout"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
+- name: "🔢 Count the SecretIDs the store AppRole holds"
+  ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+    held=$(container exec {{ OPENBAO_LOCAL_CID | quote }}
+    bao list -format=json auth/approle/role/{{ OPENBAO_STORE_APPROLE }}/secret-id) || exit $?;
+    printf '%s\n' "$held" | grep -c '^ *"'
+  register: openbao_store_secret_ids
+  changed_when: false
+  failed_when: openbao_store_secret_ids.rc != 0
+
 - name: "🌐 Hand the DNS broker its AppRole"
   ansible.builtin.include_tasks:
     file: utils/dns_broker.yml
@@ -308,7 +313,7 @@
   ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
     container logs --since 10m {{ OPENBAO_LOCAL_CID | quote }} 2>&1
     | grep -F '"type":"response"'
-    | grep -F '"path":"{{ OPENBAO_TENANT_MOUNT }}/data/{{ (openbao_store_audit_probe.stdout | trim).split(' ')[0] }}"'
+    | grep -F {{ ('"path":"' ~ OPENBAO_TENANT_MOUNT ~ '/data/' ~ (openbao_store_audit_probe.stdout | trim).split(' ')[0] ~ '"') | quote }}
     | grep -E '"operation":"(create|update)"'
     | grep -F '"display_name":"approle"'
     | grep -cF '"role_name":"{{ OPENBAO_STORE_APPROLE }}"'

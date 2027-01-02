@@ -1,0 +1,200 @@
+processing:
+  - purpose: collaboration
+    data: [content, identity]
+    basis: contract
+    retention: hours
+    recipients: []
+    evidence: https://github.com/ONLYOFFICE/server/blob/v10.0.0.169/Common/config/default.json#L456
+storage:
+  - name: ds_cache_reset
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/document-server-package/blob/v10.0.0.169/common/documentserver/nginx/includes/ds-docservice.conf.m4#L5
+  - name: "document_editor_static_*"
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/sdkjs/blob/v10.0.0.169/common/serviceworker/document_editor_service_worker.js#L43
+  - name: "document_editor_dynamic_*"
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/sdkjs/blob/v10.0.0.169/common/serviceworker/document_editor_service_worker.js#L62
+  - name: guest-id
+    kind: local_storage
+    purpose: collaboration
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/documenteditor/main/app/controller/Main.js#L444
+  - name: guest-username
+    kind: local_storage
+    purpose: collaboration
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/documenteditor/main/app/controller/Main.js#L3084
+  - name: "de-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/documenteditor/main/app/controller/Main.js#L3050
+  - name: "sse-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/spreadsheeteditor/main/app/controller/Main.js#L3329
+  - name: "pe-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/presentationeditor/main/app/controller/Main.js#L2465
+  - name: "pdfe-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/pdfeditor/main/app/controller/Main.js#L2497
+  - name: "ve-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/visioeditor/main/app/controller/Main.js#L1930
+  - name: dde-settings-recent-fonts
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/documenteditor/mobile/src/view/edit/EditText.jsx#L102
+  - name: ppe-settings-recent-fonts
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/presentationeditor/mobile/src/view/edit/EditText.jsx#L463
+  - name: "app-settings-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/documenteditor/main/app/view/FileMenuPanels.js#L1174
+  - name: "settings-tab-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/common/main/lib/controller/TabStyler.js#L109
+  - name: "ui-theme*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/common/main/lib/controller/Themes.js#L611
+  - name: content-theme
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/common/main/lib/controller/Themes.js#L587
+  - name: mode-direction
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/documenteditor/mobile/src/controller/settings/ApplicationSettings.jsx#L101
+  - name: "mobile-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/documenteditor/mobile/src/controller/Toolbar.jsx#L308
+  - name: "asc.*.colors.custom*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/common/main/lib/component/ThemeColorPalette.js#L352
+  - name: "help-tip-*"
+    kind: local_storage
+    purpose: notification
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/common/main/lib/component/SynchronizeTip.js#L404
+  - name: "dialog-signature-*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/common/main/lib/view/PdfSignDialog.js#L474
+  - name: plugins-docked-position
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/common/main/lib/controller/Plugins.js#L780
+  - name: "asc_plugins_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/sdkjs/blob/v10.0.0.169/common/apiBase_plugins.js#L1586
+  - name: cell-custom-functions-library
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/sdkjs/blob/v10.0.0.169/cell/api_plugins.js#L268
+  - name: dynamic-arrays-info
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/sdkjs/blob/v10.0.0.169/cell/api.js#L10066
+  - name: asc-force-editor-type
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/ONLYOFFICE/web-apps/blob/v10.0.0.169/apps/api/documents/api.js#L496
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: ".welcome2__footer-nav"
+  reason: "Document Server 10.0.0 has no option for legal links. Its start address redirects to the static page /welcome/ (branding/welcome/example/index.html of ONLYOFFICE/server at v10.0.0.169), whose footer holds this list of links."

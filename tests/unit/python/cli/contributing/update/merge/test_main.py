@@ -65,15 +65,19 @@ class FakeGh:
 
     Args:
         prs: pull requests associated with ``SHA``.
+        pushes: recorded pushes to the head branch.
         checks: check runs on ``SHA``.
         statuses: commit statuses on ``SHA``.
         files: ``filename`` paths the pull request touches.
         artifacts: ``{name: zip bytes}`` of the CI run's artifacts.
+        ahead: the commits ``SHA`` has and ``main`` lacks.
     """
 
-    def __init__(self, prs, checks, statuses, files, artifacts):
+    def __init__(self, prs, pushes, checks, statuses, files, artifacts, ahead):
         self.routes = {
+            f"repos/{REPO}/compare/main...{SHA}": ahead,
             f"repos/{REPO}/commits/{SHA}/pulls": prs,
+            f"repos/{REPO}/activity": pushes,
             f"repos/{REPO}/commits/{SHA}/check-runs": checks,
             f"repos/{REPO}/commits/{SHA}/status": statuses,
             f"repos/{REPO}/pulls/7/files": [
@@ -96,9 +100,16 @@ class FakeGh:
         return self.blobs[artifact_id]
 
 
+def push(actor="infinito-nexus-updater[bot]", **overrides):
+    event = {"activity_type": "branch_creation", "actor": actor, "after": SHA}
+    event.update(overrides)
+    return event
+
+
 def green_gh(**overrides):
     fields = {
         "prs": [pull_request()],
+        "pushes": [push()],
         "checks": [check()],
         "statuses": [{"context": "codecov", "state": "success"}],
         "files": [f"roles/web-app-nextcloud/{ROLE_FILE_META_SERVICES}"],
@@ -107,6 +118,7 @@ def green_gh(**overrides):
                 "web-app-nextcloud", "svc-db-postgres"
             )
         },
+        "ahead": [{"sha": SHA, "parents": ["f" * 40], "total": 1}],
     }
     fields.update(overrides)
     return FakeGh(**fields)
@@ -130,7 +142,34 @@ class TestEvaluate(unittest.TestCase):
                 "repo": {"full_name": REPO},
             },
         )
-        self.assertEqual(evaluate(green_gh(prs=[dependabot]))[1], [])
+        gh = green_gh(prs=[dependabot], pushes=[push("dependabot[bot]")])
+        self.assertEqual(evaluate(gh)[1], [])
+
+    def test_a_person_pushing_to_the_bot_branch_stops_the_merge(self):
+        pushes = [push(after="c" * 40), push("octocat", activity_type="push")]
+        gh = green_gh(pushes=pushes)
+        self.assertEqual(
+            evaluate(gh)[1],
+            ["octocat pushed to the branch of infinito-nexus-updater[bot]"],
+        )
+        self.assertFalse(any("check-runs" in " ".join(call) for call in gh.calls))
+
+    def test_a_person_deleting_an_older_branch_of_that_name_does_not_count(self):
+        deletion = push("octocat", activity_type="branch_deletion", after="0" * 40)
+        self.assertEqual(evaluate(green_gh(pushes=[push(), deletion]))[1], [])
+
+    def test_a_bot_merge_of_another_branch_stops_the_merge(self):
+        update, other = "b" * 40, "c" * 40
+        ahead = [
+            {"sha": update, "parents": ["f" * 40], "total": 3},
+            {"sha": other, "parents": ["f" * 40], "total": 3},
+            {"sha": SHA, "parents": [update, other], "total": 3},
+        ]
+        gh = green_gh(ahead=ahead)
+        self.assertEqual(
+            evaluate(gh)[1],
+            [f"merge commit {SHA} brings in {other}, no commit of main"],
+        )
 
     def test_a_non_bot_author_is_refused(self):
         human = pull_request(user={"login": "octocat"})
@@ -223,8 +262,16 @@ class TestFastLane(unittest.TestCase):
                 "repo": {"full_name": REPO},
             },
         )
-        gh = green_gh(prs=[dependabot], artifacts=NO_DEPLOY_PROOF)
-        self.assertIsNone(evaluate(gh, MINOR_LANE)[2])
+        gh = green_gh(
+            prs=[dependabot],
+            pushes=[push("dependabot[bot]")],
+            artifacts=NO_DEPLOY_PROOF,
+        )
+        _, refusals, rule = evaluate(gh, MINOR_LANE)
+        self.assertIsNone(rule)
+        self.assertEqual(
+            refusals, ["no role-runtimes artifact proves web-app-nextcloud"]
+        )
 
     def test_a_red_check_refuses_a_fast_lane_pull_request(self):
         failed = check("🔐 CodeQL", conclusion="failure")

@@ -36,6 +36,7 @@ _SECRET = re.compile(
     r"(?i)\b[a-z0-9_]*(?:password|secret|token|(?:api|app|private)_?key|credentials?"
     r"|_pw|_pwd|_pass|_otp)\b(?!\s*\()"
     r"|secrets\.credentials\."
+    r"|login\.data\b"
 )
 _TRUTHY = re.compile(r"MASK_CREDENTIALS_IN_LOGS|^\s*(?:true|yes|on)\s*$", re.IGNORECASE)
 _NAME_LINE = re.compile(r"^\s*-\s+name:\s*(.+?)\s*$")
@@ -415,9 +416,14 @@ class TestParentMasking(unittest.TestCase):
                 "name": "otp",
                 "ansible.builtin.shell": {"cmd": "t", "stdin": "{{ x_root_otp }}"},
             },
+            {
+                "name": "login record",
+                "ansible.builtin.shell": {"cmd": "t", "stdin": "{{ X_LOGIN.data }}"},
+            },
         ]
         self.assertEqual(
-            self._leaks(tasks), ["module stdin", "args stdin", "pass suffix", "otp"]
+            self._leaks(tasks),
+            ["module stdin", "args stdin", "pass suffix", "otp", "login record"],
         )
 
     def test_a_masked_stdin_or_a_bind_pw_the_module_masks_passes(self) -> None:

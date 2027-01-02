@@ -161,6 +161,7 @@ def _variants_setting(
 def _reciprocal_index(
     partner: str,
     role: str,
+    target: str,
     *,
     roles_dir: str,
     variants_per_app: Mapping[str, list],
@@ -168,13 +169,15 @@ def _reciprocal_index(
     key = _reciprocal_key(partner, role, roles_dir=roles_dir)
     if key is None:
         raise VariantPinError(
-            f"{role} pins {partner}#reciprocal, but {partner}'s "
+            f"{role} pins {partner}#{target}, but {partner}'s "
             f"{ROLE_FILE_META_SERVICES} declares no service gating on {role}"
         )
     hits = _variants_setting(partner, key, True, variants_per_app=variants_per_app)
+    if target.isdigit() and int(target) in hits:
+        return int(target)
     if len(hits) != 1:
         raise VariantPinError(
-            f"{role} pins {partner}#reciprocal, but {partner} pins "
+            f"{role} pins {partner}#{target}, but {partner} pins "
             f"services.{key} to literal true in {len(hits)} variants "
             f"({hits or 'none'}); reciprocal needs exactly one"
         )
@@ -211,8 +214,9 @@ def intended_index(
         variants_per_app: parsed variants per role.
 
     Returns:
-        The single variant ``without-<key>`` resolves to; for every other
-        target, the variant that switches *role* back on.
+        The single variant ``without-<key>`` resolves to; for an index that
+        switches *role* back on, that index; for every other target, the one
+        variant that switches *role* back on.
 
     Raises:
         VariantPinError: the target resolves to no variant or to several.
@@ -225,7 +229,11 @@ def intended_index(
             variants_per_app=variants_per_app,
         )
     return _reciprocal_index(
-        partner, role, roles_dir=roles_dir, variants_per_app=variants_per_app
+        partner,
+        role,
+        target,
+        roles_dir=roles_dir,
+        variants_per_app=variants_per_app,
     )
 
 

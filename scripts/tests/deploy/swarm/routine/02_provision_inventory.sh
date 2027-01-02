@@ -21,6 +21,7 @@ provision_args=(
 	--include "${includes[@]}"
 	--workers 2
 	--vars-file "${INFINITO_INVENTORY_VARS_FILE}"
+	--vars-file "$(dirname "${INFINITO_INVENTORY_VARS_FILE}")/legal.yml"
 )
 if [[ -n "${INFINITO_VARS_PAYLOAD:-}" ]]; then
 	provision_args+=(--vars "${INFINITO_VARS_PAYLOAD}")
@@ -46,8 +47,5 @@ fi
 
 python3 -m cli.administration.inventory.provision "${INV_DIR}" "${provision_args[@]}"
 
-cp "${INV_DIR}/host_vars/${MGR}.yml" "${INV_DIR}/host_vars/${WRK1}.yml"
-cp "${INV_DIR}/host_vars/${MGR}.yml" "${INV_DIR}/host_vars/${WRK2}.yml"
-cp "${INV_DIR}/host_vars/${MGR}.yml" "${INV_DIR}/host_vars/${NFS_SERVER:?}.yml"
-cp "${INV_DIR}/host_vars/${MGR}.yml" "${INV_DIR}/host_vars/${BACKUP_NODE:?}.yml"
-cp "${INV_DIR}/host_vars/${MGR}.yml" "${INV_DIR}/host_vars/${PROXMOX_NODE:?}.yml"
+python3 -m utils.tests.swarm.write.node_vars "${INV_DIR}/host_vars" "${MGR}" \
+	"${WRK1}" "${WRK2}" "${NFS_SERVER:?}" "${BACKUP_NODE:?}" "${PROXMOX_NODE:?}"

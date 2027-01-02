@@ -1,0 +1,47 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-atmo/README.md
+storage: []
+external_hosts:
+  - host: jetstream2.us-east.bsky.network
+    purpose: content
+    country: US
+    safeguard: standard_clauses
+    evidence: roles/web-app-atmo/meta/csp.yml
+  - host: public.api.bsky.app
+    purpose: content
+    country: US
+    safeguard: standard_clauses
+    evidence: roles/web-app-atmo/meta/csp.yml
+  - host: vod-beta.stream.place
+    purpose: content
+    country: US
+    safeguard: standard_clauses
+    evidence: roles/web-app-atmo/meta/csp.yml
+  - host: tiles.openfreemap.org
+    purpose: content
+    country: HU
+    evidence: https://openfreemap.org/privacy/
+  - host: stream.place
+    purpose: content
+    country: US
+    safeguard: standard_clauses
+    evidence: roles/web-app-atmo/meta/csp.yml
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: redirect
+  reason: "The footer of the app links its own pages /imprint and /privacy, read in https://raw.githubusercontent.com/flo-bit/atmo-events/ff7741828a6d30c2f8295a8d52822208e6ae8678/apps/web/src/lib/legal/config.ts, and the build marks that footer for full page loads so the proxy answers them, see https://raw.githubusercontent.com/sveltejs/kit/@sveltejs/kit@3.1.0/documentation/docs/30-advanced/30-link-options.md"
+  paths:
+    imprint: /imprint
+    privacy: /privacy

@@ -16,7 +16,7 @@ Runs entry bootstrap, creates the inventory from the env-injected app list, and 
 | `INFINITO_SRC_DIR` | absolute path to the bind-mounted repo root inside the container |
 | `INFINITO_INVENTORY_DIR` | absolute base inventory dir (no trailing slash) |
 | `INFINITO_INVENTORY_FILE` | absolute path to `${INFINITO_INVENTORY_DIR}/devices.yml` |
-| `INFINITO_INVENTORY_VARS_FILE` | repo-relative dev vars file |
+| `INFINITO_INVENTORY_VARS_FILE` | repo-relative dev vars file; the `legal.yml` beside it is applied after it |
 | `APPS_CSV` | comma-separated app id list passed to `--include` |
 | `APPS_COUNT` | length of `APPS_CSV` (echoed for log clarity) |
 | `INFINITO_LIMIT_HOST` | Ansible limit, typically `localhost` |

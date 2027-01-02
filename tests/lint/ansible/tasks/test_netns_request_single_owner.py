@@ -43,6 +43,10 @@ ALLOWLIST: dict[tuple[str, str], str] = {
         "🔌 Reconcile the managed agent over every discovered MCP provider",
     ): "runs its own python script",
     (
+        f"roles/web-app-n8n/{ROLE_FILE_TASKS_MCP}",
+        "🧪 Prove one real MCP tool call through the n8n MCP client",
+    ): "runs its own python script",
+    (
         "roles/web-app-peertube/tasks/design/apply.yml",
         "📤 PEERTUBE | Upload the corporate logos over fallback or own upload",
     ): "runs its own upload_logo.py",

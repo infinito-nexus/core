@@ -14,6 +14,22 @@
 - name: "📂 Include shared NFS export preparation"
   ansible.builtin.include_tasks: 01_prepare.yml
 
+- name: "🔍 Detect the unit of the NFS server flavor this host does not run"
+  ansible.builtin.command:
+    cmd: "systemctl list-unit-files {{ SVC_STORAGE_NFS_SERVER_RETIRED_UNIT }} --no-legend"
+  register: svc_storage_nfs_server_retired
+  changed_when: false
+  failed_when: >-
+    svc_storage_nfs_server_retired.rc != 0
+    and ((svc_storage_nfs_server_retired.stderr | length) > 0 or svc_storage_nfs_server_retired.rc != 1)
+
+- name: "🛑 Stop the NFS server flavor this host does not run"
+  ansible.builtin.systemd:
+    name: "{{ SVC_STORAGE_NFS_SERVER_RETIRED_UNIT }}"
+    enabled: false
+    state: stopped
+  when: (svc_storage_nfs_server_retired.stdout | trim | length) > 0
+
 - name: "📤 Dispatch NFS backend flavor"
   ansible.builtin.include_tasks: "flavor/{{  SVC_STORAGE_NFS_SERVER_FLAVOR }}/main.yml"
 

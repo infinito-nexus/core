@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Swarm service logs need a manager. On a worker this reports that it cannot
-# measure and returns success, because the manager in the same round does.
-#
 # Args:
 #   $1                      seconds left to wait for the record to reach the log
 # Env (rendered into test.env from test-e2e-cli/templates/mcp/test.env.j2):
@@ -37,8 +34,8 @@ sidecar_log() {
 }
 
 if [[ "${MCP_DEPLOYMENT_MODE}" == "swarm" ]] && ! container node ls >/dev/null 2>&1; then
-    echo "SKIP: not a swarm manager, the manager of this round reads the audit log instead"
-    exit 0
+    echo "FAIL: this node is not a swarm manager, so the audit record of ${MCP_SIDECAR_SERVICE} cannot be read here and the audit is required" >&2
+    exit 1
 fi
 
 while :; do

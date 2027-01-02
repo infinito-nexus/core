@@ -37,4 +37,33 @@ defaults_service_provider:
   legal:
     editorial_responsible: "DEMO USER"
     source_code: "https://s.{{ SOFTWARE_DOMAIN }}/code"
-    imprint: "{{ lookup('tls', 'web-svc-html', 'url.base') }}imprint.html"
+    representative: ""
+    register: ""
+    vat_id: ""
+    supervisory_authority: ""
+    professional_rules: ""
+    dispute_resolution: "" # Accepted Values: "", unwilling, willing
+    dispute_board: ""
+    dsa_contact: ""
+    officer:
+      name: ""
+      email: ""
+      address: ""
+    authority:
+      name: ""
+      address: ""
+      url: ""
+    processors: []
+    providers: {}
+    statements:
+      accessibility: ""
+      terms: ""
+    imprint: "{{ lookup('legal_page', 'imprint', base=lookup('tls', 'web-svc-html', 'url.base')) }}"
+    privacy: "{{ lookup('legal_page', 'privacy', base=lookup('tls', 'web-svc-html', 'url.base')) }}"
+    cookies: "{{ lookup('legal_page', 'cookies', base=lookup('tls', 'web-svc-html', 'url.base')) }}"
+    ai: "{{ lookup('legal_page', 'ai', base=lookup('tls', 'web-svc-html', 'url.base')) }}"
+    licences: "{{ lookup('legal_page', 'licences', base=lookup('tls', 'web-svc-html', 'url.base')) }}"
+    accessibility: "{{ lookup('legal_page', 'accessibility', base=lookup('tls', 'web-svc-html', 'url.base')) }}"
+    terms: "{{ lookup('legal_page', 'terms', base=lookup('tls', 'web-svc-html', 'url.base')) }}"
+    report: "{{ lookup('legal_page', 'report', base=lookup('tls', 'web-svc-html', 'url.base')) }}"
+    released: "{{ lookup('legal_released') }}"

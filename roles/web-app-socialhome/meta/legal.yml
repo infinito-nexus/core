@@ -1,0 +1,47 @@
+---
+processing:
+  - purpose: content
+    data:
+      - identity
+      - content
+      - communication
+    basis: contract
+    retention: account
+    recipients:
+      - name: "Other households that receive the posts of the household through peer-to-peer federation"
+        country: DE
+    evidence: roles/web-app-socialhome/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-socialhome/README.md
+storage: []
+external_hosts:
+  - host: fonts.googleapis.com
+    purpose: operation
+    country: US
+    safeguard: adequacy
+    evidence: roles/web-app-socialhome/meta/csp.yml
+  - host: fonts.gstatic.com
+    purpose: operation
+    country: US
+    safeguard: adequacy
+    evidence: roles/web-app-socialhome/meta/csp.yml
+  - host: stun.l.google.com
+    purpose: communication
+    country: US
+    safeguard: adequacy
+    evidence: roles/web-app-socialhome/README.md
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: ".sh-login"
+  reason: "Sign-in page, the start page of a visitor without a login, read in https://raw.githubusercontent.com/social-home-io/socialhome/2026.12.13/client/src/features/auth/LoginPage.tsx; the page has no footer"

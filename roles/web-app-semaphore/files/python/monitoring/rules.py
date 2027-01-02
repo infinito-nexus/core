@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import ast
 
+from monitoring.survey import SHARE
+
 MARKER = "infinito-nexus monitoring"
 ICMP_RULESET = "active_checks:icmp"
 HTTP_RULESET = "active_checks:httpv2"
@@ -9,6 +11,8 @@ RULESETS = (ICMP_RULESET, HTTP_RULESET)
 AGENT_TAG = "tag_agent"
 AGENT_ON = "cmk-agent"
 AGENT_OFF = "no-agent"
+PIGGYBACK_TAG = "tag_piggyback"
+PIGGYBACK_OFF = "no-piggyback"
 SSH_LABELS = {
     "user": "infinito/ssh_user",
     "port": "infinito/ssh_port",
@@ -16,7 +20,6 @@ SSH_LABELS = {
     "key": "infinito/ssh_host_key",
 }
 DAY_SECONDS = 86400
-# Exception: 1 MiB caps a value_raw before ast.literal_eval parses it: the HTTPS rule holds one endpoint of at most ~330 characters per instance domain, so even thousands of domains stay below it; a longer value_raw is not ours and is never parsed.
 VALUE_RAW_LIMIT = 1048576
 UNREADABLE = (SyntaxError, ValueError, TypeError, MemoryError, RecursionError)
 
@@ -30,8 +33,9 @@ def host_attributes(workspace, host, entry):
     Returns:
         The Checkmk attributes of the host: address, the labels ``workspace``
         and ``instance``, the SSH access labels the platform's agent
-        datasource reads for an agent host, and the agent tag; no personal
-        data.
+        datasource reads for an agent host, the agent tag, and the piggyback
+        tag that keeps out data another host reports for this one; no
+        personal data.
     """
     labels = {"workspace": workspace, "instance": host}
     if entry["share"]["agent"]:
@@ -40,11 +44,12 @@ def host_attributes(workspace, host, entry):
         "ipaddress": entry["address"],
         "labels": labels,
         AGENT_TAG: AGENT_ON if entry["share"]["agent"] else AGENT_OFF,
+        PIGGYBACK_TAG: PIGGYBACK_OFF,
     }
 
 
 def rule_prefix(workspace, host):
-    return f"{MARKER} {workspace} {host} "
+    return f"{MARKER} {workspace} {SHARE.canonical_host(host)} "
 
 
 def desired_rules(workspace, host, entry, tls_days):
@@ -57,7 +62,8 @@ def desired_rules(workspace, host, entry, tls_days):
     Returns:
         ``{description: (ruleset, value)}``: with ``reachability`` an ICMP
         check and one HTTPS check per domain that also checks the certificate
-        expiry against ``tls_days``; nothing without it.
+        expiry against ``tls_days`` and takes a redirect as OK without
+        following it; nothing without it.
     """
     if not entry["share"]["reachability"]:
         return {}
@@ -75,7 +81,10 @@ def desired_rules(workspace, host, entry, tls_days):
                     }
                     for domain in entry["domains"]
                 ],
-                "standard_settings": {"cert": ("validate", ("fixed", (warn, crit)))},
+                "standard_settings": {
+                    "cert": ("validate", ("fixed", (warn, crit))),
+                    "connection": {"method": ("get", None), "redirects": "ok"},
+                },
             },
         )
     return rules

@@ -12,7 +12,7 @@ Forbidden (raw numeric literal): ``timeout: <n>``, ``timeout = <n>``,
 digit). Positional numeric args to custom deadline helpers cannot be detected
 statically; those helpers must scale their own ``timeout`` param instead.
 
-Scope: role specs + companions under ``roles/*/files/playwright/`` and the
+Scope: role specs + companions under ``roles/*/tests/e2e/playwright/`` and the
 persona-flow files. The onion primitives themselves (``personas/utils/`` — e.g.
 ``gotoOnion``), the helper, the config and the gating helpers are exempt.
 """
@@ -50,7 +50,7 @@ def _strip_comments(text: str) -> str:
 
 
 def _target_files() -> list:
-    files = sorted(PROJECT_ROOT.glob("roles/*/files/playwright/**/*.js"))
+    files = sorted(PROJECT_ROOT.glob("roles/*/tests/e2e/playwright/**/*.js"))
     files += [
         _PERSONA_FLOW_DIR / name
         for name in _PERSONA_FLOW_FILES

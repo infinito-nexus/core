@@ -1,0 +1,22 @@
+processing:
+  - purpose: authentication
+    data: [technical]
+    basis: legitimate_interests
+    retention: request
+    recipients: []
+    evidence: https://github.com/kevinveenbirkenbach/universal-logout/blob/v1.6.0/app.py
+storage: []
+external_hosts:
+  - host: cdn.jsdelivr.net
+    purpose: operation
+    country: PL
+    evidence: https://github.com/kevinveenbirkenbach/universal-logout/blob/v1.6.0/templates/conductor.html.j2
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "body > .container > p.mt-4"
+  reason: "templates/conductor.html.j2 at v1.6.0 has no option for legal links, but the server renders a closing paragraph with the source link below the status table, which stays visible while the logout runs."

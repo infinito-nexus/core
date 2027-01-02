@@ -40,7 +40,6 @@
         return ngx.exit(ngx.HTTP_UNAUTHORIZED)
       end
     }
-    {# Exception: without an empty $args nginx appends the caller's query to a proxy_pass URI in compose; in swarm the variable upstream sends the URI as written. #}
     set $args "";
     {{ lookup('proxy_pass', 'web-app-prometheus', 'prometheus', 'http', tail='/federate?' ~ federate_args, local_port=lookup('config', 'web-app-prometheus', 'services.prometheus.ports.local.http')) }}
     {% include 'roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2' %}

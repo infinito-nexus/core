@@ -40,6 +40,7 @@ from ansible.plugins.action import ActionBase
 from utils.packages.calls import (
     GENERIC_PACKAGE,
     MANAGER_ARGS,
+    PACMAN_REFRESH,
     STATE_PRESENT,
     STATES,
     ModuleCall,
@@ -55,7 +56,7 @@ from utils.packages.installed import (
     query_argv,
     state_holds,
 )
-from utils.packages.outcome import aggregate
+from utils.packages.outcome import aggregate, index_is_stale
 from utils.packages.plan import (
     HOST_ARCHITECTURE_VAR,
     build_plan,
@@ -155,6 +156,8 @@ class ActionModule(ActionBase):
                 return result
             if attempt < call.retry.attempts:
                 time.sleep(call.retry.seconds)
+                if index_is_stale(result):
+                    self._execute(PACMAN_REFRESH, task_vars, facts)
         return result
 
     def _state_holds(
@@ -221,6 +224,7 @@ class ActionModule(ActionBase):
                 "this package, but the task runs without become."
             )
         previous = become.get_option("become_user")
+        awaited = become.prompt, become.success, become._id
         become.set_option("become_user", call.become_user)
         try:
             return self._execute_module(
@@ -228,6 +232,7 @@ class ActionModule(ActionBase):
             )
         finally:
             become.set_option("become_user", previous)
+            become.prompt, become.success, become._id = awaited
 
     def _module_name(self, call: ModuleCall, facts: dict[str, Any]) -> str:
         if call.module != GENERIC_PACKAGE:

@@ -1,2 +1,40 @@
 ---
 application_id: "web-svc-legal"
+
+LEGAL_HTML_DIR: "{{ [lookup('nginx', 'directories.data.html'), 'legal'] | path_join }}"
+LEGAL_STATISTICS: "{{ lookup('config', 'web-app-matomo', 'services.matomo.tracking') if 'web-app-matomo' in group_names else None }}"
+LEGAL_POPUP: "{{ lookup('config', 'web-svc-legal', 'services.legal.popup') | bool }}"
+LEGAL_DOCUMENTS: >-
+  {{ lookup('legal_pages',
+            applications=lookup('applications'),
+            deployed=group_names,
+            domains=lookup('domains'),
+            instance=service_provider,
+            statistics=LEGAL_STATISTICS,
+            popup=LEGAL_POPUP,
+            gateway=LEGAL_AI_GATEWAY) }}
+LEGAL_UNLINKED_SITES: "{{ lookup('legal_unlinked') }}"
+LEGAL_SILENT_ROLES: "{{ lookup('legal_without_declaration') }}"
+LEGAL_STATISTICS_UNASKED: >-
+  {{ 'web-app-matomo' in group_names
+     and LEGAL_STATISTICS.before_consent == 'full'
+     and (LEGAL_STATISTICS.after_consent == 'full'
+          or not LEGAL_POPUP | bool) }}
+LEGAL_AI_KEYED_PROVIDERS: >-
+  {{ lookup('config', 'svc-ai-litellm', 'secrets.credentials')
+     | dict2items | selectattr('value') | map(attribute='key')
+     | select('match', '.+_api_key$') | map('regex_replace', '_api_key$', '') | list }}
+LEGAL_AI_GATEWAY: >-
+  {{ {'remote': LITELLM_GATEWAY_REMOTE | bool,
+      'models': (lookup('config', 'svc-ai-litellm', 'services.litellm.remote_models')
+        | selectattr('provider', 'in', LEGAL_AI_KEYED_PROVIDERS) | list) + AI_FREELLMAPI_MODELS,
+      'chat_model': LITELLM_CHAT_MODEL} }}
+LEGAL_UNDECLARED_PROVIDERS: "{{ lookup('legal_undeclared', instance=service_provider, gateway=LEGAL_AI_GATEWAY) }}"
+LEGAL_LISTS_IN_DOUBT: "{{ lookup('legal_lists_in_doubt', instance=service_provider, gateway=LEGAL_AI_GATEWAY) }}"
+LEGAL_DOCUMENT_LIST: >-
+  {{ LEGAL_DOCUMENTS | dict2items | map(attribute='value')
+     | map('dict2items') | flatten | map(attribute='value') | list }}
+LEGAL_PAGE_FILES: >-
+  {{ LEGAL_DOCUMENT_LIST | map(attribute='name')
+     | zip(LEGAL_DOCUMENT_LIST | map(attribute='lang'))
+     | map('join', '.') | map('regex_replace', '$', '.html') | list }}

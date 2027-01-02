@@ -75,6 +75,15 @@ cmake:
   RedHat:
     - cmake
 
+curl:
+  Archlinux:
+    - curl
+  Debian:
+    - curl
+  RedHat:
+    - curl
+  batch: false
+
 drawio-desktop:
   Archlinux:
     - drawio-desktop
@@ -150,9 +159,12 @@ gnuchess:
 
 incus:
   Archlinux:
-    - edk2-ovmf
-    - incus
-    - qemu-base
+    names:
+      - edk2-ovmf
+      - incus
+      - qemu-base
+    architectures:
+      - amd64
   Debian:
     - dnsmasq-base
     - incus

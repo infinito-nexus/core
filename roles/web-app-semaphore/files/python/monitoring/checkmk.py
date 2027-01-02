@@ -19,9 +19,11 @@ POLLS = 60
 POLL_SECONDS = 2
 HTTP_OK = (200, 201, 204)
 NO_CHANGES = 422
+OTHER_ACTIVATION = 423
 STILL_RUNNING = 302
 DISCOVERY_STARTED = (200, 303)
 DISCOVERY_FINISHED = "finished"
+USER_CHANGE = "edit-users"
 
 
 def folder_path(workspace):
@@ -32,16 +34,16 @@ def folder_id(workspace):
     return f"~{ROOT_FOLDER}~{workspace}"
 
 
-def named(changes):
+def is_user_sync(change):
     """Args:
-    changes: pending Checkmk changes.
+    change: a pending change as the Checkmk REST API lists it.
 
     Returns:
-        Each change as ``<user>: <text>``, joined by ``; ``.
+        Whether the site recorded it itself while it synchronised its users
+        with LDAP; no user made it, and no activation counts it as foreign.
     """
-    return "; ".join(
-        f"{change.get('user_id')}: {change.get('text') or change.get('action_name') or change.get('id')}"
-        for change in changes
+    return (
+        change.get("user_id", "") is None and change.get("action_name") == USER_CHANGE
     )
 
 
@@ -65,6 +67,13 @@ class Checkmk:
         self.user = user
         self.changed = False
 
+    def pending_changes(self):
+        status, body = self.api(
+            "GET", "/domain-types/activation_run/collections/pending_changes"
+        )
+        _expect(status, body, (200,), "reading the pending changes")
+        return (body or {}).get("value") or []
+
     def refuse_pending_changes(self, own=False):
         """Args:
         own: whether the pending changes of the automation user are this
@@ -72,33 +81,30 @@ class Checkmk:
             none, which its removal then activates.
 
         Returns:
-            Whether Checkmk holds pending changes of the automation user.
+            Whether Checkmk holds pending changes of the automation user;
+            those of :func:`is_user_sync` do not count.
 
         Raises:
-            RefusalError: before any write, naming each pending change, when
-                one is another user's, which the activation would refuse, or,
-                unless ``own``, the automation user's of an earlier run,
-                which may belong to another host and which no run activates
-                unseen.
+            RefusalError: before any write, counting the pending changes,
+                whose texts may name another workspace, when one is another
+                user's, which the activation would refuse, or, unless
+                ``own``, the automation user's of an earlier run, which may
+                belong to another host and which no run activates unseen.
         """
-        status, body = self.api(
-            "GET", "/domain-types/activation_run/collections/pending_changes"
-        )
-        _expect(status, body, (200,), "reading the pending changes")
-        changes = (body or {}).get("value") or []
+        changes = [c for c in self.pending_changes() if not is_user_sync(c)]
         foreign = [c for c in changes if c.get("user_id") != self.user]
         if foreign:
             raise RefusalError(
-                f"checkmk has pending changes of another user: {named(foreign)}"
+                f"checkmk has pending changes of another user: {len(foreign)}:"
+                " activate or revert them in Checkmk first"
             )
         if changes and not own:
             raise RefusalError(
-                f"checkmk has pending changes of an earlier run: {named(changes)}:"
+                f"checkmk has pending changes of an earlier run: {len(changes)}:"
                 " activate or revert them in Checkmk first"
             )
         return bool(changes)
 
-    # HTTP_OK holds every status the REST API answers a successful write with.
     def _write(self, method, path, payload, what, allowed=HTTP_OK):
         headers = {"If-Match": "*"} if method in ("PUT", "DELETE") else None
         status, body = self.api(method, path, payload, headers)
@@ -122,6 +128,9 @@ class Checkmk:
             {"name": workspace, "title": workspace, "parent": f"/{ROOT_FOLDER}"},
             f"creating folder {folder_path(workspace)}",
         )
+
+    def holds(self, workspace, host):
+        return checkmk_host_name(workspace, host) in self.hosts(workspace)
 
     def hosts(self, workspace):
         """Returns:
@@ -267,12 +276,35 @@ class Checkmk:
         raise RunError(f"the discovery of {name} still runs")
 
     def activate(self):
-        status, body = self.api(
-            "POST",
-            "/domain-types/activation_run/actions/activate-changes/invoke",
-            {"redirect": False, "sites": [self.site], "force_foreign_changes": False},
-            {"If-Match": "*"},
-        )
+        """Raises:
+        RunError: the activation failed, or ended and left a change of the
+            automation user pending that it was started for.
+        """
+        started_for = {
+            change.get("id")
+            for change in self.pending_changes()
+            if change.get("user_id") == self.user
+        }
+        self._activate()
+        left = [c for c in self.pending_changes() if c.get("id") in started_for]
+        if left:
+            raise RunError(f"the activation left changes pending: {len(left)}")
+
+    def _activate(self):
+        for _ in range(POLLS):
+            status, body = self.api(
+                "POST",
+                "/domain-types/activation_run/actions/activate-changes/invoke",
+                {
+                    "redirect": False,
+                    "sites": [self.site],
+                    "force_foreign_changes": False,
+                },
+                {"If-Match": "*"},
+            )
+            if status != OTHER_ACTIVATION:
+                break
+            self.sleep(POLL_SECONDS)
         if status == NO_CHANGES:
             return
         _expect(status, body, (200, 201, STILL_RUNNING), "activating changes")

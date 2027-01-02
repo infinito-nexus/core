@@ -1,7 +1,100 @@
 ---
 - include_tasks: utils/once/flag.yml
 
-- name: 📋 Copy imprint.html
+- name: 🔗 Assert every deployed site shows the legal links via bar or native entry
+  ansible.builtin.assert:
+    that: LEGAL_UNLINKED_SITES | length == 0
+    fail_msg: >-
+      These sites show the legal links neither through the platform bar
+      (services.menu.enabled) nor through a native entry
+      (native_entry.route in meta/legal.yml other than none):
+      {{ LEGAL_UNLINKED_SITES | join(', ') }}
+    quiet: true
+
+- name: 📊 Refuse full statistics before consent while nobody can decline them
+  ansible.builtin.assert:
+    that: not LEGAL_STATISTICS_UNASKED
+    fail_msg: >-
+      services.matomo.tracking.before_consent of web-app-matomo is full, the
+      level that needs consent. Either services.legal.popup of web-svc-legal is
+      off, so nobody asks the visitor, or after_consent is full as well, so
+      allowing statistics changes nothing. Lower the level before consent.
+    quiet: true
+
+- name: 📣 Name the deployed roles without a legal declaration
+  ansible.builtin.debug:
+    msg: >-
+      No legal page mentions these deployed roles, because they carry no
+      meta/legal.yml. Declare what they process:
+      {{ LEGAL_SILENT_ROLES | join(', ') }}
+  when: LEGAL_SILENT_ROLES | length > 0
+
+- name: 🧾 Assert the inventory names the providers the operator chose
+  ansible.builtin.assert:
+    that: LEGAL_UNDECLARED_PROVIDERS | length == 0
+    fail_msg: >-
+      These roles leave their AI or upstream providers to the instance
+      (recipients: instance in meta/legal.yml) and the model gateway of this
+      host does not know them, so the inventory must list them as name,
+      country and safeguard; set:
+      {{ LEGAL_UNDECLARED_PROVIDERS | join(', ') }}
+    quiet: true
+
+- name: 📣 Name the lists by hand beside providers this host knows by itself
+  ansible.builtin.debug:
+    msg: >-
+      The deploy knows AI providers of these roles without the inventory. A
+      list that names somebody takes their place in the row of its role on the
+      legal pages, an empty one does nothing. Drop each list that is out of
+      date, or add the provider it leaves out:
+      {{ LEGAL_LISTS_IN_DOUBT.beside | join(', ') }}
+  when: LEGAL_LISTS_IN_DOUBT.beside | length > 0
+
+- name: 📣 Name the lists by hand of roles whose AI services are all off
+  ansible.builtin.debug:
+    msg: >-
+      The legal pages show the AI of these roles only because the inventory
+      lists a recipient for it, while every AI service of the role is off. Drop
+      each list whose role talks to no AI provider any more:
+      {{ LEGAL_LISTS_IN_DOUBT.alone | join(', ') }}
+  when: LEGAL_LISTS_IN_DOUBT.alone | length > 0
+
+- name: 📁 Create the directory of the legal pages
+  ansible.builtin.file:
+    path: "{{ LEGAL_HTML_DIR }}"
+    state: directory
+    mode: "0755"
+  when: IS_STACK_HOST | bool
+
+- name: 📋 Render the legal pages in every language
   stack_host_template:
-    src: imprint.html.j2
-    dest: "{{ [ lookup('nginx', 'directories.data.html'), 'imprint.html' ] | path_join }}"
+    src: page.html.j2
+    dest: "{{ [LEGAL_HTML_DIR, legal_document.name ~ '.' ~ legal_document.lang ~ '.html'] | path_join }}"
+  loop: "{{ LEGAL_DOCUMENT_LIST }}"
+  loop_control:
+    loop_var: legal_document
+    label: "{{ legal_document.name }}.{{ legal_document.lang }}"
+
+- name: 🧹 Remove the legal pages the instance no longer shows
+  when: IS_STACK_HOST | bool
+  block:
+    - name: 🔎 List the pages without a current document
+      ansible.builtin.find:
+        paths: "{{ LEGAL_HTML_DIR }}"
+        patterns: "*.html"
+        excludes: "{{ LEGAL_PAGE_FILES }}"
+      register: _legal_pages_stale
+
+    - name: 🗑️ Delete each page without a current document
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ _legal_pages_stale.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+
+- name: 🧹 Remove the imprint the role rendered before the legal pages existed
+  ansible.builtin.file:
+    path: "{{ [lookup('nginx', 'directories.data.html'), 'imprint.html'] | path_join }}"
+    state: absent
+  when: IS_STACK_HOST | bool

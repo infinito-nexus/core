@@ -45,8 +45,10 @@ class FakeGh:
         failed: names of the failed steps of run ``RUN_ID``.
         prs: pull requests associated with ``SHA``.
         behind_by: base commits ``SHA`` lacks.
-        reads: successive answers of ``GET pulls/7``.
+        reads: successive answers of ``GET pulls/7`` once the merge was
+            requested.
         update_fails: whether ``PUT pulls/7/update-branch`` is refused.
+        before: the answer of ``GET pulls/7`` until then.
     """
 
     def __init__(
@@ -56,13 +58,18 @@ class FakeGh:
         behind_by=3,
         reads=(),
         update_fails=False,
+        before=None,
     ):
         self.failed = [{"name": name} for name in failed]
         self.prs = [pull_request()] if prs is None else prs
         self.behind_by = behind_by
         self.reads = list(reads)
         self.update_fails = update_fails
+        self.before = pull_request() if before is None else before
         self.calls = []
+
+    def updates(self):
+        return [call for call in self.calls if "PUT" in call]
 
     def __call__(self, args):
         self.calls.append(list(args))
@@ -76,7 +83,8 @@ class FakeGh:
         if args[1].startswith(f"repos/{REPO}/compare/") and args[1].endswith(SHA):
             return json.dumps({"behind_by": self.behind_by, "base": BASE_SHA}).encode()
         if args[1] == f"repos/{REPO}/pulls/7":
-            return json.dumps(self.reads.pop(0)).encode()
+            found = self.reads.pop(0) if self.updates() else self.before
+            return json.dumps(found).encode()
         if args[3] == f"repos/{REPO}/pulls/7/update-branch":
             if self.update_fails:
                 raise subprocess.CalledProcessError(1, args, stderr=b"HTTP 422")
@@ -139,7 +147,13 @@ class TestUpdate(unittest.TestCase):
     def test_an_accepted_merge_pins_the_failed_head(self):
         gh = FakeGh(reads=[moved()])
         update(gh)
-        self.assertIn(f"expected_head_sha={SHA}", gh.calls[0])
+        (call,) = gh.updates()
+        self.assertIn(f"expected_head_sha={SHA}", call)
+
+    def test_a_pull_request_retargeted_after_the_verdict_is_not_merged(self):
+        gh = FakeGh(before=pull_request(base=base("writer/branch")), reads=[moved()])
+        self.assertEqual(update(gh), branch_main.STALE)
+        self.assertEqual(gh.updates(), [])
 
     def test_an_accepted_merge_is_merged_once_the_head_moved(self):
         gh = FakeGh(reads=[pull_request(), moved()])
@@ -224,6 +238,22 @@ class TestMain(unittest.TestCase):
         moved = pull_request(mergeable=False, head={"sha": "c" * 40, "repo": None})
         gh = FakeGh(reads=[moved], update_fails=True)
         self.assertEqual(self.update_main(gh), (0, ""))
+
+    def test_the_comment_command_writes_the_sticky_comment_of_its_kind(self):
+        argv = ["--repo", REPO, "comment", "--pr", "7", "--kind", branch_main.MANUAL]
+        argv += ["--base-ref", "main", "--base-sha", BASE_SHA]
+        with (
+            patch.object(branch_github, "upsert_comment", autospec=True) as upsert,
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(branch_main.main(argv), 0)
+        upsert.assert_called_once_with(
+            merge_github.run_gh,
+            REPO,
+            7,
+            branch_github.MARKER,
+            branch_main.BODIES[branch_main.MANUAL].format(ref="main", sha=BASE_SHA),
+        )
 
     def test_a_short_sha_is_rejected_before_any_call(self):
         gh = FakeGh()

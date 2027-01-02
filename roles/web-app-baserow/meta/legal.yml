@@ -1,0 +1,134 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-baserow/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-baserow/README.md
+storage:
+  - name: jwt_token
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/baserow/baserow/blob/3.0.2/web-frontend/modules/core/utils/auth.js#L13
+  - name: user_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/baserow/baserow/blob/3.0.2/web-frontend/modules/core/utils/auth.js#L15
+  - name: "invitation_link_*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/baserow/baserow/blob/3.0.2/web-frontend/modules/core/utils/invitationLink.js#L12
+  - name: baserow_builder_preview
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://github.com/baserow/baserow/blob/3.0.2/backend/src/baserow/config/settings/base.py#L1190
+  - name: baserow_builder_preview_ssr
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://github.com/baserow/baserow/blob/3.0.2/web-frontend/modules/builder/middleware/exchangePreviewToken.js#L94
+  - name: baserow_builder_preview_user_source
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/baserow/baserow/blob/3.0.2/web-frontend/modules/core/utils/userSourceAuth.js#L2
+  - name: user_source_token
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/baserow/baserow/blob/3.0.2/web-frontend/modules/core/utils/userSourceAuth.js#L1
+  - name: i18n-language
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/baserow/baserow/blob/3.0.2/web-frontend/config/nuxt.config.base.ts#L81
+  - name: defaultViewId
+    kind: cookie
+    purpose: preferences
+    category: preferences
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/baserow/baserow/blob/3.0.2/web-frontend/modules/database/utils/view.js#L10
+  - name: baserow_dashboard_alert_closed_v2
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: months_6
+    party: instance
+    evidence: https://github.com/baserow/baserow/blob/3.0.2/web-frontend/modules/core/components/dashboard/DashboardHelp.vue#L83
+  - name: baserow.clipboardData
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/baserow/baserow/blob/3.0.2/web-frontend/modules/database/utils/clipboard.js#L8
+  - name: baserow.richTextEditorClipboardData
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/baserow/baserow/blob/3.0.2/web-frontend/modules/core/editor/richTextClipboard.js#L3
+  - name: baserow.rowEditModalSidebarTab
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/baserow/baserow/blob/3.0.2/web-frontend/modules/database/utils/rowEditModalSidebar.js#L4
+  - name: "baserow:builder:stalePublishedSiteReload*"
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/baserow/baserow/blob/3.0.2/web-frontend/modules/builder/utils/error.js#L92
+  - name: SelectRowContent
+    kind: indexed_db
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/baserow/baserow/blob/3.0.2/web-frontend/modules/database/components/row/SelectRowContent.vue#L108
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: ".sidebar, .auth__wrapper"
+  reason: "The sidebar is a column whose last row is its icon foot, so the entries stand below that row, read in https://github.com/baserow/baserow/blob/3.0.2/web-frontend/modules/core/components/sidebar/Sidebar.vue and https://github.com/baserow/baserow/blob/3.0.2/web-frontend/modules/core/assets/scss/components/sidebar.scss; the sign-in page has no sidebar and puts its form into the second place, read in https://github.com/baserow/baserow/blob/3.0.2/web-frontend/modules/core/pages/login.vue"

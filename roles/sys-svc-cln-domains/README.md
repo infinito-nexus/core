@@ -20,7 +20,7 @@ Streamline the decommissioning of outdated or deprecated domains by automating t
 
 ## Features
 
-- **NGINX Cleanup:** Safely removes server configuration files.
+- **NGINX Cleanup:** Safely removes server configuration files while `CLN_DOMAINS_ENABLED` is true, which follows `CLEANUP` unless a deploy sets it.
 - **Certbot Integration:** Revokes and deletes certificates without manual intervention.
 - **Idempotent Execution:** Utilizes a `run_once` flag to prevent repeated runs.
 - **Service Notification:** Triggers an NGINX restart handler upon cleanup.

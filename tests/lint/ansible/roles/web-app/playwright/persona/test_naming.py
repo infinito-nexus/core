@@ -1,4 +1,4 @@
-"""Lint: every `web-app-*` role's `files/playwright/playwright.spec.js` MUST
+"""Lint: every `web-app-*` role's `tests/e2e/playwright/playwright.spec.js` MUST
 contain the three persona scenarios named per the SPOT contract in
 [playwright.specs.js.md](../../../../../../docs/contributing/artefact/files/role/playwright.specs.js.md):
 

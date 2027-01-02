@@ -50,7 +50,7 @@ require() {
 # Param: DNS_LABEL           the label the store sends for the host
 # Param: WORKSPACE           the bare workspace id
 # Param: WORKSPACE_DNS_ZONE  the zone workspace apply placed the workspace in, never store-written
-# Param: stdout              the instance's DOMAIN_PRIMARY, the one source deploy, update, monitoring and release read
+# Param: stdout              the instance's DOMAIN_PRIMARY, the one source deploy, update and monitoring read
 deploy_domain() {
 	require DNS_LABEL "${DNS_LABEL_PATTERN}"
 	require WORKSPACE "${WORKSPACE_PATTERN}"

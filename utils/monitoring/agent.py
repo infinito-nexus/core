@@ -16,7 +16,6 @@ AGENT_COMMAND = "check_mk_agent"
 AGENT_SECTION = "<<<infinito_workspace>>>"
 AGENT_BINDING = "echo '{section}'; echo ws-{workspace}; exec "
 AGENT_KEY_COMMENT = "infinito-platform-monitoring"
-# Exception: the binding is optional, so a line written before the workspace binding existed still matches; a deploy rewrites it and a release removes it.
 AGENT_KEY_PATTERN = (
     f'^command="(?:{AGENT_BINDING.format(section=AGENT_SECTION, workspace=WORKSPACE_ID)})?'
     f'{AGENT_COMMAND}",restrict,.* {AGENT_KEY_COMMENT}$'

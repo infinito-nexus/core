@@ -16,16 +16,10 @@ from utils.tls.common import (
     resolve_enabled,
 )
 
-OBJSTORE_ENGINES = ("seaweedfs", "minio")
-OBJSTORE_PROVIDER_ROLE = {
-    "seaweedfs": "web-svc-seaweedfs",
-    "minio": "web-app-minio",
-}
-OBJSTORE_DEFAULT_PORT = {"seaweedfs": 8333, "minio": 9000}
-OBJSTORE_DEFAULT_IMAGE = {
-    "seaweedfs": "chrislusf/seaweedfs",
-    "minio": "quay.io/minio/minio",
-}
+OBJSTORE_ENGINES = ("seaweedfs",)
+OBJSTORE_PROVIDER_ROLE = {"seaweedfs": "web-svc-seaweedfs"}
+OBJSTORE_DEFAULT_PORT = {"seaweedfs": 8333}
+OBJSTORE_DEFAULT_IMAGE = {"seaweedfs": "chrislusf/seaweedfs"}
 OBJSTORE_DEFAULT_REGION = "us-east-1"
 OBJSTORE_PROXY_PREFIX = "/_infinito/objstore"
 OBJSTORE_SECRET_WANTS = ("all", "secret_key", "credentialed_url")
@@ -36,8 +30,8 @@ class LookupModule(LookupBase):
     Resolve engine-agnostic S3 object-store values for a consumer.
 
     Mirrors plugins/lookup/database.py (postgres|mariadb): branches on which
-    object-store engine (seaweedfs|minio) the consumer has enabled and yields a
-    uniform S3 connection payload, so consumer templates stay engine-agnostic.
+    object-store engine the consumer has enabled and yields a uniform S3
+    connection payload, so consumer templates stay engine-agnostic.
 
     API (STRICT):
       - {{ lookup('objstore', consumer_id) }}
@@ -113,13 +107,7 @@ class LookupModule(LookupBase):
         def _is_enabled(engine: str) -> bool:
             return bool(_config(consumer_id, f"services.{engine}.enabled", False))
 
-        active = [e for e in OBJSTORE_ENGINES if _is_enabled(e)]
-        if len(active) > 1:
-            raise AnsibleError(
-                f"objstore: multiple object-store engines enabled for "
-                f"'{consumer_id}': {active}; enable only one."
-            )
-        engine = active[0] if active else ""
+        engine = next((e for e in OBJSTORE_ENGINES if _is_enabled(e)), "")
 
         if not engine:
             resolved = {

@@ -1,0 +1,51 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: public_task
+    retention: account
+    recipients: []
+    evidence: roles/web-app-decidim/README.md
+  - purpose: communication
+    data:
+      - communication
+      - contact
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-decidim/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-decidim/README.md
+storage:
+  - name: _decidim_session_id
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://raw.githubusercontent.com/decidim/decidim/v0.31.6/decidim-core/lib/decidim/core/engine.rb
+  - name: decidim-consent
+    kind: cookie
+    purpose: consent
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://raw.githubusercontent.com/decidim/decidim/v0.31.6/decidim-core/app/packs/src/decidim/data_consent/consent_manager.js
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: "footer .main-footer__down nav[aria-label='Legal']"
+  reason: "Legal navigation in the footer of every page, rendered by the server, read in https://github.com/decidim/decidim/blob/v0.31.6/decidim-core/app/views/layouts/decidim/footer/_main.html.erb; Decidim has no option for external legal URLs and no address of its own for an imprint or a privacy policy"

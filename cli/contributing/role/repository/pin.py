@@ -8,6 +8,7 @@ CORE_SLUG = "infinito-nexus/core"
 CORE_REPOSITORY = f"https://github.com/{CORE_SLUG}"
 CORE_KEY = "core"
 CORE_FIELDS = ("repository", "version", "commit")
+PIN_FILE = "infinito.yml"
 
 _VERSION = re.compile(r"^v\d+\.\d+\.\d+$", re.ASCII)
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")

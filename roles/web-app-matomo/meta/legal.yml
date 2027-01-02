@@ -1,0 +1,122 @@
+---
+processing:
+  - purpose: statistics
+    data:
+      - usage
+      - device
+      - technical
+      - location
+    basis: consent
+    retention: operator
+    recipients: []
+    evidence: https://github.com/matomo-org/matomo/blob/6.0.0/config/global.ini.php#L1194
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-matomo/README.md
+storage:
+  - name: MATOMO_SESSID
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_14
+    party: instance
+    evidence: https://github.com/matomo-org/matomo/blob/6.0.0/core/Session.php#L26
+  - name: matomo_session_timed_out
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: seconds
+    party: instance
+    evidence: https://github.com/matomo-org/matomo/blob/6.0.0/plugins/CoreHome/vue/src/AjaxHelper/AjaxHelper.ts#L684
+  - name: matomo_lang
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/matomo-org/matomo/blob/6.0.0/config/global.ini.php#L583
+  - name: matomo_ignore
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/matomo-org/matomo/blob/6.0.0/core/Tracker/IgnoreCookie.php#L62
+  - name: zenMode
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: hours
+    party: instance
+    evidence: https://github.com/matomo-org/matomo/blob/6.0.0/plugins/CoreHome/vue/src/zenMode.ts#L40
+  - name: feedback-question
+    kind: cookie
+    purpose: preferences
+    category: preferences
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/matomo-org/matomo/blob/6.0.0/plugins/Feedback/vue/src/FeedbackQuestion/FeedbackQuestion.vue#L92
+  - name: Goals.ManageGoals.RecommendCalloutDismissed
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/matomo-org/matomo/blob/6.0.0/plugins/Goals/vue/src/ManageGoals/ManageGoals.vue#L470
+  - name: Goals.RecommendGoals.UseAi
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/matomo-org/matomo/blob/6.0.0/plugins/Goals/vue/src/RecommendGoals/RecommendGoals.vue#L319
+  - name: Goals.ManageGoals.Notification
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/matomo-org/matomo/blob/6.0.0/plugins/Goals/vue/src/ManageGoals/ManageGoals.vue#L469
+  - name: scheduledReports.dashboardExportId
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/matomo-org/matomo/blob/6.0.0/plugins/Dashboard/vue/src/DashboardSettings/DashboardSettings.vue#L135
+  - name: "_pk_id.*"
+    kind: cookie
+    purpose: statistics
+    category: statistics
+    lifetime: months_13
+    party: instance
+    evidence: https://github.com/matomo-org/matomo/blob/6.0.0/js/piwik.js#L3755
+  - name: "_pk_ses.*"
+    kind: cookie
+    purpose: statistics
+    category: statistics
+    lifetime: minutes
+    party: instance
+    evidence: https://github.com/matomo-org/matomo/blob/6.0.0/js/piwik.js#L3860
+  - name: "_pk_ref.*"
+    kind: cookie
+    purpose: statistics
+    category: statistics
+    lifetime: months_6
+    party: instance
+    evidence: https://github.com/matomo-org/matomo/blob/6.0.0/js/piwik.js#L4064
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: ".loginLayout__primary, #pageFooter"
+  reason: "The Matomo 6.0.0 server renders the sign-in column in plugins/Login/templates/loginLayout.twig and the page footer in plugins/Morpheus/templates/layout.twig; the role does not fill Matomo's own imprint and privacy options."

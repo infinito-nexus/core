@@ -111,6 +111,15 @@ class TestCollectFacts(unittest.TestCase):
         self._write(self.SPEC, "// design spec\n")
         return self._commit("design pass", timestamp)
 
+    def _move_spec(self, rework: str) -> None:
+        former = self.root / f"roles/{self.ROLE}/files/{Path(SPEC_FILE).name}"
+        text = "// design spec\n" * 9
+        self._write(str(former), text)
+        self._commit("design pass", self.EPOCH + 60)
+        former.unlink()
+        self._write(self.SPEC, text + rework)
+        self._commit("move the spec", self.EPOCH + 120)
+
     def _move_base(self, timestamp: int) -> None:
         self._write(self.BASE, "BASE = 2\n")
         self._commit("move the design base", timestamp)
@@ -159,6 +168,14 @@ class TestCollectFacts(unittest.TestCase):
         self.assertEqual(
             self._facts().designed, DesignCommit(sha=sha, timestamp=self.EPOCH + 60)
         )
+
+    def test_a_commit_that_only_moves_the_spec_is_no_design_pass(self) -> None:
+        self._move_spec("")
+        self.assertEqual(self._facts().designed.timestamp, self.EPOCH + 60)
+
+    def test_a_commit_that_moves_and_reworks_the_spec_is_a_design_pass(self) -> None:
+        self._move_spec("// one more check\n")
+        self.assertEqual(self._facts().designed.timestamp, self.EPOCH + 120)
 
     def test_removed_spec_counts_as_never_designed(self) -> None:
         self._design(self.EPOCH + 60)

@@ -60,7 +60,7 @@ def inventory_refusals(variables, where):
         inventory hold: ``platform_monitoring`` and ``ssh_host_key``, each
         checked. Any ``applications`` block of ``PLATFORM_ONLY`` is refused:
         the platform injects its Checkmk server, site, address and agent
-        checksum and core derives the credentials (Decision 1).
+        checksum and core derives the credentials.
     """
     if not isinstance(variables, Mapping):
         return []

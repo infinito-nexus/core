@@ -18,6 +18,14 @@
 - name: "📦 Platform monitoring | Install the site's agent script, verified by its digest"
   become: true
   block:
+    - name: "🏷️ Platform monitoring | Record the agent script before it lands"
+      ansible.builtin.copy:
+        dest: "{{ CHECKMK_AGENT_MARKER }}"
+        content: "{{ (([platform_monitoring_agent_script.stat.checksum] if CHECKMK_AGENT_OURS | bool else []) + [CHECKMK_AGENT_SHA256]) | unique | join(' ') }}\n"
+        owner: root
+        group: root
+        mode: "0644"
+
     - name: "📦 Platform monitoring | Fetch the agent script"
       get_url_retry:
         url: "{{ CHECKMK_AGENT_SCRIPT_URL }}"

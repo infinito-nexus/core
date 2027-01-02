@@ -7,41 +7,25 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
-_OFF = frozenset({"false", "no", "0", "off", ""})
-
-
-def _switched_off(value: Any) -> bool:
-    """
-    Args:
-        value: a rendered ``services.<key>.enabled`` flag, None when absent.
-
-    Returns:
-        True only for a flag that states the service is off.
-    """
-    if value is None:
-        return False
-    if isinstance(value, bool):
-        return not value
-    return str(value).strip().lower() in _OFF
-
 
 def _stops_for_backup(svc: Any) -> bool:
     """
+    Exception: ``enabled`` is not read. No role leaves out the container of
+    such a service when its switch is off, so baudolo stops it all the same.
+
     Args:
         svc: one ``services.<key>`` entry.
 
     Returns:
         True when the entry runs a container of its own that declares
-        ``backup.stop_required: true`` and is not switched off.
+        ``backup.stop_required: true``.
     """
     if not isinstance(svc, Mapping):
         return False
     backup = svc.get("backup")
     if not isinstance(backup, Mapping) or backup.get("stop_required") is not True:
         return False
-    if not (svc.get("image") or svc.get("custom")):
-        return False
-    return not _switched_off(svc.get("enabled"))
+    return bool(svc.get("image") or svc.get("custom"))
 
 
 def stop_applications(

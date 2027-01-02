@@ -23,6 +23,7 @@ Environment={{ _environment }}
 {% for key, val in [
   ('RemainAfterExit', system_service_tpl_remain_after_exit),
   ('TimeoutStartSec', system_service_tpl_timeout_start_sec),
+  ('TimeoutStopSec',  system_service_tpl_timeout_stop_sec),
   ('ExecStartPre',    system_service_tpl_exec_start_pre),
   ('ExecStart',       system_service_tpl_exec_start),
   ('ExecStartPost',   system_service_tpl_exec_start_post),

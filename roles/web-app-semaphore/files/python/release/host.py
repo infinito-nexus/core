@@ -398,7 +398,7 @@ class Monitoring:
         marker = self.path(AGENT_MARKER)
         self.installed = marker.exists() or marker.is_symlink()
         self.recorded = (
-            marker.read_text(encoding="utf-8").strip() if marker.is_file() else None
+            marker.read_text(encoding="utf-8").split() if marker.is_file() else []
         )
 
     def path(self, absolute):
@@ -406,7 +406,7 @@ class Monitoring:
 
     def ours(self):
         script = sha256_of(self.path(AGENT_SCRIPT))
-        return script is not None and script == self.recorded
+        return script in self.recorded
 
     def foreign(self):
         """Returns:

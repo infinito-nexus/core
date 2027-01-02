@@ -64,7 +64,7 @@ def federation_domain(variables):
     Returns:
         The domain of the host's ``web-app-prometheus`` vhost ``/federate``
         answers on, which the ``monitoring`` template scrapes with the
-        federation bearer and the release probes: the inventory's first
+        federation bearer: the inventory's first
         canonical domain when it is ``DOMAIN_PRIMARY`` or a subdomain of it,
         else ``derived_canonical`` of ``DOMAIN_PRIMARY``, so the bearer never
         goes to a host outside the instance's own domain.

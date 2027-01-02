@@ -10,6 +10,7 @@ from unittest import TestCase, main
 from unittest.mock import patch
 
 import utils.roles.validation.invokable as inv
+from tests.utils.ci.staged_roles import OUTSIDE, stage_roles
 from utils.cache.yaml import dump_yaml
 from utils.roles.categories import categories_file
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
@@ -130,6 +131,24 @@ class TestInvokable(TestCase):
         self.assertNotIn("matomo-app", excluded["server"])
         self.assertIn("matomo-app", kept["server"])
         self.assertIn("web-app-nextcloud", excluded["server"])
+
+    def test_list_invokables_by_type_keeps_the_given_lifecycles(self) -> None:
+        stage_roles(self, {"web-app-kept": "beta", **OUTSIDE})
+        grouped = inv.list_invokables_by_type(lifecycles={"beta"})
+        self.assertEqual(
+            grouped,
+            {"server": ["web-app-kept"], "workstation": [], "universal": []},
+        )
+
+    def test_dropped_by_lifecycle_names_what_the_filter_leaves_out(self) -> None:
+        stage_roles(self, {"web-app-kept": "beta", **OUTSIDE})
+        self.assertEqual(
+            inv.dropped_by_lifecycle(["web-app-kept", *OUTSIDE], {"beta"}), OUTSIDE
+        )
+
+    def test_dropped_by_lifecycle_ignores_a_role_no_stage_would_deploy(self) -> None:
+        stage_roles(self, {"dev-library": "pre-alpha"})
+        self.assertEqual(inv.dropped_by_lifecycle(["dev-library"], {"beta"}), {})
 
     def test_types_from_group_names(self) -> None:
         """``all`` and ``foo`` are not invokable and drop out; the three

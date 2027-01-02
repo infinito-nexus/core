@@ -1,0 +1,36 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-semaphore/README.md
+  - purpose: operation
+    data:
+      - account
+      - technical
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-semaphore/README.md
+storage:
+  - name: semaphore
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-semaphore/README.md
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: ".auth .v-card__text"
+  reason: "Card of the sign-in page, where a visitor without a session lands, read in https://raw.githubusercontent.com/semaphoreui/semaphore/v2.20.26/web/src/views/Auth.vue; the UI has no footer and no option for legal links"

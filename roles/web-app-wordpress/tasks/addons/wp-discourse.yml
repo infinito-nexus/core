@@ -71,3 +71,14 @@
       args:
         stdin: "{{ option_json_b64 }}"
       no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+    - name: "📂 Give WP Discourse a category for posts published without one"
+      ansible.builtin.shell:
+        cmd: >
+          container exec -i --user {{ WORDPRESS_USER | quote }}
+          -e {{ ('WP_DISCOURSE_CATEGORY=' ~ (wordpress_discourse_category.stdout_lines | last)) | quote }}
+          {{ WORDPRESS_CONTAINER_ADDRESS }}
+          wp eval-file - --path={{ WORDPRESS_DOCKER_HTML_PATH | quote }}
+        stdin: "{{ lookup('file', 'php/discourse_category.php') }}"
+      register: wordpress_discourse_publish
+      changed_when: "'[CHANGED]' in wordpress_discourse_publish.stdout"

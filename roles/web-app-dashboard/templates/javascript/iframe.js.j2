@@ -25,6 +25,13 @@ window.addEventListener("message", function(event) {
     }
   }
 });
+{% if not (DASHBOARD_IMPRINT_IFRAME_ENABLED | bool) %}
+
+document.querySelectorAll("footer.footer a.iframe-link").forEach(function (link) {
+  link.classList.remove("iframe-link");
+  link.target = "_blank";
+});
+{% endif %}
 
 {% if lookup('debug') | bool %}
 console.log("[iframe-sync] Listener for iframe messages is active.");

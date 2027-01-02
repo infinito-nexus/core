@@ -1,4 +1,4 @@
-"""Lint: every `test()` body in `roles/<role>/files/playwright/playwright.spec.js`
+"""Lint: every `test()` body in `roles/<role>/tests/e2e/playwright/playwright.spec.js`
 MUST simulate a real user flow.
 
 Stub bodies are forbidden by the spec contract in

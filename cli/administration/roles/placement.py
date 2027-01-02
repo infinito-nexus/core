@@ -30,15 +30,26 @@ from utils.roles.custom import (
     CustomRoleError,
     deprecation_warning,
     is_custom,
+    manifest_version,
 )
 from utils.roles.mapping import ROLE_FILE_META_MAIN, ROLE_FILE_VARS_MAIN
 
 from .checkout.exclude import update_exclude
 from .declaration import PINNED_BY_ANY_REGISTRY, read_declarations
+from .fork import core_warning, kept_warning
 from .inventory import is_host_list
 from .manifest import read_manifest
-from .marker import MARKER_FILE, custom_entries, is_placed, provenance, write_marker
-from .source import check, stage
+from .marker import (
+    MARKER_FILE,
+    custom_entries,
+    describe_origin,
+    is_placed,
+    placed_roles,
+    provenance,
+    replaced_pin,
+    write_marker,
+)
+from .source import check, local_text, stage
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -54,14 +65,16 @@ def pull(inventory: Path | None, roles_dir: Path, work_dir: Path) -> list[str]:
     roles *inventory* names, and the private roles it declares.
 
     Every placed path is written into ``.git/info/exclude``; each
-    ``web-app-cst-*`` role prints one deprecation warning on stderr.
+    ``web-app-cst-*`` role prints one deprecation warning on stderr. So
+    does each fork that was not made for this core, and each fork a pull
+    without an inventory keeps.
 
     Args:
-        inventory: the inventory file or directory, whose ``source`` of a
-            role overrides the registry's and whose dropped roles are
-            removed; ``None`` or an inline host list such as ``localhost,``
-            only places the registry's roles that are missing or pinned
-            differently and removes nothing.
+        inventory: the inventory file or directory, whose ``source`` or
+            ``fork`` of a role overrides the registry's and whose dropped
+            roles are removed; ``None`` or an inline host list such as
+            ``localhost,`` only places the registry's roles that are missing
+            or pinned differently and removes nothing.
         roles_dir: the ``roles/`` of the core checkout that runs the deploy;
             the registry is the ``meta/official_roles.yml`` beside it.
         work_dir: staging directory outside ``roles_dir`` on its filesystem.
@@ -79,13 +92,16 @@ def pull(inventory: Path | None, roles_dir: Path, work_dir: Path) -> list[str]:
     if inventory is None or is_host_list(inventory):
         _refuse(errors)
         _warn_deprecated(pinned)
-        return _excluded(roles_dir, _sync(pinned, roles_dir, work_dir))
+        lines = _excluded(roles_dir, _sync(pinned, roles_dir, work_dir))
+        for role in filter(replaced_pin, placed_roles(roles_dir)):
+            _warn(kept_warning(role, role.name in pinned))
+        return lines
     if not inventory.exists():
         raise CustomRoleError(
             f"inventory {inventory} is neither a file nor a directory"
         )
     declared, inventory_errors = read_declarations(
-        inventory, roles_dir, pinned, registry.listed, registry.unbundled
+        inventory, roles_dir, pinned, registry.sources, registry.unbundled
     )
     _refuse([*errors, *inventory_errors])
     declared = {**pinned, **declared}
@@ -142,17 +158,19 @@ def _exclude(roles_dir: Path, added: Iterable[str], removed: Iterable[str]) -> N
     try:
         update_exclude(roles_dir, added, removed)
     except OSError as exc:
-        print(
+        _warn(
             f"[WARN] cannot update the placed roles in the Git exclude file ({exc}); "
-            "git status is off for them until a pull can write it",
-            file=sys.stderr,
-            flush=True,
+            "git status is off for them until a pull can write it"
         )
+
+
+def _warn(text: str) -> None:
+    print(text, file=sys.stderr, flush=True)
 
 
 def _warn_deprecated(groups: Iterable[str]) -> None:
     for group in sorted(filter(is_custom, groups)):
-        print(deprecation_warning(group), file=sys.stderr, flush=True)
+        _warn(deprecation_warning(group))
 
 
 def _sync(pinned: dict[str, Source], roles_dir: Path, work_dir: Path) -> list[str]:
@@ -171,7 +189,7 @@ def _sync(pinned: dict[str, Source], roles_dir: Path, work_dir: Path) -> list[st
 
 def _kept(groups: Iterable[str], roles_dir: Path) -> list[str]:
     return [
-        f"{group}: kept as placed, {provenance(roles_dir / group)}"
+        f"{group}: kept as placed, {describe_origin(roles_dir / group)}"
         for group in sorted(groups)
     ]
 
@@ -215,8 +233,9 @@ def _place(
     try:
         for group, source in sorted(declared.items()):
             staging = _holder(work_dir, group, holders) / group
-            lines.append(_staged(group, source, staging))
-            staged.append((staging, roles_dir / group))
+            target = roles_dir / group
+            lines.append(_staged(source, staging, target))
+            staged.append((staging, target))
         for _staging, target in staged:
             _check_target(target)
         dropped = [entry for entry in undeclared if is_placed(entry)]
@@ -247,11 +266,24 @@ def _outcomes(undeclared: list[Path], dropped: list[Path]) -> list[str]:
     ]
 
 
-def _staged(group: str, source: Source, staging: Path) -> str:
+def _staged(source: Source, staging: Path, target: Path) -> str:
+    group = target.name
     origin = stage(group, source, staging)
-    _check_role(group, staging)
-    write_marker(staging, group, origin.provenance, origin.version, origin.commit)
-    return f"{group}: {origin.provenance}"
+    _check_role(group, source.label("path"), staging)
+    write_marker(
+        staging,
+        group,
+        origin.provenance,
+        origin.version,
+        origin.commit,
+        source.replaced,
+    )
+    if source.replaces is not None:
+        core = target.parent.parent
+        running = manifest_version(lambda name: local_text(core / name))
+        if warning := core_warning(group, origin.core, running):
+            _warn(warning)
+    return f"{group}: {describe_origin(staging)}"
 
 
 def _moves(
@@ -281,15 +313,15 @@ def _check_target(target: Path) -> None:
         )
 
 
-def _check_role(group: str, staged: Path) -> None:
+def _check_role(group: str, path: str, staged: Path) -> None:
     if (staged / MARKER_FILE).is_symlink():
         raise CustomRoleError(
-            f"{group}: source.path {MARKER_FILE} is a symbolic link; the pull "
+            f"{group}: {path} {MARKER_FILE} is a symbolic link; the pull "
             "refuses a source that could redirect the marker it writes"
         )
     if not (staged / ROLE_FILE_META_MAIN).is_file():
         raise CustomRoleError(
-            f"{group}: source.path holds no {ROLE_FILE_META_MAIN}, so it is no role directory"
+            f"{group}: {path} holds no {ROLE_FILE_META_MAIN}, so it is no role directory"
         )
     variables = staged / ROLE_FILE_VARS_MAIN
     try:

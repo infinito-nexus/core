@@ -1580,9 +1580,10 @@ def ensure_read_key(api, project_ids, candidate, changes):
         workspace's own project first; the others are platform projects that
         hold the read keys of every workspace.
     candidate: ``private`` and ``public`` of a pair, and ``held`` when it is
-        the copy OpenBao holds: a held copy replaces another key of the
-        workspace, so ``apply`` restores it; a fresh pair is stored only when
-        a project lacks the workspace's key.
+        the copy OpenBao holds or, while OpenBao holds none, the pair it is
+        about to get: a held pair replaces another key of the workspace, so
+        ``apply`` restores it; any other pair is stored only when a project
+        lacks the workspace's key.
     changes: the change log this call appends to.
 
     Returns:

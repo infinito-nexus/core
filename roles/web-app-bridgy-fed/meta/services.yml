@@ -36,6 +36,12 @@ design:
   shared: false
   # nocheck: matomo-track - same 404-without-anchors page, shared CSS <link> cannot inject
   track: false
+# nocheck: bond-baseline, variants-coverage  the variants pin no true and false design pair the bar could mirror; no task of the role branches on the bar, the provider's own variants switch it on and off
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: false
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"
@@ -54,7 +60,7 @@ bridgy-fed:
   version: 3.14-slim
   name: web-app-bridgy-fed
   repository: https://github.com/snarfed/bridgy-fed.git
-  ref: d91f563dc9de3fab0b7227a2d20387fae34e9e23
+  ref: 58195bc5e87ab5a88ba11fa2c7c1e348f58099b6 # nocheck: rolling -- upstream publishes no releases or tags, the pin follows the default branch
   ports:
     local:
       http: 8053

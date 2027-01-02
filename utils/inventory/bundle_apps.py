@@ -92,6 +92,27 @@ def resolve(bundles: Iterable[str]) -> list[str]:
     return apps
 
 
+def narrow(apps: Iterable[str], only: Iterable[str]) -> list[str]:
+    """Return the part of a bundle's apps a deploy is limited to.
+
+    Args:
+        apps: the role groups of the bundles, as :func:`resolve` returns them.
+        only: the apps to keep; empty keeps all of them.
+
+    Returns:
+        The kept apps in the order of the bundles.
+
+    Raises:
+        ValueError: ``only`` names apps outside the bundles; all are named.
+    """
+    members = list(apps)
+    wanted = set(only)
+    unknown = sorted(wanted.difference(members))
+    if unknown:
+        raise ValueError("app(s) not in the bundles: " + ", ".join(unknown))
+    return [app for app in members if not wanted or app in wanted]
+
+
 def resolve_vars(bundles: Iterable[str]) -> dict[str, Any]:
     """Return the ``all.vars`` of the given bundle inventories a deploy reads.
 
@@ -122,6 +143,11 @@ def main(argv: list[str] | None = None) -> int:
         "bundles",
         help="Comma-separated bundle names (e.g. education-suite,startup-essentials).",
     )
+    parser.add_argument(
+        "--only",
+        default="",
+        help="Comma-separated apps of these bundles to keep; empty keeps all.",
+    )
     args = parser.parse_args(argv)
 
     names = _split_csv(args.bundles)
@@ -130,8 +156,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        apps = resolve(names)
-    except FileNotFoundError as exc:
+        apps = narrow(resolve(names), _split_csv(args.only))
+    except (FileNotFoundError, ValueError) as exc:
         sys.stderr.write(f"ERROR: {exc}\n")
         return 2
 

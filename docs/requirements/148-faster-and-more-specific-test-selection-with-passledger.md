@@ -65,16 +65,16 @@ flowchart TD
 - [x] Module resolution, `Tree.resolve`, binary lookups and disk-only lookups are memoized in plain dictionaries on the `ImportGraph` and `Tree` instances. Nothing of it outlives one `select` or `record` run, and the worktree and base sides never share a memo.
 - [ ] A differential test compares the 0.1.2 `ImportGraph` with the new one. It runs on the same worktree `Tree` and on the base `Tree` from `commit_blobs`, over fixture repositories with a conftest, `pytest_plugins`, a star import, a root `__init__.py`, symlinks and binary modules. It asserts equal `direct`, `closure`, `unparsed` and `Inputs.of` results.
   - Superseded (operator decision ff68a0d4): since 0.2.0 links, generated sources, the environment and the pytest configuration are inputs on purpose, so equality with 0.1.2 no longer holds; `tests/test_imports.py` compares a warm graph with a fresh one per query instead.
-- [ ] The same comparison over every Python file of core's IAM tree finds no difference.
+- [x] The same comparison over every Python file of core's IAM tree finds no difference (passledger commit `5f7adb1`).
   - Superseded (operator decision ff68a0d4): see the differential test above.
-- [ ] For every core suite, the plan JSON of `select` before and after the change is identical once the `always-` tokens are masked.
+- [x] For every core suite, the plan JSON of `select` before and after the change is identical once the `always-` tokens are masked (all seven suites, passledger commit `5f7adb1`).
   - Superseded (operator decision ff68a0d4): see the differential test above.
 - [x] On the same host, `passledger select --suite unit` on core's IAM tree takes at most a quarter of the 0.1.2 wall time. Both runs are logged side by side.
 
 ### Spike
 
-- [ ] A spike script on the library API replays core's last 50 first-parent main commits in a scratch clone. For each commit it computes the unit selection from `git diff --name-only C^1 C`, once without and once with the proposed `covers:` lines. It uses neither `plan`, nor the base proof, nor the ledger.
-- [ ] Per commit and as medians, the spike reports the selected unit test files with and without proposals. It reports them over all files and over the files without an `always-` fingerprint. It also lists the non-role unit test files marked unrecordable, each with its reason.
+- [x] A spike script on the library API replays core's last 50 first-parent main commits in a scratch clone. For each commit it computes the unit selection from `git diff --name-only C^1 C`, once without and once with the proposed `covers:` lines. It uses neither `plan`, nor the base proof, nor the ledger.
+- [x] Per commit and as medians, the spike reports the selected unit test files with and without proposals. It reports them over all files and over the files without an `always-` fingerprint. It also lists the non-role unit test files marked unrecordable, each with its reason.
 - [x] The result goes to the operator as a Match card. Go means the median selection of non-`always-` unit test files shrinks by at least 30 %. Without a go, the Recorder section and the `covers:` criteria of the Core adoption section are dropped.
 
 ### Recorder (after a go)

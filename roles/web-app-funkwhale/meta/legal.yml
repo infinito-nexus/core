@@ -1,0 +1,189 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+      - audio_video
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-funkwhale/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-funkwhale/README.md
+storage:
+  - name: sessionid
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_63
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/api/2.0.18/images/sha256-5093f59f10255e3bdb3ff7f8a50f5234c93db8aa101e489e764c5605dc929e25
+  - name: csrftoken
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/django/django/blob/6.0.7/django/conf/global_settings.py#L565
+  - name: messages
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/django/django/blob/6.0.7/django/contrib/messages/storage/cookie.py#L81
+  - name: auth
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9
+  - name: instance
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9
+  - name: ui
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9
+  - name: vueuse-color-scheme
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9
+  - name: radios
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9
+  - name: "queue:*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9
+  - name: "player:*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9
+  - name: "milk-drop:preset"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9
+  - name: "route-preferences:*"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9
+  - name: fw-url-param-cache
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9
+  - name: fw-share-tokens
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9
+  - name: keyval-store
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9
+  - name: indexed-db-available
+    kind: indexed_db
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9
+  - name: workbox-expiration
+    kind: indexed_db
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9
+  - name: "workbox-precache-v2-*"
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9
+  - name: API Routes
+    kind: cache
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9
+  - name: theme
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/django/django/blob/6.0.7/django/contrib/admin/static/admin/js/theme.js#L9
+  - name: django.admin.navSidebarIsOpen
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/django/django/blob/6.0.7/django/contrib/admin/static/admin/js/nav_sidebar.js#L20
+  - name: "django.admin.*"
+    kind: session_storage
+    purpose: preferences
+    category: preferences
+    lifetime: session
+    party: instance
+    evidence: https://github.com/django/django/blob/6.0.7/django/contrib/admin/static/admin/js/nav_sidebar.js#L63
+external_hosts:
+  - host: unpkg.com
+    purpose: operation
+    country: US
+    safeguard: standard_clauses
+    evidence: roles/web-app-funkwhale/templates/nginx.conf.j2
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: "aside"
+  reason: "The frontend draws its sidebar on every page, with and without a session, as a column that ends with the link to the page about the instance; it is read in the bundle html/assets/index-Bm75n4l-.js of https://hub.docker.com/layers/funkwhale/front/2.0.18/images/sha256-32c236a011ca4189d8187803e0868a265f860e0bbbb9b38e2a1964f47dc403c9"

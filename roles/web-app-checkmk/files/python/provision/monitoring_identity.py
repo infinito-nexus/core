@@ -22,7 +22,7 @@ import urllib.request
 from functools import partial
 
 TIMEOUT = 30
-TRANSIENT_STATUS = frozenset({0, 409, 429, 502, 503, 504})
+TRANSIENT_STATUS = frozenset({0, 409, 423, 429, 502, 503, 504})
 BASE_ROLE = "user"
 GRANTED = (
     "wato.use",
@@ -66,7 +66,6 @@ WATO_PERMISSIONS = (
     "wato.edit_all_passwords",
     "wato.edit_all_predefined_conditions",
     "wato.see_all_folders",
-    # Exception: stays denied, since Checkmk confines Setup writes to the granted folders only then.
     "wato.all_folders",
     "wato.hosttags",
     "wato.global",
@@ -99,7 +98,6 @@ WATO_PERMISSIONS = (
 DENIED = tuple(name for name in WATO_PERMISSIONS if name not in GRANTED)
 AGENT_RULESET = "datasource_programs"
 AGENT_RULE = "infinito-nexus monitoring agent over SSH"
-# Exception: a value_raw above 4 KiB is not ours and is never parsed; the rule this script writes is one command line of a site path and two macros, well below it.
 VALUE_RAW_LIMIT = 4096
 UNREADABLE = (SyntaxError, ValueError, TypeError, MemoryError, RecursionError)
 
@@ -109,7 +107,6 @@ class Unredirected(urllib.request.HTTPRedirectHandler):
         return None
 
 
-# Exception: urllib re-sends the Authorization header to any redirect target, so a 3xx surfaces as its status instead.
 OPENER = urllib.request.build_opener(Unredirected)
 
 
@@ -125,20 +122,21 @@ class CheckmkError(RuntimeError):
         self.status = status
 
 
-def redacted(raw, secret):
+def redacted(raw, secrets):
     """Args:
     raw: an answer of the REST API.
-    secret: the password the request carried.
+    secrets: the password the request carried and the automation secret it
+        set, None for none.
 
     Returns:
-        ``raw`` with every copy of ``secret`` replaced, as a site or proxy may
+        ``raw`` with every copy of a secret replaced, as a site or proxy may
         echo the request, Authorization header included, into its answer.
     """
-    return raw.replace(secret.encode(), b"<secret>") if secret else raw
+    for secret in filter(None, secrets):
+        raw = raw.replace(secret.encode(), b"<secret>")
+    return raw
 
 
-# Never retried: Checkmk locks a user after ten failed logins, so a retried 401
-# locks the administrator the deployment needs.
 def call(api, user, password, method, path, payload=None, headers=None):
     """Args:
         api: REST API base.
@@ -153,6 +151,7 @@ def call(api, user, password, method, path, payload=None, headers=None):
         ``(status, parsed body)`` of the call.
     """
     data = json.dumps(payload).encode() if payload is not None else None
+    secrets = (password, ((payload or {}).get("auth_option") or {}).get("secret"))
     request = urllib.request.Request(f"{api}{path}", data=data, method=method)  # noqa: S310 fixed internal http origin
     request.add_header("Authorization", f"Bearer {user} {password}")
     request.add_header("Accept", "application/json")
@@ -162,10 +161,10 @@ def call(api, user, password, method, path, payload=None, headers=None):
         request.add_header(name, value)
     try:
         with OPENER.open(request, timeout=TIMEOUT) as response:
-            body = redacted(response.read(), password)
+            body = redacted(response.read(), secrets)
             return response.status, json.loads(body or b"null")
     except urllib.error.HTTPError as error:
-        body = redacted(error.read(), password)
+        body = redacted(error.read(), secrets)
         try:
             return error.code, json.loads(body or b"null")
         except ValueError:

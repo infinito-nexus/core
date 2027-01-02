@@ -1,5 +1,5 @@
 ---
-# nocheck: variant-limit: all workspace specs in one round outran the CI job budget, so variant 0 runs provision alone, as the svc-virt-incus and web-app-proxmox rounds run it too, and variants 3 to 20 each run one share of the other suites
+# nocheck: variant-limit: all workspace specs in one round outran the CI job budget, so variant 0 runs provision alone, as the svc-virt-incus and web-app-proxmox rounds run it too, and variants 3 to 21 each run one share of the other suites
 - services:
     docs:
       enabled: false
@@ -7,6 +7,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -82,6 +85,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     dashboard:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -132,6 +138,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     dashboard:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -177,6 +186,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -243,6 +255,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -297,6 +312,8 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-export-expiry
+        export:
+          prune_age_minutes: 20
 
 - services:
     docs:
@@ -305,6 +322,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -361,6 +381,7 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-logins
+          - workspace-runners-11
 
 - services:
     docs:
@@ -369,6 +390,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -435,6 +459,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -489,6 +516,7 @@
         invite_client_id: workspace-store-fixture
         suites:
           - provision-2
+          - partners-gitea
 
 - services:
     docs:
@@ -497,6 +525,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -553,6 +584,8 @@
         invite_client_id: workspace-store-fixture
         suites:
           - provision-3
+          - partners-keycloak-1
+          - partners-keycloak-2
 
 - services:
     docs:
@@ -561,6 +594,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -627,6 +663,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -681,6 +720,7 @@
         invite_client_id: workspace-store-fixture
         suites:
           - provision-5
+          - workspace-runners-9
 
 - services:
     docs:
@@ -689,6 +729,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -745,6 +788,7 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-runners-1
+          - workspace-runners-7
 
 - services:
     docs:
@@ -753,6 +797,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -809,6 +856,8 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-runners-2
+          - workspace-runners-8
+          - workspace-runners-10
 
 - services:
     docs:
@@ -817,6 +866,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -873,6 +925,7 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-runners-3
+          - workspace-runners-14
 
 - services:
     docs:
@@ -881,6 +934,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -937,6 +993,7 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-runners-4
+          - workspace-runners-12
 
 - services:
     docs:
@@ -945,6 +1002,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -1013,6 +1073,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -1077,6 +1140,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -1130,7 +1196,6 @@
           - "10.160.0.0/16"
         invite_client_id: workspace-store-fixture
         suites:
-          - partners-gitea
           - partners-openbao
 
 - services:
@@ -1140,6 +1205,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -1207,6 +1275,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -1261,6 +1332,7 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-runners-5
+          - workspace-runners-15
 
 - services:
     docs:
@@ -1269,6 +1341,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -1325,3 +1400,75 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-runners-6
+          - workspace-runners-13
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    menu:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    checkmk: # nocheck: variants-services-match
+      bond: 0.5
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - workspace-monitoring

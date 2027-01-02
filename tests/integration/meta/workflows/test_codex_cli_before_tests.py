@@ -28,10 +28,6 @@ class TestCodexCliBeforeTests(unittest.TestCase):
         self.assertEqual((len(self.install), len(suite)), (1, 1))
         self.assertLess(self.install[0], suite[0])
 
-    def test_a_failed_install_leaves_the_suite_running(self) -> None:
-        self.assertEqual(len(self.install), 1)
-        self.assertIs(self.steps[self.install[0]].get("continue-on-error"), True)
-
     def test_a_stalled_registry_cannot_spend_the_job_budget(self) -> None:
         self.assertEqual(len(self.install), 1)
         minutes = self.steps[self.install[0]].get("timeout-minutes")

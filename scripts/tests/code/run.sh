@@ -31,7 +31,13 @@ make setup
 bash "$(dirname "${BASH_SOURCE[0]}")/../../install/dev-extras.sh" || echo "dev extras install failed; running serial" >&2
 _suite_dir="tests/${INFINITO_TEST_TYPE}"                     # nocheck: makefile-supplied
 _junit_report="build/test-reports/${INFINITO_TEST_TYPE}.xml" # nocheck: makefile-supplied
-read -r -a _targets <<<"${test_paths:-${_suite_dir}}"
+if [ -n "${test_paths:-}" ]; then
+	read -r -a _targets <<<"${test_paths}"
+else
+	shopt -s nullglob
+	_targets=("${_suite_dir}" roles/*/tests/"${INFINITO_TEST_TYPE}"/python) # nocheck: makefile-supplied
+	shopt -u nullglob
+fi
 # shellcheck source=scripts/tests/ledger/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../ledger/lib.sh"
 _ledger_list="build/passledger/${INFINITO_TEST_TYPE}.txt"                                                      # nocheck: makefile-supplied
@@ -72,5 +78,6 @@ if "${PYTHON}" -c 'import pytest, xdist' >/dev/null 2>&1; then
 elif [ -n "${test_paths:-}" ]; then
 	"${PYTHON}" -m unittest "${_targets[@]}"
 else
-	"${PYTHON}" -m unittest discover -s "${_suite_dir}" -t . -p "${INFINITO_TEST_PATTERN}"
+	echo "pytest and pytest-xdist are required: role-local tests under roles/*/tests/ are no importable packages for unittest discover" >&2
+	exit 1
 fi

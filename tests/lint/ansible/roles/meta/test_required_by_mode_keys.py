@@ -11,9 +11,12 @@ narrows the requirement to those runtimes, which is orthogonal to the deploy
 mode: a role the playbook only includes in a test runtime must not be demanded
 of a production deploy.
 
+`switch:` may sit beside them too: the name of a boolean of
+group_vars/all/00_general.yml. A deploy that sets it to false leaves the role
+out on purpose, so the verifier must not demand it there.
+
 Mirror to both modes to preserve the previous (mode-agnostic) behavior; declare
-a single mode only when the role genuinely applies to that mode (e.g.
-sys-ctl-rpr-container-soft repairs compose compositions and is compose-only).
+a single mode only when the role genuinely applies to that mode.
 """
 
 from __future__ import annotations
@@ -27,13 +30,14 @@ from . import PROJECT_ROOT
 
 ROLES_DIR = PROJECT_ROOT / "roles"
 _MODE_KEYS = {"compose", "swarm"}
-_SCOPE_KEYS = _MODE_KEYS | {"runtimes"}
+_SCOPE_KEYS = _MODE_KEYS | {"runtimes", "switch"}
 _SPEC_KEYS = {"categories", "roles"}
 
 
 class TestRequiredByModeKeys(unittest.TestCase):
     def test_required_by_scopes_to_deploy_modes(self) -> None:
         offenders: list[str] = []
+        general = load_yaml_any(PROJECT_ROOT / "group_vars" / "all" / "00_general.yml")
         for role_dir in sorted(p for p in ROLES_DIR.iterdir() if p.is_dir()):
             services_yml = role_dir / ROLE_FILE_META_SERVICES
             if not services_yml.is_file():
@@ -52,7 +56,8 @@ class TestRequiredByModeKeys(unittest.TestCase):
                 if not (keys & _MODE_KEYS) or not keys <= _SCOPE_KEYS:
                     offenders.append(
                         f"{rel} [{entity}]: required_by keys {sorted(keys)} "
-                        "(expected 'compose' and/or 'swarm', optionally 'runtimes')"
+                        "(expected 'compose' and/or 'swarm', optionally 'runtimes' "
+                        "and 'switch')"
                     )
                     continue
                 runtimes = rb.get("runtimes")
@@ -64,6 +69,11 @@ class TestRequiredByModeKeys(unittest.TestCase):
                     offenders.append(
                         f"{rel} [{entity}].required_by.runtimes: expected a "
                         "non-empty list of RUNTIME names"
+                    )
+                if "switch" in keys and not isinstance(general.get(rb["switch"]), bool):
+                    offenders.append(
+                        f"{rel} [{entity}].required_by.switch: expected the name "
+                        "of a boolean in group_vars/all/00_general.yml"
                     )
                 for mode in sorted(keys & _MODE_KEYS):
                     sub = rb[mode]

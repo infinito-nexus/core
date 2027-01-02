@@ -31,6 +31,7 @@
     owner: root
     group: "{{ lookup('users', 'nobody').gid }}"
     mode: "0750"
+  delegate_to: "{{ STACK_HOST }}"
 
 - name: "📄 Render Prometheus config files (local + swarm peers)"
   ansible.builtin.include_tasks:

@@ -1,5 +1,5 @@
 <?php
-// nocheck: mirrored-unit-test - boots the Pixelfed Laravel runtime (vendor/autoload.php, bootstrap/app.php) that exists only inside the app container to compare and rewrite one user row; files/playwright/test-native-login-administrator.js asserts its effect on the live app
+// nocheck: mirrored-unit-test - boots the Pixelfed Laravel runtime (vendor/autoload.php, bootstrap/app.php) that exists only inside the app container to compare and rewrite one user row; tests/e2e/playwright/test-native-login-administrator.js asserts its effect on the live app
 
 /**
  * Converge the Pixelfed administrator's password, so a rotated secret reaches an account that already exists.

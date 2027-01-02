@@ -49,19 +49,23 @@
  *
  *   `keycloakAdminAddUserToGroup(request, keycloakBaseUrl, realmName, targetGroupPath, username, adminUsername, adminPassword, opts)`
  *     Idempotent group join; returns whether this call performed it.
+ *     `opts.beforeJoin` is called right before the join request, never for a
+ *     user who is already a member.
  *
  *   `keycloakRemoveUserFromGroupViaRest(request, keycloakBaseUrl, realmName, adminUsername, adminPassword, groupPath, username, opts)`
  *     Group removal that leaves every other membership as it found it:
  *     groups the leave dropped besides `groupPath` are joined back, also
  *     after a failed leave, and every rejoin is attempted before one error
  *     names each failed leave or rejoin (throws on lookup failure too).
+ *     `opts.keep` is a Map of group id to path the call fills with these other
+ *     memberships; every group in it is joined back.
  *
  *   `keycloakAdminSetUserAttributes(request, keycloakBaseUrl, realmName, username, attributes, adminUsername, adminPassword, opts)`
  *     Writes user attributes and returns their previous values for a restore.
  *
  *   `keycloakAdminCreateUser(request, keycloakBaseUrl, realmName, user, adminUsername, adminPassword, opts)`
  *     Creates an enabled, verified user from `{ username, email, firstName, lastName, password }`
- *     and returns its id.
+ *     and returns its id. The create is sent once, over Tor too.
  *
  *   `keycloakAdminUpdateUser(request, keycloakBaseUrl, realmName, userId, fields, adminUsername, adminPassword, opts)`
  *     Merges top-level `fields` (for example `username`) into the user.
@@ -74,6 +78,7 @@ const crypto = require("node:crypto");
 const { expect } = require("@playwright/test");
 const { resolveTimeout } = require("../../timeouts");
 const { hostnameOf } = require("./dom");
+const { apiFetchOnion, apiGetOnion } = require("./onion");
 
 // SPOT for the role-side OIDC adapter readiness contract. A role whose
 // `templates/javascript/oidc.js.j2` wraps its Login link in a JS click
@@ -280,6 +285,8 @@ async function performKeycloakLoginExpectingDenial(page, username, password, can
   return finalUrl;
 }
 
+const UNAUTHORIZED = 401;
+
 function isAuthChain(url) {
   return /\/oauth2\/|\/realms\/|\/protocol\/openid-connect\//.test(url || "");
 }
@@ -291,9 +298,11 @@ async function keycloakAdminToken(
   password,
   { adminRealm = "master", adminClientId = "admin-cli" } = {},
 ) {
-  const tokenResp = await request.post(
+  const tokenResp = await apiFetchOnion(
+    request,
     `${keycloakBaseUrl}/realms/${encodeURIComponent(adminRealm)}/protocol/openid-connect/token`,
     {
+      method: "POST",
       form: {
         client_id: adminClientId,
         grant_type: "password",
@@ -326,7 +335,8 @@ async function keycloakAdminToken(
 async function keycloakResolveGroupId(request, keycloakBaseUrl, realmName, accessToken, groupPath) {
   const headers = { Authorization: `Bearer ${accessToken}` };
   const trimmed = groupPath.replace(/^\//, "");
-  const byPath = await request.get(
+  const byPath = await apiGetOnion(
+    request,
     `${keycloakBaseUrl}/admin/realms/${encodeURIComponent(realmName)}/group-by-path/${trimmed}`,
     { headers },
   );
@@ -345,7 +355,7 @@ async function keycloakResolveGroupId(request, keycloakBaseUrl, realmName, acces
       parentId === null
         ? `${keycloakBaseUrl}/admin/realms/${realmName}/groups?max=500&search=${encodeURIComponent(wanted)}`
         : `${keycloakBaseUrl}/admin/realms/${realmName}/groups/${parentId}/children?max=500`;
-    const resp = await request.get(url, { headers });
+    const resp = await apiGetOnion(request, url, { headers });
     if (!resp.ok()) {
       throw new Error(
         `Keycloak groups lookup failed at segment ${i} (${wanted}): ${resp.status()} ${await resp.text()}`,
@@ -380,6 +390,32 @@ async function keycloakResolveGroupId(request, keycloakBaseUrl, realmName, acces
   return parentId;
 }
 
+/**
+ * Args:
+ *   request: the APIRequestContext that carries the calls.
+ *   keycloakBaseUrl: base URL of the Keycloak server.
+ *   adminUsername: name of the administrator.
+ *   adminPassword: password of the administrator.
+ *   opts: realm and client of the administrator, as `keycloakAdminToken` takes them.
+ *
+ * Returns:
+ *   `accessToken`, the first admin token, and `admin`, a request whose `fetch` sends the current admin token and answers a 401 with one repeat under a fresh token.
+ */
+async function keycloakAdminSession(request, keycloakBaseUrl, adminUsername, adminPassword, opts) {
+  const login = () => keycloakAdminToken(request, keycloakBaseUrl, adminUsername, adminPassword, opts);
+  const accessToken = await login();
+  let current = accessToken;
+  const send = (url, init) =>
+    request.fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${current}` } });
+  const fetch = async (url, init) => {
+    const response = await send(url, init);
+    if (response.status() !== UNAUTHORIZED) return response;
+    current = await login();
+    return send(url, init);
+  };
+  return { accessToken, admin: { fetch } };
+}
+
 // Adds `username` to the group at `targetGroupPath`, fetching its own
 // admin token internally. Returns true when this call performed the join
 // (caller MUST tear down), false when the user was already a member
@@ -395,12 +431,11 @@ async function keycloakAdminAddUserToGroup(
   adminPassword,
   opts = {},
 ) {
-  const accessToken = await keycloakAdminToken(request, keycloakBaseUrl, adminUsername, adminPassword, opts);
-  const headers = { Authorization: `Bearer ${accessToken}` };
+  const { accessToken, admin } = await keycloakAdminSession(request, keycloakBaseUrl, adminUsername, adminPassword, opts);
 
-  const userResp = await request.get(
+  const userResp = await apiGetOnion(
+    admin,
     `${keycloakBaseUrl}/admin/realms/${realmName}/users?username=${encodeURIComponent(username)}&exact=true`,
-    { headers },
   );
   if (!userResp.ok()) {
     throw new Error(`Keycloak user lookup failed: ${userResp.status()} ${await userResp.text()}`);
@@ -411,11 +446,11 @@ async function keycloakAdminAddUserToGroup(
     throw new Error(`Keycloak user "${username}" not found`);
   }
 
-  const groupId = await keycloakResolveGroupId(request, keycloakBaseUrl, realmName, accessToken, targetGroupPath);
+  const groupId = await keycloakResolveGroupId(admin, keycloakBaseUrl, realmName, accessToken, targetGroupPath);
 
-  const memberResp = await request.get(
+  const memberResp = await apiGetOnion(
+    admin,
     `${keycloakBaseUrl}/admin/realms/${realmName}/users/${user.id}/groups?max=500`,
-    { headers },
   );
   if (!memberResp.ok()) {
     throw new Error(`Keycloak user-groups lookup failed: ${memberResp.status()} ${await memberResp.text()}`);
@@ -425,9 +460,11 @@ async function keycloakAdminAddUserToGroup(
     return false;
   }
 
-  const joinResp = await request.put(
+  opts.beforeJoin?.();
+  const joinResp = await apiFetchOnion(
+    admin,
     `${keycloakBaseUrl}/admin/realms/${realmName}/users/${user.id}/groups/${groupId}`,
-    { headers },
+    { method: "PUT" },
   );
   if (!joinResp.ok()) {
     throw new Error(
@@ -447,12 +484,11 @@ async function keycloakRemoveUserFromGroupViaRest(
   username,
   opts = {},
 ) {
-  const accessToken = await keycloakAdminToken(request, keycloakBaseUrl, adminUsername, adminPassword, opts);
-  const headers = { Authorization: `Bearer ${accessToken}` };
+  const { accessToken, admin } = await keycloakAdminSession(request, keycloakBaseUrl, adminUsername, adminPassword, opts);
 
-  const userResp = await request.get(
+  const userResp = await apiGetOnion(
+    admin,
     `${keycloakBaseUrl}/admin/realms/${realmName}/users?username=${encodeURIComponent(username)}&exact=true`,
-    { headers },
   );
   if (!userResp.ok()) {
     throw new Error(`Keycloak user lookup failed: ${userResp.status()} ${await userResp.text()}`);
@@ -463,10 +499,10 @@ async function keycloakRemoveUserFromGroupViaRest(
     throw new Error(`Keycloak user "${username}" not found`);
   }
 
-  const groupId = await keycloakResolveGroupId(request, keycloakBaseUrl, realmName, accessToken, groupPath);
+  const groupId = await keycloakResolveGroupId(admin, keycloakBaseUrl, realmName, accessToken, groupPath);
   const membershipUrl = `${keycloakBaseUrl}/admin/realms/${realmName}/users/${user.id}/groups`;
   const memberships = async () => {
-    const resp = await request.get(`${membershipUrl}?max=500`, { headers });
+    const resp = await apiGetOnion(admin, `${membershipUrl}?max=500`);
     if (!resp.ok()) {
       throw new Error(`Keycloak user-groups lookup failed: ${resp.status()} ${await resp.text()}`);
     }
@@ -482,15 +518,21 @@ async function keycloakRemoveUserFromGroupViaRest(
     }
   };
 
-  const before = await memberships();
+  const keep = opts.keep ?? new Map();
+  for (const group of await memberships()) keep.set(group.id, group.path);
+  keep.delete(groupId);
   const failures = [];
-  const leaveFailure = await attempt(`leave ${groupPath}`, () => request.delete(`${membershipUrl}/${groupId}`, { headers }));
+  const leaveFailure = await attempt(`leave ${groupPath}`, () =>
+    apiFetchOnion(admin, `${membershipUrl}/${groupId}`, { method: "DELETE" }),
+  );
   if (leaveFailure) failures.push(leaveFailure);
 
   // Keycloak 26.8.2 GroupLDAPStorageMapper.leaveGroup drops the same-named role group of every app, even on a leave that then fails (roles/web-app-keycloak/README.md, LDAP group leave); joins do not cascade, so every collateral membership is joined back.
   const kept = new Set((await memberships().catch(() => [])).map((group) => group.id));
-  for (const group of before.filter((entry) => entry.id !== groupId && !kept.has(entry.id))) {
-    const rejoinFailure = await attempt(`rejoin ${group.path}`, () => request.put(`${membershipUrl}/${group.id}`, { headers }));
+  for (const [id, path] of [...keep].filter(([known]) => !kept.has(known))) {
+    const rejoinFailure = await attempt(`rejoin ${path}`, () =>
+      apiFetchOnion(admin, `${membershipUrl}/${id}`, { method: "PUT" }),
+    );
     if (rejoinFailure) failures.push(rejoinFailure);
   }
   if (failures.length > 0) {
@@ -508,11 +550,10 @@ async function keycloakAdminSetUserAttributes(
   adminPassword,
   opts = {},
 ) {
-  const accessToken = await keycloakAdminToken(request, keycloakBaseUrl, adminUsername, adminPassword, opts);
-  const headers = { Authorization: `Bearer ${accessToken}` };
-  const lookupResp = await request.get(
+  const { admin } = await keycloakAdminSession(request, keycloakBaseUrl, adminUsername, adminPassword, opts);
+  const lookupResp = await apiGetOnion(
+    admin,
     `${keycloakBaseUrl}/admin/realms/${realmName}/users?username=${encodeURIComponent(username)}&exact=true`,
-    { headers },
   );
   if (!lookupResp.ok()) {
     throw new Error(`Keycloak user lookup failed: ${lookupResp.status()} ${await lookupResp.text()}`);
@@ -522,7 +563,7 @@ async function keycloakAdminSetUserAttributes(
     throw new Error(`Keycloak user "${username}" not found`);
   }
   const userUrl = `${keycloakBaseUrl}/admin/realms/${realmName}/users/${match.id}`;
-  const userResp = await request.get(userUrl, { headers });
+  const userResp = await apiGetOnion(admin, userUrl);
   if (!userResp.ok()) {
     throw new Error(`Keycloak user read failed: ${userResp.status()} ${await userResp.text()}`);
   }
@@ -533,8 +574,9 @@ async function keycloakAdminSetUserAttributes(
   for (const [key, value] of Object.entries(attributes)) {
     merged[key] = Array.isArray(value) ? value : [value];
   }
-  const putResp = await request.put(userUrl, {
-    headers: { ...headers, "Content-Type": "application/json" },
+  const putResp = await apiFetchOnion(admin, userUrl, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
     data: { ...user, attributes: merged },
   });
   if (!putResp.ok()) {
@@ -578,14 +620,15 @@ async function keycloakAdminCreateUser(request, keycloakBaseUrl, realmName, user
 }
 
 async function keycloakAdminUpdateUser(request, keycloakBaseUrl, realmName, userId, fields, adminUsername, adminPassword, opts = {}) {
-  const headers = await keycloakAdminHeaders(request, keycloakBaseUrl, adminUsername, adminPassword, opts);
+  const { admin } = await keycloakAdminSession(request, keycloakBaseUrl, adminUsername, adminPassword, opts);
   const userUrl = `${keycloakBaseUrl}/admin/realms/${realmName}/users/${userId}`;
-  const readResp = await request.get(userUrl, { headers, timeout: resolveTimeout(30_000) });
+  const readResp = await apiGetOnion(admin, userUrl, { timeout: resolveTimeout(30_000) });
   if (!readResp.ok()) {
     throw new Error(`Keycloak user read failed (id=${userId}): ${readResp.status()} ${await readResp.text()}`);
   }
-  const putResp = await request.put(userUrl, {
-    headers,
+  const putResp = await apiFetchOnion(admin, userUrl, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
     data: { ...(await readResp.json()), ...fields },
     timeout: resolveTimeout(30_000),
   });
@@ -596,7 +639,8 @@ async function keycloakAdminUpdateUser(request, keycloakBaseUrl, realmName, user
 
 async function keycloakAdminDeleteUser(request, keycloakBaseUrl, realmName, userId, adminUsername, adminPassword, opts = {}) {
   const headers = await keycloakAdminHeaders(request, keycloakBaseUrl, adminUsername, adminPassword, opts);
-  const deleteResp = await request.delete(`${keycloakBaseUrl}/admin/realms/${realmName}/users/${userId}`, {
+  const deleteResp = await apiFetchOnion(request, `${keycloakBaseUrl}/admin/realms/${realmName}/users/${userId}`, {
+    method: "DELETE",
     headers,
     timeout: resolveTimeout(30_000),
   });

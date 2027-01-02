@@ -1,0 +1,92 @@
+---
+processing:
+  - purpose: monitoring
+    data:
+      - technical
+      - device
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-prometheus/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: legitimate_interests
+    retention: session
+    recipients: []
+    evidence: roles/web-app-prometheus/README.md
+storage:
+  - name: mantine-color-scheme-value
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/mantinedev/mantine/blob/9.7.3/packages/@mantine/core/src/core/MantineProvider/color-scheme-managers/local-storage-manager.ts#L10
+  - name: "settings.*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/prometheus/prometheus/blob/v3.17.0/web/ui/mantine-ui/src/state/settingsSlice.ts#L29
+  - name: queryPage.queryHistory
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/prometheus/prometheus/blob/v3.17.0/web/ui/mantine-ui/src/state/queryPageSlice.ts#L6
+  - name: queryPage.explain.binaryOperators.showSampleValues
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/prometheus/prometheus/blob/v3.17.0/web/ui/mantine-ui/src/pages/query/ExplainViews/BinaryExpr/VectorVector.tsx#L386
+  - name: targetsPage.collapsedPools
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/prometheus/prometheus/blob/v3.17.0/web/ui/mantine-ui/src/state/targetsPageSlice.ts#L4
+  - name: targetsPage.showEmptyPools
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/prometheus/prometheus/blob/v3.17.0/web/ui/mantine-ui/src/pages/targets/ScrapePoolsList.tsx#L154
+  - name: serviceDiscovery.collapsedPools
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/prometheus/prometheus/blob/v3.17.0/web/ui/mantine-ui/src/state/serviceDiscoveryPageSlice.ts#L4
+  - name: serviceDiscoveryPage.showEmptyPools
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/prometheus/prometheus/blob/v3.17.0/web/ui/mantine-ui/src/pages/service-discovery/ServiceDiscoveryPoolsList.tsx#L168
+  - name: alertsPage.showEmptyGroups
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/prometheus/prometheus/blob/v3.17.0/web/ui/mantine-ui/src/pages/AlertsPage.tsx#L179
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "main"
+  reason: "The web UI has no footer and no option for legal links; its main element, below whose content the entry stands, is the AppShell.Main read in https://raw.githubusercontent.com/prometheus/prometheus/v3.17.0/web/ui/mantine-ui/src/App.tsx"

@@ -16,6 +16,7 @@ All role-owned metadata lives under `roles/<role>/meta/<topic>.yml`.
 | `meta/users.yml`         | Role-local user definitions. File root IS the users map (no `users:` wrapper).                                                                     |
 | `meta/secrets.yml`        | Credential schema definitions and runtime credential values.                                                                                       |
 | `meta/info.yml`          | Optional. Descriptive role-level metadata (`logo`, `homepage`, `video`). File root IS `applications.<app>.info` (no `info:` wrapper). |
+| `meta/legal.yml`         | Required for every invokable role. Personal-data facts in the vocabularies of `web-svc-legal`: processing, cookies and browser storage, external hosts, AI use, published user content, native legal entry. File root IS `applications.<app>.legal`. See [legal.md](legal.md). |
 | `meta/variants.yml`      | Optional. Variant overrides deep-merged over the assembled application payload (used by `svc-ai-ollama`, `web-app-phpmyadmin`).                   |
 
 Ansible only auto-loads `meta/main.yml`.
@@ -212,11 +213,12 @@ networks:
     subnet: 192.168.101.112/28        # required; CIDR of the role's docker network
     dns_resolver: 192.168.102.29      # optional, only when a fixed DNS resolver IP is needed (today: mailu)
     outside_pool: true                # optional, only when something outside the repository pins the subnet outside NETWORK_ROLE_SUBNET_POOL (today: bigbluebutton, openpost)
+    former_project: github-runner     # optional, only when an older release started the stack under another compose project; the pre-flight then recreates its network (today: runner)
 ```
 
 The role's name is implied by the path.
 There is NO `web-app-<role>` key inside the file.
-The materialised path is `applications.<role>.networks.local.{subnet,dns_resolver,outside_pool}`.
+The materialised path is `applications.<role>.networks.local.{subnet,dns_resolver,outside_pool,former_project}`.
 `NETWORK_ROLE_SUBNET_EXCEPTION_ROLES` collects every role that sets `outside_pool` through `lookup('role_subnet_exceptions')`.
 
 ## Per-Entity Ports: `meta/services.yml.<entity>.ports` 🚪

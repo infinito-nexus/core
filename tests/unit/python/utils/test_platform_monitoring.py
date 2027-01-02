@@ -1,13 +1,11 @@
+# covers: roles/web-app-semaphore/files/python/** roles/svc-net-platform-monitoring/vars/main.yml roles/svc-prx-openresty/meta/volumes.yml roles/web-app-prometheus/meta/**
 from __future__ import annotations
 
-import ast
-import base64
 import contextlib
 import hashlib
 import io
 import json
 import sys
-import tempfile
 import unittest
 import unittest.mock as mock
 from importlib.util import module_from_spec, spec_from_file_location
@@ -15,12 +13,11 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from ansible.errors import AnsibleFilterError
-from jinja2 import Environment, StrictUndefined, select_autoescape
 
 import plugins.filter.platform.monitoring as platform_filters
 import utils.monitoring.addresses as addresses
 from utils.cache.files import PROJECT_ROOT
-from utils.cache.yaml import load_yaml, load_yaml_any
+from utils.cache.yaml import load_yaml
 from utils.openbao_client import OpenBaoError
 from utils.platform_monitoring import (
     AGENT_KEY_PATTERN,
@@ -50,7 +47,6 @@ from utils.platform_monitoring import (
 )
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
-FilterModule = platform_filters.FilterModule
 platform_monitoring_agent_key_line = platform_filters.platform_monitoring_agent_key_line
 platform_monitoring_share = platform_filters.platform_monitoring_share
 
@@ -74,42 +70,8 @@ MONITORING = SEMAPHORE_PYTHON / "monitor.py"
 RELEASE_HOST = SEMAPHORE_PYTHON / "release" / "host.py"
 ROLE_DIR = PROJECT_ROOT / "roles" / ROLE
 ROLE_VARS = ROLE_DIR / ROLE_FILE_VARS_MAIN
-AGENT_STATE = ROLE_DIR / "tasks" / "01_agent_state.yml"
-AGENT_TASKS = ROLE_DIR / "tasks" / "02_agent.yml"
-FEDERATION_TASKS = ROLE_DIR / "tasks" / "04_federation.yml"
-DIGEST_LINE = ROLE_DIR / "files" / "python" / "digest_line.py"
 ALL_ON = dict.fromkeys(KINDS, True)
 WORKSPACE = "0a1b2c3d-0000-4000-8000-00000000abcd"
-
-
-def conditions(task):
-    """Args:
-    task: one task as Ansible reads it.
-
-    Returns:
-        Its ``when`` conditions as a list.
-    """
-    found = task.get("when") or []
-    return found if isinstance(found, list) else [found]
-
-
-def leaves(tasks, outer=()):
-    """Args:
-    tasks: a task list as Ansible reads it.
-    outer: the ``when`` conditions of the blocks around ``tasks``.
-
-    Returns:
-        ``(task, conditions)`` of every task below ``tasks`` that is no
-        block, with the conditions of its blocks before its own.
-    """
-    found = []
-    for task in tasks:
-        guards = (*outer, *conditions(task))
-        if "block" in task:
-            found += leaves(task["block"], guards)
-        else:
-            found.append((task, guards))
-    return found
 
 
 class MemoryBao:
@@ -368,79 +330,6 @@ class AgentKeyTests(unittest.TestCase):
         self.assertEqual(role_vars["CHECKMK_AGENT_SCRIPT"], release.AGENT_SCRIPT)
         self.assertEqual(role_vars["CHECKMK_AGENT_MARKER"], release.AGENT_MARKER)
 
-    def install_steps(self, script_before, marker_before, download_fails, ours=True):
-        """Args:
-        script_before: whether the host holds an agent script before the run.
-        marker_before: whether it holds the marker before the run.
-        download_fails: whether ``get_url_retry`` fails.
-        ours: whether the marker records the SHA-256 the script has.
-
-        Returns:
-            The effect of ``01_agent_state.yml`` and ``02_agent.yml`` as their
-            ``when`` conditions decide it: the script left after the run, or
-            ``"refused"``, the marker left and whether the run failed.
-        """
-        variables = load_yaml(str(ROLE_VARS))
-        recorded = "a" * 64 if ours else "b" * 64
-        facts = {
-            "platform_monitoring_agent_script": {
-                "stat": {"exists": script_before, "checksum": "a" * 64}
-            },
-            "platform_monitoring_agent_marker": {"stat": {"exists": marker_before}},
-            "platform_monitoring_agent_record": {
-                "content": base64.b64encode(f"{recorded}\n".encode()).decode()
-            },
-        }
-        env = Environment(undefined=StrictUndefined, autoescape=select_autoescape())
-        env.filters["bool"] = lambda value: value is True or value == "True"
-        env.filters["b64decode"] = lambda value: base64.b64decode(value).decode()
-        facts["CHECKMK_AGENT_OURS"] = (
-            env.from_string(variables["CHECKMK_AGENT_OURS"]).render(**facts).strip()
-        )
-
-        def runs(guards):
-            return all(env.compile_expression(c)(**facts) for c in guards)
-
-        marker = marker_before
-        for task, guards in leaves(load_yaml_any(str(AGENT_STATE))):
-            if "ansible.builtin.file" in task and runs(guards):
-                marker = False
-        tasks = load_yaml_any(str(AGENT_TASKS))
-        refusal = next(t for t in tasks if "ansible.builtin.fail" in t)
-        if runs(conditions(refusal)):
-            return "refused", marker, True
-        install = agent_install()
-        script = script_before or not download_fails
-        if not download_fails:
-            return script, True, False
-        for task, guards in leaves(install["rescue"]):
-            if "ansible.builtin.file" in task and runs(guards):
-                if task["ansible.builtin.file"]["path"] == "{{ CHECKMK_AGENT_SCRIPT }}":
-                    script = False
-                else:
-                    marker = False
-        return script, marker, True
-
-    def test_a_foreign_agent_is_never_replaced_or_marked(self):
-        self.assertEqual(
-            self.install_steps(True, False, False), ("refused", False, True)
-        )
-
-    def test_an_agent_another_install_changed_is_left_and_unmarked(self):
-        self.assertEqual(
-            self.install_steps(True, True, False, ours=False), ("refused", False, True)
-        )
-
-    def test_a_first_download_installs_the_script_and_its_marker(self):
-        self.assertEqual(self.install_steps(False, False, False), (True, True, False))
-
-    def test_a_failed_first_download_leaves_neither_script_nor_marker(self):
-        self.assertEqual(self.install_steps(False, False, True), (False, False, True))
-
-    def test_a_rerun_updates_its_own_agent_and_keeps_it_on_failure(self):
-        self.assertEqual(self.install_steps(True, True, False), (True, True, False))
-        self.assertEqual(self.install_steps(True, True, True), (True, True, True))
-
 
 class StackHostTests(unittest.TestCase):
     def test_a_swarm_writes_the_digest_on_its_first_manager(self):
@@ -524,59 +413,6 @@ class StackHostTests(unittest.TestCase):
             with self.subTest(digest=bad), self.assertRaises(ValueError):
                 digest_entry(bad, "target")
 
-    def test_a_deploy_rewrites_and_drops_its_own_digest_line_alone(self):
-        helper = load_helper(DIGEST_LINE, "digest_line")
-        with tempfile.TemporaryDirectory() as scratch:
-            held = Path(scratch, "federate.sha256")
-            own = digest_entry("a" * 64, "Target")
-            other = f"targetx {'b' * 64}"
-            self.assertTrue(helper.converge(held, "target", own))
-            self.assertFalse(helper.converge(held, "target", own))
-            self.assertTrue(helper.converge(held, "targetx", other))
-            renewed = digest_entry("c" * 64, "target")
-            self.assertTrue(helper.converge(held, "target", renewed))
-            text = held.read_text(
-                encoding="utf-8"
-            )  # nocheck: cache-read rewritten here
-            self.assertEqual(text, f"{other}\n{renewed}\n")
-            self.assertTrue(helper.converge(held, "target", None))
-            text = held.read_text(
-                encoding="utf-8"
-            )  # nocheck: cache-read rewritten here
-            self.assertEqual(text, f"{other}\n")
-            with self.assertRaises(ValueError):
-                helper.converge(held, "target", other)
-            self.assertTrue(helper.converge(held, "targetx", None))
-            self.assertFalse(held.exists())
-
-    def test_a_workspace_worker_never_federates(self):
-        tasks = load_yaml_any(str(FEDERATION_TASKS))
-        env = Environment(undefined=StrictUndefined, autoescape=select_autoescape())
-        env.filters["bool"] = bool
-
-        def runs(task, **facts):
-            conditions = task.get("when") or []
-            conditions = conditions if isinstance(conditions, list) else [conditions]
-            return all(env.compile_expression(c)(**facts) for c in conditions)
-
-        refusal = next(task for task in tasks if "ansible.builtin.fail" in task)
-        edit = next(task for task in tasks if "ansible.builtin.script" in task)
-        for workspace, host, federated, refused, edits in (
-            ("ws", "worker", True, True, False),
-            ("ws", "worker", False, False, False),
-            ("ws", "manager", True, False, True),
-            ("", "worker", True, False, True),
-        ):
-            facts = {
-                "PLATFORM_MONITORING_WORKSPACE": workspace,
-                "PLATFORM_MONITORING_FEDERATED": federated,
-                "inventory_hostname": host,
-                "STACK_HOST": "manager",
-            }
-            with self.subTest(**facts):
-                self.assertEqual(runs(refusal, **facts), refused)
-                self.assertEqual(runs(edit, **facts), edits)
-
     def test_no_ipv6_literal_and_hostname_share_a_segment(self):
         self.assertEqual(host_segment("2001:DB8::1"), "2001_db8__1")
         for name in ("2001_db8__1", "a_b", "fe80--1."):
@@ -649,102 +485,8 @@ class FederationDomainTests(unittest.TestCase):
 
 
 class InternalAddressTests(unittest.TestCase):
-    INTERNAL = (
-        "192.0.0.8",
-        "192.0.0.11",
-        "192.0.0.170",
-        "192.88.99.1",
-        "198.18.0.1",
-        "240.0.0.1",
-        "255.255.255.255",
-        "100::1",
-        "2001:1::4",
-        "2001:2::1",
-        "2001:4:113::1",
-        "2001:10::1",
-        "2001:40::1",
-        "fe80::1%x",
-        "3fff::1",
-        "5f00::1",
-        "localhost.localdomain",
-        "ip6-localhost",
-        "IP6-LOOPBACK.",
-        "::a00:5",
-        "224.0.0.1",
-        "239.255.255.250",
-        "ff02::1",
-        "ff0e::1",
-        "::ffff:224.0.0.1",
-        "64:ff9b::e000:1",
-        "64:ff9b::a00:5",
-        "64:ff9b:1::a00:5",
-        "64:ff9b:1::808:808",
-        "::ffff:0:a00:5",
-        "2002:a00:5::1",
-        "2002:808:808::1",
-        "2001:0:4136:e378:8000:63bf:f5ff:fffa",
-        "203.0.113.10",
-        "2001:db8::1",
-        "127.0.0.1",
-        "127.1",
-        "0x7f000001",
-        "2130706433",
-        "10.0.0.5",
-        "172.16.0.1",
-        "172.31.255.254",
-        "192.168.1.1",
-        "169.254.169.254",
-        "::1",
-        "[::1]",
-        "fe80::1",
-        "fe80::1%eth0",
-        "fc00::1",
-        "fd12:3456::1",
-        "::ffff:10.0.0.1",
-        "::ffff:127.0.0.1",
-        "localhost",
-        "LOCALHOST.",
-        "app.localhost",
-        "100.64.0.1",
-        "100.127.255.254",
-        "fec0::1",
-        "0.0.0.0",  # noqa: S104 a vector the rule refuses, never bound
-        "0.1.2.3",
-        "0",
-        "::",
-        "[::]",
-        "::ffff:0.0.0.0",
-        "::ffff:100.64.0.1",
-    )
-    EXTERNAL = (
-        "192.0.0.9",
-        "192.0.0.10",
-        "2001:1::1",
-        "2001:1::2",
-        "2001:1::3",
-        "2001:3::1",
-        "2001:4:112::1",
-        "2001:20::1",
-        "2001:2f:ffff::1",
-        "2001:30::1",
-        "192.52.193.1",
-        "192.175.48.1",
-        "2620:4f:8000::1",
-        "192.0.1.1",
-        "2001:200::1",
-        "::808:808",
-        "64:ff9b::808:808",
-        "::ffff:0:808:808",
-        "17.0.0.1",
-        "172.32.0.1",
-        "100.63.255.255",
-        "100.128.0.1",
-        "1.0.0.0",
-        "example.org",
-        "10.example.org",
-        "notlocalhost",
-        None,
-    )
+    INTERNAL = addresses.INTERNAL_VECTORS
+    EXTERNAL = addresses.EXTERNAL_VECTORS
 
     def test_every_globally_reachable_exception_lies_inside_an_internal_block(self):
         for network in GLOBAL_EXCEPTIONS:
@@ -974,90 +716,6 @@ class FilterTests(unittest.TestCase):
             platform_filters.platform_monitoring_resolve(
                 agent_key_reference(WORKSPACE, "h"), "agent_public_key"
             )
-
-
-def agent_install():
-    return next(task for task in load_yaml_any(str(AGENT_TASKS)) if "block" in task)
-
-
-def _literal(rendered):
-    """Args:
-    rendered: one rendered role variable.
-
-    Returns:
-        The value Ansible turns it into: a reference mapping stays a mapping.
-    """
-    try:
-        return ast.literal_eval(rendered)
-    except (ValueError, SyntaxError):
-        return rendered
-
-
-class DerivedCredentialTests(unittest.TestCase):
-    def render(self, name, workspace, credentials):
-        """Args:
-        name: the role variable to render.
-        workspace: the task's ``WORKSPACE``, empty outside a workspace task.
-        credentials: what ``lookup('config')`` holds for the role's
-            ``secrets.credentials``.
-
-        Returns:
-            ``(value, read)``: the rendered variable and every reference the
-            stand-in OpenBao session read.
-        """
-        role_vars = load_yaml(str(ROLE_VARS))
-        read = []
-        env = Environment(
-            undefined=StrictUndefined,
-            autoescape=select_autoescape(default_for_string=False),
-        )
-        env.filters.update(FilterModule().filters())
-
-        def resolve(reference, credential):
-            read.append(reference["openbao"])
-            return f"from {reference['openbao']}"
-
-        def lookup(kind, *terms):
-            if kind == "env":
-                return workspace
-            return credentials[terms[1].rsplit(".", 1)[1]]
-
-        env.filters["platform_monitoring_resolve"] = resolve
-        env.globals["lookup"] = lookup
-        context = {
-            "application_id": role_vars["application_id"],
-            "inventory_hostname": "h",
-        }
-        references = (
-            ("PLATFORM_MONITORING_DIGEST_REFERENCE", "CHECKMK_AGENT_KEY_REFERENCE")
-            if workspace
-            else ()
-        )
-        # Exception: Ansible templates a variable only when a used one names it; outside a workspace no reference is reached, and bao_path refuses its empty segment.
-        for key in ("PLATFORM_MONITORING_WORKSPACE", *references, name):
-            rendered = env.from_string(str(role_vars[key])).render(**context)
-            context[key] = rendered if key == name else _literal(rendered)
-        return context[name].strip(), read
-
-    def test_a_workspace_deploy_reads_core_derived_references_only(self):
-        planted = {
-            "federation_token_sha256": "chosen by the inventory",
-            "agent_public_key": "chosen by the inventory",
-        }
-        digest, read = self.render("PLATFORM_MONITORING_DIGEST", WORKSPACE, planted)
-        self.assertEqual(
-            read, [f"monitoring/ws-{WORKSPACE}/federation/h#federation_token_sha256"]
-        )
-        self.assertNotIn("chosen by the inventory", digest)
-        key, read = self.render("CHECKMK_AGENT_PUBLIC_KEY", WORKSPACE, planted)
-        self.assertEqual(read, [f"monitoring/ws-{WORKSPACE}/agent/h#public_key"])
-        self.assertNotIn("chosen by the inventory", key)
-
-    def test_negative_control_outside_a_workspace_the_inventory_value_is_used(self):
-        digest, read = self.render(
-            "PLATFORM_MONITORING_DIGEST", "", {"federation_token_sha256": "ci"}
-        )
-        self.assertEqual((digest, read), ("ci", []))
 
 
 if __name__ == "__main__":

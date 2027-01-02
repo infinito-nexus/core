@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from cli.meta.roles.applications.resolution.affected import __main__ as affected_main
 from cli.meta.roles.applications.resolution.combined import repo_paths
+from utils.cache import files
 from utils.cache.yaml import dump_yaml
 from utils.roles.mapping import (
     ROLE_FILE_META_MAIN,
@@ -402,7 +403,10 @@ class TestAffected(unittest.TestCase):
             _mk_non_app_role(root, "sys-helper")
             _mk_app_role(root, "consumer", "consumer")
 
-            with patch.object(repo_paths, "PROJECT_ROOT", root):
+            with (
+                patch.object(repo_paths, "PROJECT_ROOT", root),
+                patch.object(files, "PROJECT_ROOT", root),
+            ):
                 with self.assertRaises(SystemExit) as ctx:
                     affected_main.affected_roles(["sys-helper"])
                 self.assertEqual(
@@ -417,13 +421,34 @@ class TestAffected(unittest.TestCase):
             _mk_app_role(root, "consumer", "consumer")
             _write_run_after(root, "consumer", ["sys-helper"])
 
-            with patch.object(repo_paths, "PROJECT_ROOT", root):
+            with (
+                patch.object(repo_paths, "PROJECT_ROOT", root),
+                patch.object(files, "PROJECT_ROOT", root),
+            ):
                 with self.assertRaises(SystemExit) as ctx:
                     affected_main.affected_roles(["sys-helper"])
                 self.assertEqual(
                     ctx.exception.code,
                     affected_main.EXIT_NON_MODELLABLE_SEED,
                 )
+
+    def test_a_non_app_seed_selects_its_applications_and_their_consumers(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            _mk_non_app_role(root, "sys-helper")
+            for role in ("dev-core", "dev-python", "web-app-other"):
+                _mk_app_role(root, role, role)
+            _write_tasks(root, "dev-core", [{"include_role": {"name": "sys-helper"}}])
+            _write_dependencies(root, "dev-python", ["dev-core"])
+
+            with (
+                patch.object(repo_paths, "PROJECT_ROOT", root),
+                patch.object(files, "PROJECT_ROOT", root),
+            ):
+                got = affected_main.affected_selection(["sys-helper"])
+            self.assertEqual(got, ["dev-core", "dev-python"])
 
     def test_main_prints_space_separated_sorted(self) -> None:
         with tempfile.TemporaryDirectory() as td:

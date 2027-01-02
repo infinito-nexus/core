@@ -38,14 +38,22 @@ def share_of(host, variables):
         raise RefusalError(f"{host}: {error}") from error
 
 
-def _canonical(application):
-    if not isinstance(application, dict):
-        return []
-    canonical = ((application.get("server") or {}).get("domains") or {}).get(
-        "canonical"
-    )
-    values = canonical.values() if isinstance(canonical, dict) else canonical
-    return list(values or [])
+def _mapping(value, what):
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise RefusalError(f"{what} is no mapping")
+    return value
+
+
+def _canonical(application, what):
+    server = _mapping(_mapping(application, what).get("server"), f"server of {what}")
+    domains = _mapping(server.get("domains"), f"server.domains of {what}")
+    canonical = domains.get("canonical")
+    values = list(canonical.values()) if isinstance(canonical, dict) else canonical
+    if not isinstance(values, list | None):
+        raise RefusalError(f"server.domains.canonical of {what} is no list")
+    return values or []
 
 
 def canonical_domains(host, variables):
@@ -56,15 +64,17 @@ def canonical_domains(host, variables):
     Returns:
         ``DOMAIN_PRIMARY`` and every canonical domain the inventory names for
         an application of the host, sorted and unique, each checked as a
-        lowercase domain.
+        lowercase domain; refuses an ``applications`` of another shape than
+        the deploy reads.
     """
     found = set()
     if "DOMAIN_PRIMARY" in variables:
         found.add(
             checked_domain(variables["DOMAIN_PRIMARY"], f"DOMAIN_PRIMARY of {host}")
         )
-    for application, value in (variables.get("applications") or {}).items():
-        for domain in _canonical(value):
+    applications = _mapping(variables.get("applications"), f"applications of {host}")
+    for application, value in applications.items():
+        for domain in _canonical(value, f"{application} on {host}"):
             found.add(
                 checked_domain(domain, f"a canonical domain of {application} on {host}")
             )
@@ -99,7 +109,6 @@ def ssh_access(host, variables):
     user = variables.get(SSH_USER_VAR)
     if not matches(SSH_USER, user):
         raise RefusalError(f"{SSH_USER_VAR} of {host} is no login name")
-    # Exception: Ansible logs in on 22 without ansible_port, and Checkmk must pull where Ansible logs in, so the absent variable falls back to 22.
     port = variables.get(SSH_PORT_VAR, SSH_PORT)
     if isinstance(port, str) and port.isdigit():
         port = int(port)
