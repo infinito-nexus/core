@@ -95,6 +95,8 @@ gitea:
       enable_auto_registration: true
       account_linking: auto
       username: "{{ OIDC.ATTRIBUTES.USERNAME }}"
+    service:
+      require_signin_view: expensive
     repository:
       enable_push_create_user: true
       default_private: last
@@ -110,6 +112,64 @@ gitea:
         enabled: true
         schedule: "@every 72h"
         timeout: 60m
+  crawlers:
+    limit:
+      enabled: true
+      pages:
+        rate: 2
+        burst: 100
+      machines:
+        rate: 10
+        burst: 200
+      sign_in:
+        rate: 20
+        burst: 100
+    check:
+      enabled: false
+    session:
+      cookies: [i_like_gitea]
+      remember: [gitea_incredible]
+      sign_in:
+        path: /user/login
+        argument: redirect_to
+      questions:
+        cookie:
+          path: /notifications/new
+          signed_in: [200]
+        authorization:
+          path: /api/v1/token
+          signed_in: [200, 404]
+      challenge:
+        realm: Gitea
+        paths: ["^/[^/]+/[^/]+/(git-upload-pack|git-receive-pack|git-upload-archive|info/refs)$"]
+    ways:
+      open:
+        - "^/(assets|avatars|repo-avatars|v2)/"
+        - "^/api/packages/"
+        - "^/api/(actions|actions_pipeline)/"
+        - "^/-/actions/artifacts/[0-9]+/[0-9]+/[^/]+/"
+        - "^/twirp/github\\.actions\\.results\\.api\\.v1\\.ArtifactService/"
+        - "^/[^/]+/[^/]+/info/lfs/"
+        - "^/(favicon\\.ico|robots\\.txt|apple-touch-icon(-precomposed)?\\.png)$"
+      sign_in:
+        - "^/(user|login/oauth|captcha)/"
+      machines:
+        - "^/$"
+        - "^/(api|healthz|\\.well-known)/"
+        - "^/ssh_info$"
+        - "^/(openapi3|swagger)\\.v1\\.json$"
+        - "^/(sitemap|explore/(repos|users)/sitemap-[0-9]+)\\.xml$"
+        - "^/[^/]+\\.(rss|atom|keys|gpg|png)$"
+        - "^/([^/]+/[^/]+/(releases/)?)?attachments/[0-9a-f-]+$"
+        - "^/[^/]+/[^/]+/actions/workflows/[^/]+/badge\\.svg$"
+        - "^/[^/]+/[^/]+\\.(rss|atom)$"
+        - "^/[^/]+/[^/]+/(releases|tags)\\.(rss|atom)$"
+        - "^/[^/]+/[^/]+/releases/download/"
+        - "^/[^/]+/[^/]+/(git-upload-pack|git-receive-pack|git-upload-archive|info/refs|HEAD)$"
+        - "^/[^/]+/[^/]+/objects/"
+      queries:
+        - query: go-get=1
+          path: "^/[^/]+/[^/]+"
   login:
     method:
       sso:

@@ -79,6 +79,8 @@ def stub_lookup(deployment_mode: str, proxy_gated: bool):
                 deployment_mode,
                 tail=kwargs["tail"],
             )
+        if kind == "crawlers":
+            return {"active": False}
         raise AssertionError(f"unexpected lookup({kind!r}, ...)")
 
     return lookup

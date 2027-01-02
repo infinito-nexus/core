@@ -31,6 +31,12 @@
       events {}
       http { server { listen 8080; return 200; } }
 
+- name: "🛂 Stage the image of the check page"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
+  vars:
+    role_templates: "{{ ANUBIS_BUILD_FILES }}"
+  when: ANUBIS_ENABLED | bool
+
 - name: "🔧 Setup container network for {{ application_id }}"
   include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/network/routine.yml') }}"
   vars:

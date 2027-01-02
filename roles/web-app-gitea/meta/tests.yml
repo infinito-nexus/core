@@ -1,3 +1,5 @@
 ---
 cli:
+  requires:
+    - dev-git
   timeout: 900

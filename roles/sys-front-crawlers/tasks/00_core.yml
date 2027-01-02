@@ -1,0 +1,28 @@
+---
+- name: "🧠 Deploy the code that tells signed-in people from visitors"
+  stack_host_copy:
+    src: lua/
+    dest: "{{ lookup('nginx', 'directories.configuration.crawlers.lua') }}"
+    mode: "0644"
+  notify: reload-openresty
+
+- name: "🧮 Deploy the memory of the common limits"
+  stack_host_template:
+    src: nginx/http.conf.j2
+    dest: "{{ [lookup('nginx', 'directories.configuration.global'), 'crawlers.conf'] | path_join }}"
+  notify: reload-openresty
+
+- name: "🌍 Deploy the page for a visitor over the limit and the note on the check page"
+  stack_host_contents:
+    files:
+      - path: "{{ [lookup('nginx', 'directories.configuration.crawlers.pages'), 'texts.json'] | path_join }}"
+        content: "{{ lookup('i18n_catalogue', 'crawlers', 'roles/sys-front-crawlers/files/crawlers_i18n.yml') | to_json }}"
+      - path: "{{ [lookup('nginx', 'directories.configuration.crawlers.pages'), 'busy.html'] | path_join }}"
+        content: "{{ lookup('template', 'busy.html.j2') }}"
+      - path: "{{ [lookup('nginx', 'directories.configuration.crawlers.pages'), 'notice.html'] | path_join }}"
+        content: "{{ lookup('file', 'pages/notice.html') }}"
+    mode: "0644"
+    diff_paths: []
+  notify: reload-openresty
+
+- include_tasks: utils/once/flag.yml

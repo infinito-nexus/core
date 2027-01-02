@@ -18,6 +18,8 @@ require("./test-design").register(shared);
 require("./test-login-methods").register(shared);
 require("./test-mcp-guest").register(shared);
 require("./test-guest-persona").register(shared);
+require("./test-expensive-pages").register(shared);
+require("./test-check-page").register(shared);
 require("./test-biber-persona").register(shared);
 require("./test-administrator-persona").register(shared);
 require("./test-rbac-ldap").register(shared);

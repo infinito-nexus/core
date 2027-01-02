@@ -13,3 +13,31 @@ OPENRESTY_PROMETHEUS_ENABLED: "{{ ('web-app-prometheus' in lookup('applications'
 OPENRESTY_LUA_PROMETHEUS_URL_MAIN: "https://raw.githubusercontent.com/infinito-nexus/nginx-lua-prometheus/master/prometheus.lua"
 OPENRESTY_LUA_PROMETHEUS_URL_COUNTER: "https://raw.githubusercontent.com/infinito-nexus/nginx-lua-prometheus/master/prometheus_resty_counter.lua"
 OPENRESTY_LUA_PROMETHEUS_URL_KEYS: "https://raw.githubusercontent.com/infinito-nexus/nginx-lua-prometheus/master/prometheus_keys.lua"
+
+ANUBIS_ENABLED: "{{ lookup('config', 'svc-prx-openresty', 'services.anubis.enabled') }}"
+ANUBIS_CONTAINER: "{{ lookup('config', 'svc-prx-openresty', 'services.anubis.name') }}"
+ANUBIS_SOCKET: "{{ lookup('config', 'svc-prx-openresty', 'services.anubis.check.socket') }}"
+ANUBIS_POLICY_FILE: /etc/anubis/policy.yml
+ANUBIS_BUILD_DIR: "{{ [lookup('container', application_id, 'directories.instance'), 'anubis'] | path_join }}"
+ANUBIS_BUILD_FILES:
+  - src: "{{ lookup('path_absolute', 'roles/svc-prx-openresty/files/anubis/Dockerfile') }}"
+    dest: "{{ [ANUBIS_BUILD_DIR, 'Dockerfile'] | path_join }}"
+    mode: "0644"
+    notify: []
+  - src: "{{ lookup('path_absolute', 'roles/svc-prx-openresty/files/shell/anubis/entrypoint.sh') }}"
+    dest: "{{ [ANUBIS_BUILD_DIR, 'entrypoint.sh'] | path_join }}"
+    mode: "0644"
+    notify: []
+  - src: "{{ lookup('path_absolute', 'roles/svc-prx-openresty/files/anubis/policy.yml') }}"
+    dest: "{{ [ANUBIS_BUILD_DIR, 'policy.yml'] | path_join }}"
+    mode: "0644"
+    notify: []
+ANUBIS_BUILD_ARGS:
+  ANUBIS_IMAGE: "{{ lookup('config', 'svc-prx-openresty', 'services.anubis.image') }}"
+  ANUBIS_VERSION: "{{ lookup('config', 'svc-prx-openresty', 'services.anubis.version') }}"
+  ANUBIS_USER: nobody
+  ANUBIS_SOCKET_DIR: "{{ ANUBIS_SOCKET | dirname }}"
+  ANUBIS_POLICY_FILE: "{{ ANUBIS_POLICY_FILE }}"
+  ANUBIS_SOURCES_DIGEST: "{{ query('file', *(ANUBIS_BUILD_FILES | map(attribute='src') | list)) | to_json | hash('sha256') }}"
+  OPENRESTY_IMAGE: "{{ OPENRESTY_IMAGE }}"
+  OPENRESTY_VERSION: "{{ OPENRESTY_VERSION }}"

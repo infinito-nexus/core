@@ -46,6 +46,8 @@ def _lookup(kind: str, *args: object, **_kwargs: object) -> object:
         return "proxy_pass http://jellyfin;"
     if kind == "config":
         return args[2]
+    if kind == "crawlers":
+        return {"active": False}
     raise AssertionError(f"unexpected lookup({kind!r}, ...)")
 
 

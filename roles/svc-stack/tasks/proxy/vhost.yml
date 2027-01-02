@@ -23,6 +23,13 @@
     application_id: "{{ front_proxy_application_id }}"
     domain: "{{ front_proxy_domain }}"
 
+- name: "🕷️ Apply the crawler protection of '{{ front_proxy_application_id }}'"
+  ansible.builtin.include_role:
+    name: sys-front-crawlers
+  when: lookup('crawlers', front_proxy_application_id).active
+  vars:
+    application_id: "{{ front_proxy_application_id }}"
+
 - name: "🚀 Deploy NGINX config for '{{ front_proxy_domain }}'"
   stack_host_contents:
     files: >-

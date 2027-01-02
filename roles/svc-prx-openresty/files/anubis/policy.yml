@@ -1,0 +1,32 @@
+---
+bots:
+  - import: (data)/crawlers/googlebot.yaml
+  - import: (data)/crawlers/applebot.yaml
+  - import: (data)/crawlers/bingbot.yaml
+  - import: (data)/crawlers/duckduckbot.yaml
+  - import: (data)/crawlers/qwantbot.yaml
+  - import: (data)/crawlers/kagibot.yaml
+  - import: (data)/crawlers/marginalia.yaml
+  - import: (data)/crawlers/mojeekbot.yaml
+  - name: everyone-else
+    path_regex: .*
+    action: CHALLENGE
+    challenge:
+      algorithm: fast
+      difficulty: 4
+
+dnsbl: false
+
+honeypot:
+  enabled: false
+
+openGraph:
+  enabled: false
+
+status_codes:
+  CHALLENGE: 200
+  DENY: 403
+
+store:
+  backend: memory
+  parameters: {}

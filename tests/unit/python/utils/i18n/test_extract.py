@@ -11,6 +11,7 @@ from utils.i18n.extract import (
     category_context,
     core_messages,
     core_source,
+    crawlers_context,
     keyed_messages,
     keyed_translatable,
     logout_context,
@@ -56,6 +57,9 @@ class TestCoreSource(unittest.TestCase):
                 "roles/web-svc-access-request/files/access_request_i18n.yml"
             ),
             menu_bar_context("imprint"): Path("roles/web-svc-menu/files/menu_i18n.yml"),
+            crawlers_context("busy_heading"): Path(
+                "roles/sys-front-crawlers/files/crawlers_i18n.yml"
+            ),
             rbac_context("web-app-wiki", "editor"): Path(
                 f"roles/web-app-wiki/{ROLE_FILE_META_RBAC}"
             ),
@@ -110,6 +114,9 @@ CORE_SOURCES = {
     "roles/web-svc-menu/files/menu_i18n.yml": """\
         imprint: " Imprint "
         """,
+    "roles/sys-front-crawlers/files/crawlers_i18n.yml": """\
+        busy_heading: " Many visitors at once "
+        """,
     f"roles/web-app-wiki/{ROLE_FILE_META_RBAC}": """\
         roles:
           editor:
@@ -131,6 +138,7 @@ CORE_MESSAGES = [
     ("profile_lock:locked", "Managed by your central account."),
     ("access_request:form_title", "Request access"),
     ("menu_bar:imprint", "Imprint"),
+    ("crawlers:busy_heading", "Many visitors at once"),
     ("rbac:web-app-wiki:editor:description", "Edits pages"),
 ]
 

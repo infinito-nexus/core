@@ -101,6 +101,7 @@ def render_deployment(
             for key, value in client.items()
         },
         "services.gitea.ports.public.ssh": 2201,
+        "services.gitea.configuration.service.require_signin_view": "expensive",
         "services.gitea.configuration.repository.enable_push_create_user": True,
         "services.gitea.configuration.repository.default_private": "last",
         "services.gitea.configuration.repository.default_push_create_private": True,

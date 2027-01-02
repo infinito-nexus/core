@@ -1,0 +1,9 @@
+{# Param application_id: the application whose location for visitors without a sign-in is protected. #}
+{# Param crawlers_open: true for a location with a sign-in and limits of its own, which stays outside. #}
+{% set crawlers = lookup('crawlers', application_id) %}
+{% if crawlers.active and not crawlers_open | default(false) %}
+set $crawlers_path $uri;
+set $crawlers_visitor "";
+auth_request {{ crawlers.addresses.visitor }};
+access_by_lua_file {{ lookup('nginx', 'directories.configuration.crawlers.lua') }}gate.lua;
+{% endif %}

@@ -716,6 +716,10 @@ msgctxt "logout:stalled"
 msgid "Could not confirm every sign-out."
 msgstr "প্রতিটি লগআউট নিশ্চিত করা যায়নি।"
 
+msgctxt "role:sys-front-crawlers:description"
+msgid "Crawler protection at the front proxy: one common limit for visitors without a sign-in and a check page"
+msgstr ""
+
 msgctxt "rbac:web-app-fusiondirectory:user-manager:description"
 msgid "Creates, edits, moves and deletes user accounts and their POSIX settings (FusionDirectory user-manager ACL role)"
 msgstr ""
@@ -1951,6 +1955,10 @@ msgctxt "rbac:web-app-peertube:moderator:description"
 msgid "PeerTube moderator (manages abuse reports, blocklists, comments and video blacklisting, but not the instance configuration)"
 msgstr ""
 
+msgctxt "crawlers:busy_signed_in"
+msgid "People who are signed in do not have to wait."
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:svc-ai-agent-broker:description"
 msgid "Per-user Hermes and OpenClaw agents started on demand behind an OpenAI-compatible endpoint"
@@ -2626,6 +2634,10 @@ msgctxt "access_request:signin_action"
 msgid "Sign in"
 msgstr ""
 
+msgctxt "crawlers:sign_in"
+msgid "Sign in"
+msgstr ""
+
 msgctxt "access_request:signin_title"
 msgid "Sign in again"
 msgstr ""
@@ -2906,6 +2918,10 @@ msgctxt "paused:heading"
 msgid "This service is taking a break"
 msgstr ""
 
+msgctxt "crawlers:check_notice"
+msgid "This short check keeps crawlers away. It runs by itself and needs JavaScript."
+msgstr ""
+
 msgctxt "logout:pace"
 msgid "This usually takes a few seconds."
 msgstr "সাধারণত কয়েক সেকেন্ড লাগে।"
@@ -2914,6 +2930,10 @@ msgstr "সাধারণত কয়েক সেকেন্ড লাগে
 msgctxt "role:svc-opt-ssd-hdd:description"
 msgid "Tiering role placing Docker volumes on SSD or HDD by workload type, with symlinks keeping paths consistent"
 msgstr "SDUD অথবা HDD-র মধ্যে ডকারের ভূমিকা স্থাপন করার জন্য SDebiling সক্রিয় করুন"
+
+msgctxt "crawlers:busy_heading"
+msgid "Too many visitors right now"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:dev-python:description"
@@ -3034,6 +3054,10 @@ msgctxt "menu_bar:follow_friendica"
 msgid "Visit the Friendica profile"
 msgstr ""
 
+msgctxt "crawlers:busy_notice"
+msgid "Visitors without a sign-in share this site, and at the moment there are too many of them. Please try again in a few seconds."
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:dsk-code:description"
 msgid "Visual Studio Code workstation editor in a selectable flavor, carrying the extensions of the agents the host deploys"
@@ -3081,6 +3105,10 @@ msgstr "ওয়েব সার্ভার ভেন্ডরন"
 
 msgctxt "menu:Knowledge & Content:description"
 msgid "Websites, documentation and learning."
+msgstr ""
+
+msgctxt "crawlers:check_signed_in"
+msgid "Without JavaScript you can sign in instead. People who are signed in do not see this check."
 msgstr ""
 
 # translated-by: libretranslate

@@ -81,6 +81,18 @@ tls_selfsigned_base:
     - service: openresty
       target: "{{ TLS_SELFSIGNED_BASE_PATH }}"
 
+anubis_socket:
+  type: volume
+  backup: false
+  nfs: false
+  mounts:
+    - service: openresty
+      target: &anubis_socket_dir "{{ lookup('config', 'svc-prx-openresty', 'services.anubis.check.socket') | dirname }}"
+      when: "{{ lookup('crawlers').check }}"
+    - service: anubis
+      target: *anubis_socket_dir
+      when: "{{ lookup('crawlers').check }}"
+
 docker_sock:
   type: bind
   source: /var/run/docker.sock

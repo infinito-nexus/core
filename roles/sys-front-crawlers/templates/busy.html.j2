@@ -1,0 +1,19 @@
+{# Param lang, dir, sign_in_address and the texts: words in double square brackets, set per visitor by files/lua/page.lua. #}
+<!DOCTYPE html>
+<html lang="[[lang]]" dir="[[dir]]">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>[[busy_heading]]</title>
+<style>{{ lookup('file', 'pages/busy.css') }}</style>
+</head>
+<body>
+<main>
+<h1>[[busy_heading]]</h1>
+<p>[[busy_notice]]</p>
+<p>[[busy_signed_in]]</p>
+<p><a href="[[sign_in_address]]">[[sign_in]]</a></p>
+</main>
+</body>
+</html>

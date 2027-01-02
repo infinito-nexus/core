@@ -126,6 +126,20 @@ class TestNginxPathsLookup(unittest.TestCase):
             self._run(["directories.ensure"]),
         )
 
+    def test_crawlers_directories_are_ensured_below_the_mounted_configuration(self):
+        crawlers = self._run(["directories.configuration.crawlers"])
+        self.assertEqual(
+            crawlers,
+            {
+                "lua": "/opt/mock/nginx/conf.d/lua/crawlers/",
+                "rules": "/opt/mock/nginx/conf.d/crawlers/rules/",
+                "pages": "/opt/mock/nginx/conf.d/crawlers/pages/",
+            },
+        )
+        ensure = self._run(["directories.ensure"])
+        for path in crawlers.values():
+            self.assertIn({"path": path, "mode": "0755"}, ensure)
+
     def test_directories_cache_projection(self):
         out = self._run(["directories.cache"])
         self.assertEqual(out["general"], "/tmp/cache_nginx_general/")

@@ -24,6 +24,13 @@ processing:
     retention: days_30
     recipients: []
     evidence: roles/web-app-gitea/README.md
+  - purpose: security
+    data:
+      - technical
+    basis: legitimate_interests
+    retention: days_7
+    recipients: []
+    evidence: roles/sys-front-crawlers/README.md
 storage:
   - name: i_like_gitea
     kind: cookie
@@ -81,6 +88,20 @@ storage:
     lifetime: deletion
     party: instance
     evidence: https://github.com/go-gitea/gitea/blob/v28.5.0/web_src/js/modules/user-settings.ts#L5
+  - name: "techaro.lol-anubis-cookie-verification-*"
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/sys-front-crawlers/README.md
+  - name: "techaro.lol-anubis-auth-*"
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: roles/sys-front-crawlers/README.md
 external_hosts: []
 ai:
   interaction: false
