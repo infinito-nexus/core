@@ -3,7 +3,7 @@ named after the entity, labelled with it as compose project, holding a subnet
 inside each declared block and no family its role does not declare, and no
 network on a subnet another role declares. A network that only left its
 declared blocks, a flavor switch included, is one the pre-flight recreates or
-a migration removes.
+a migration moves.
 """
 
 from __future__ import annotations
@@ -75,8 +75,8 @@ def _foreign(project: str, name: str, claims: list[Claim]) -> bool:
 def relocatable_networks(
     networks: Iterable[Mapping[str, Any]],
     declared: Mapping[str, Iterable[tuple[str, str, str]]],
-) -> list[str]:
-    """The networks a migration removes so the deploy recreates them.
+) -> dict[str, list[str]]:
+    """The networks a migration moves to the subnets their role declares.
 
     Args:
         networks: ``docker network inspect`` objects of every network on the host.
@@ -84,12 +84,13 @@ def relocatable_networks(
             :func:`ownership_errors` takes it.
 
     Returns:
-        The sorted names of the networks :func:`ownership_errors` reports as
-        drifted from every subnet their entity declares, without the ones
-        whose compose project label names another project.
+        Network name -> the subnets the first role of its entity declares,
+        sorted by name, for every network :func:`ownership_errors` reports as
+        drifted from every subnet its entity declares, without the ones whose
+        compose project label names another project.
     """
     owners = _owners(declared)
-    relocatable = []
+    relocatable: dict[str, list[str]] = {}
     for network in networks:
         name = str(network.get("Name", ""))
         claims = owners.get(name)
@@ -98,8 +99,8 @@ def relocatable_networks(
             and _drifted(_subnets(network), claims)
             and not _foreign(_project(network), name, claims)
         ):
-            relocatable.append(name)
-    return sorted(relocatable)
+            relocatable[name] = [str(block) for block in claims[0][1]]
+    return dict(sorted(relocatable.items()))
 
 
 def recreatable_networks(
