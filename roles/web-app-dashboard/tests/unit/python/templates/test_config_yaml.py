@@ -82,17 +82,19 @@ TREE = {
 REGISTRY = {"web-app-listmonk": "", "web-app-mailu": "2026-11-01", "web-app-chess": ""}
 
 
-def _render(*, folders: bool) -> dict:
+def _render(*, folders: bool, view: str) -> dict:
     """Render ``config.yaml.j2`` through Ansible's templar, as the deploy does.
 
     Args:
         folders: the value of ``DASHBOARD_FOLDERS_ENABLED``.
+        view: the value of ``DASHBOARD_VIEW``.
     """
     variables = {
         "portfolio_menu_data": grouping.group(
             first_seen.with_added(CARDS, REGISTRY), TREE
         ),
         "DASHBOARD_FOLDERS_ENABLED": folders,
+        "DASHBOARD_VIEW": view,
         "DASHBOARD_NEW_DAYS": "14",
         "DASHBOARD_PLATFORM_TITLE": "Platform",
         "DASHBOARD_PLATFORM_LOGO_URL": "https://asset.example/logo.png",
@@ -133,7 +135,9 @@ def _folder_nodes(value) -> int:
 
 class TestConfigYaml(unittest.TestCase):
     def test_every_card_carries_its_id_and_the_folder_paths_it_belongs_to(self):
-        cards = {card["id"]: card for card in _render(folders=True)["cards"]}
+        cards = {
+            card["id"]: card for card in _render(folders=True, view="wall")["cards"]
+        }
 
         self.assertEqual(
             {card_id: card["folders"] for card_id, card in cards.items()},
@@ -145,7 +149,7 @@ class TestConfigYaml(unittest.TestCase):
         )
 
     def test_the_folder_tree_is_emitted_once_under_the_dashboard(self):
-        config = _render(folders=True)
+        config = _render(folders=True, view="wall")
 
         tree = config["dashboard"]["folders"]
         self.assertEqual(
@@ -155,7 +159,7 @@ class TestConfigYaml(unittest.TestCase):
         self.assertEqual(_folder_nodes(config), _folder_nodes(tree))
 
     def test_the_config_carries_no_group_list(self):
-        config = _render(folders=True)
+        config = _render(folders=True, view="wall")
 
         self.assertFalse(
             [card["id"] for card in config["cards"] if "allowed_groups" in card]
@@ -163,7 +167,7 @@ class TestConfigYaml(unittest.TestCase):
         self.assertNotIn(GATE, str(config))
 
     def test_the_first_deploy_date_and_the_new_window_reach_port_ui(self):
-        config = _render(folders=True)
+        config = _render(folders=True, view="wall")
 
         added = {card["id"]: card.get("added") for card in config["cards"]}
         self.assertEqual(
@@ -176,8 +180,15 @@ class TestConfigYaml(unittest.TestCase):
         )
         self.assertEqual(config["dashboard"]["new_days"], 14)
 
+    def test_the_view_of_the_instance_reaches_port_ui_with_and_without_folders(self):
+        for folders in (True, False):
+            for view in ("wall", "calm"):
+                with self.subTest(folders=folders, view=view):
+                    config = _render(folders=folders, view=view)
+                    self.assertEqual(config["dashboard"]["view"], view)
+
     def test_the_folder_switch_off_drops_only_the_tree(self):
-        config = _render(folders=False)
+        config = _render(folders=False, view="wall")
 
         self.assertNotIn("folders", config["dashboard"])
         self.assertEqual(config["dashboard"]["new_days"], 14)

@@ -1,11 +1,13 @@
 const { test, expect } = require("./fixtures/onion-test");
 const { resolveTimeout } = require("./timeouts");
+const { undeclared } = require("./legal-check");
 const {
   decodeDotenvJsonList,
   decodeDotenvQuotedValue,
   gotoOnion,
   normalizeBaseUrl,
   performKeycloakLoginForm,
+  readEnv,
   requireDotenvValue,
 } = require("./personas");
 
@@ -231,6 +233,29 @@ exports.register = function (shared) {
     await shared.waitForDashboardReady(page);
     await expect(field).toHaveValue(card.title);
     await expect(tile(page, card.key)).toBeVisible();
+  });
+
+  test("storage: a visitor who picks a view, a density and a favourite leaves only keys of the cookie list", async ({
+    page,
+  }) => {
+    const facts = readEnv("LEGAL_CHECK_JSON");
+    test.skip(!facts, "this host serves no legal pages");
+    await openDashboard(page, "/");
+    await shared.waitForDashboardReady(page);
+    const { cards } = await shared.dashboardData(page);
+    const keys = cards.map((card) => card.key).filter(Boolean);
+    test.skip(!keys.length, "this deployment renders no card of an app");
+    const [key] = keys;
+    await shared.revealCard(page, key);
+    await tile(page, key).locator(".portui-star").click();
+    await page.locator(".portui-density").click();
+    await page.locator("[data-portui-view='calm']").click();
+    const held = await page.evaluate(() => Object.keys(localStorage).map((name) => ({ name, kind: "local_storage" })));
+    expect(
+      held.map(({ name }) => name),
+      "dashboard: each of the three choices must be remembered",
+    ).toEqual(expect.arrayContaining(["portui.density", "portui.favourites", "portui.view"]));
+    expect(undeclared(held, JSON.parse(facts).storage), "dashboard: keys meta/legal.yml does not declare").toEqual([]);
   });
 
   test("health: every application tile carries a health badge fed by /status.json", async ({ page }) => {

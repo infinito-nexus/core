@@ -8,6 +8,7 @@ dashboard:
   folders:
 {{ portfolio_menu_data.folders | to_nice_yaml(indent=2) | indent(4, true) }}
 {% endif %}
+  view: {{ DASHBOARD_VIEW }}
   new_days: {{ DASHBOARD_NEW_DAYS | int }}
 
 {% include 'menu/applications.yml.j2' %}

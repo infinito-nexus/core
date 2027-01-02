@@ -20,6 +20,15 @@ a {
     --portui-shadow-card: var(--design-shadow-1);
     --portui-shadow-card-hover: var(--design-shadow-3);
     --portui-shadow-popup: var(--design-shadow-2);
+    --dashboard-third: oklch(from var(--design-link) l max(c, 0.15) calc(h + 70));
+    --portui-tile-1: linear-gradient(150deg, color-mix(in srgb, var(--design-link) 12%, var(--design-surface-1)), color-mix(in srgb, var(--design-link) 28%, var(--design-surface-1))) color-mix(in srgb, var(--design-link) 28%, var(--design-surface-1));
+    --portui-tile-2: linear-gradient(150deg, color-mix(in srgb, var(--design-info) 12%, var(--design-surface-1)), color-mix(in srgb, var(--design-info) 28%, var(--design-surface-1))) color-mix(in srgb, var(--design-info) 28%, var(--design-surface-1));
+    --portui-tile-3: linear-gradient(150deg, color-mix(in srgb, var(--dashboard-third) 12%, var(--design-surface-1)), color-mix(in srgb, var(--dashboard-third) 28%, var(--design-surface-1))) color-mix(in srgb, var(--dashboard-third) 28%, var(--design-surface-1));
+    --portui-tile-big: linear-gradient(150deg, var(--design-primary), var(--design-primary-active)) var(--design-primary);
+    --portui-tile-big-ink: var(--design-on-primary);
+    --dashboard-big-invert: calc(min(var(--design-on-primary-rgb)) / 255);
+    --dashboard-big-info: max(var(--dashboard-big-invert) - var(--design-invert), var(--design-invert) - var(--dashboard-big-invert));
+    --dashboard-big-light: color-mix(in srgb, var(--design-info) calc(var(--dashboard-big-info) * 100%), var(--design-primary-active));
     --dashboard-frame-surface: color-mix(in srgb, var(--design-primary) 22%, var(--design-surface-1));
 }
 
@@ -61,16 +70,107 @@ input[type="search"]:focus {
     box-shadow: 0 0 0 0.2rem rgba(var(--design-primary-rgb), 0.35);
 }
 
-.card-img-top img[src$='.svg'],
+.portui-grid > * {
+    --dashboard-icon: var(--design-link);
+    --portui-focus-outline: 2px solid var(--dashboard-icon);
+}
+
+.portui-grid > [data-portui-tone="2"] {
+    --dashboard-icon: var(--design-info);
+}
+
+.portui-grid > [data-portui-tone="3"] {
+    --dashboard-icon: color-mix(in srgb, var(--dashboard-third) 65%, var(--design-text));
+}
+
+.portui-dashboard:not(.portui-list) .portui-main > .portui-big {
+    --dashboard-icon: var(--design-on-primary);
+}
+
+.portui-dashboard .card {
+    --bs-card-color: var(--portui-tile-ink);
+}
+
+.portui-star {
+    color: var(--dashboard-icon);
+}
+
+.portui-dashboard .portui-count,
+.portui-dashboard .portui-new {
+    background-color: var(--design-primary) !important;
+    color: var(--design-on-primary) !important;
+}
+
+.portui-dashboard:not(.portui-list) .portui-main > .portui-big .portui-count,
+.portui-dashboard:not(.portui-list) .portui-main > .portui-big .portui-new {
+    background-color: var(--design-on-primary) !important;
+    color: var(--design-primary) !important;
+}
+
+.portui-views .btn[aria-pressed="true"] {
+    background-color: var(--design-primary);
+    color: var(--design-on-primary);
+}
+
 .card-img-top svg,
 .card-img-top i {
+    color: var(--dashboard-icon);
+    fill: currentColor;
+}
+
+.card-img-top img[src$='.svg'] {
     filter: brightness(0) invert(var(--design-invert));
 }
 
-.card:hover .card-img-top i,
-.card:focus-within .card-img-top i {
-    filter: none;
-    color: var(--design-primary);
+.portui-dashboard:not(.portui-list) .portui-main > .portui-big .card-img-top img[src$='.svg'] {
+    filter: brightness(0) invert(var(--dashboard-big-invert));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .card-img-top {
+        transition: scale 0.25s ease;
+    }
+
+    .card:hover .card-img-top,
+    .card:focus-within .card-img-top {
+        scale: 1.08;
+    }
+
+    .portui-dashboard .card:hover::before {
+        opacity: 1;
+    }
+}
+
+.portui-dashboard .card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(14rem circle at var(--dashboard-light-x, 50%) var(--dashboard-light-y, 0%), rgba(var(--design-surface-2-rgb), 0.55), transparent);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+}
+
+.portui-dashboard .portui-big .card::before {
+    background: radial-gradient(18rem circle at var(--dashboard-light-x, 50%) var(--dashboard-light-y, 0%), color-mix(in srgb, var(--dashboard-big-light) 45%, transparent), transparent);
+}
+
+@supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+        .portui-dashboard .portui-grid > * {
+            animation: dashboard-glide linear both;
+            animation-timeline: view();
+            animation-range: entry 0% entry 55%;
+        }
+    }
+}
+
+@keyframes dashboard-glide {
+    from {
+        opacity: 0.35;
+        translate: 0 2rem;
+    }
 }
 
 .navbar-toggler {
