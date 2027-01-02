@@ -618,6 +618,7 @@ class LockedTemplateTests(unittest.TestCase):
                     "dns",
                     "export",
                     "members",
+                    "memberships",
                     "prune",
                     "release",
                     "restart",

@@ -82,6 +82,7 @@ def state(fake: FakeKeycloak) -> dict:
             "invitations": fake.invitations,
             "roles": fake.client_roles,
             "users": fake.users,
+            "direct_roles": fake.direct_roles,
         }
     )
 
@@ -101,6 +102,7 @@ class FakeKeycloak:
         self.group_members: dict[str, set[str]] = {}
         self.invitations: dict[str, dict[str, dict]] = {}
         self.client_roles: dict[str, dict] = {}
+        self.direct_roles: dict[str, set[str]] = {}
         self.writes: list[tuple[str, str, object]] = []
         self.reads: list[str] = []
         self.mails: list[tuple[str, str, str]] = []
@@ -197,8 +199,18 @@ class FakeKeycloak:
         name = urllib.parse.unquote(parts[3])
         if name not in self.client_roles:
             self.fail(method, route, 404)
+        if len(parts) == 5:
+            holders = [
+                {"id": user_id}
+                for user_id, held in sorted(self.direct_roles.items())
+                if name in held
+            ]
+            first = int(params["first"])
+            return holders[first : first + int(params["max"])], ""
         if method == "DELETE":
             del self.client_roles[name]
+            for held in self.direct_roles.values():
+                held.discard(name)
             return None, ""
         return copy.deepcopy(self.client_roles[name]), ""
 
@@ -211,6 +223,8 @@ class FakeKeycloak:
         user_id = parts[1]
         if user_id not in self.users:
             self.fail(method, route, 404)
+        if len(parts) > 2 and parts[2] == "role-mappings":
+            return self._user_roles(method, user_id, payload), ""
         held = self.users[user_id].get("groups", [])
         if len(parts) == 3:
             return [{"id": realm_group_id(p), "path": p} for p in held], ""
@@ -225,6 +239,32 @@ class FakeKeycloak:
                 members.pop(user_id, None)
             return None, ""
         return copy.deepcopy(self.users[user_id]), ""
+
+    def _user_roles(self, method, user_id, payload):
+        held = self.direct_roles.setdefault(user_id, set())
+        if method == "GET":
+            return self.mappings(sorted(held))
+        for sent in payload:
+            role = self.client_roles[sent["name"]]
+            if role["id"] != sent["id"]:
+                self.fail(method, user_id, 404)
+        names = {sent["name"] for sent in payload}
+        self.direct_roles[user_id] = held | names if method == "POST" else held - names
+        return None
+
+    def mappings(self, names: list[str]) -> dict:
+        """
+        Args:
+            names: client roles of the workspaces client.
+
+        Returns:
+            The role mappings of a user or group that holds them.
+        """
+        if not names:
+            return {}
+        entries = [copy.deepcopy(self.client_roles[name]) for name in names]
+        client = {"id": WORKSPACES_UUID, "mappings": entries}
+        return {"clientMappings": {WORKSPACES_CLIENT: client}}
 
     def _organizations(self, method, parts, params, payload, route):
         if len(parts) == 1 and method == "POST":
@@ -294,6 +334,8 @@ class FakeKeycloak:
         group = groups[rest[0]]
         if rest[1] == "role-mappings":
             mapped = group["clientRoles"].setdefault(WORKSPACES_CLIENT, [])
+            if method == "GET":
+                return self.mappings(mapped), ""
             mapped.extend(role["name"] for role in payload)
             return None, ""
         members = self.group_members[group["id"]]

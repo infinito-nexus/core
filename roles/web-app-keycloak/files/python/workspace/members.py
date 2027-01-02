@@ -3,8 +3,9 @@ Args:
     argv[1]: the phase. ``prepare`` refuses MEMBERS_ACTION or makes its Keycloak
         change, except the membership end of ``remove``; ``settle`` ends that
         membership, places accepted invitees, drops the entries of invitations
-        Keycloak no longer holds, writes the roster and prints the membership
-        line; ``list`` prints the membership line and writes nothing.
+        Keycloak no longer holds, gives and takes the direct client roles that
+        differ from the role groups, writes the roster and prints the
+        membership line; ``list`` prints the membership line and writes nothing.
 
 Env:
     KC_URL: Keycloak base URL.
@@ -35,19 +36,21 @@ Exit: 0 done, 3 refused, 1 failed.
 from __future__ import annotations
 
 import http.client
-import json
 import os
 import sys
 import urllib.parse
-from collections.abc import Callable
 
+from direct_roles import align, hold, place_directly
 from invites import drop_key, invitations, record_key, staged, write_attributes
 from keycloak_admin import KeycloakError, KeycloakHTTPError, ServiceAccount
 from organization import ROLES, validate
 from workspaces import (
     PENDING_PREFIX,
+    Log,
     RefusalError,
     Workspace,
+    absent_line,
+    change,
     keycloak_id,
     marked_workspaces,
     rbac_groups,
@@ -72,20 +75,6 @@ ERRORS = (
     http.client.HTTPException,
 )
 
-Log = Callable[[str], None]
-
-
-def change(ws: Workspace, action: str, log: Log, **fields: str) -> None:
-    """
-    Args:
-        ws: the workspace.
-        action: the members action.
-        log: sink of the line.
-        **fields: what changed, such as ``user``, ``group`` and ``change``.
-    """
-    details = " ".join(f"{key}={value}" for key, value in fields.items())
-    log(f"change workspace={ws.workspace} action={action} {details}")
-
 
 def join(kc: ServiceAccount, ws: Workspace, user_id: str, role: str, log: Log) -> None:
     """
@@ -104,6 +93,7 @@ def join(kc: ServiceAccount, ws: Workspace, user_id: str, role: str, log: Log) -
             raise
     ws.holders[role].add(user_id)
     change(ws, ws.action, log, user=user_id, group=role, change="joined")
+    place_directly(kc, ws, user_id, role, log)
 
 
 def leave(kc: ServiceAccount, ws: Workspace, user_id: str, role: str, log: Log) -> None:
@@ -162,7 +152,7 @@ def add(kc: ServiceAccount, ws: Workspace, env: dict, log: Log) -> None:
         except KeycloakHTTPError as error:
             if error.status != CONFLICT:
                 raise
-        ws.members[user_id] = {"id": user_id}
+        ws.members[user_id], _ = kc.call("GET", f"users/{user_id}")
         change(ws, ws.action, log, user=user_id, change="joined_organization")
     place(kc, ws, user_id, "Owner", log)
 
@@ -311,6 +301,7 @@ def remove(kc: ServiceAccount, ws: Workspace, env: dict, log: Log) -> None:
     if user_id not in ws.members:
         return
     guard_removal(kc, ws, user_id, env)
+    hold(kc, ws, user_id, set(), log)
     for held in ws.roles_of(user_id):
         leave(kc, ws, user_id, held, log)
     leave_sign_in(kc, ws, user_id, env, log)
@@ -430,6 +421,7 @@ def settle(kc: ServiceAccount, ws: Workspace, env: dict, log: Log) -> str:
     place_accepted(kc, ws, log)
     drop_stale(kc, ws, log)
     settled = Workspace.claimed(kc, ws.workspace, ws.action, claim_source)
+    align(kc, settled, log)
     write_private(env["MEMBERS_ROSTER_FILE"], settled.roster(claim_source))
     return settled.line()
 
@@ -453,9 +445,7 @@ def run(phase: str, env: dict, log: Log) -> str | None:
     kc = service_account(env)
     ws = Workspace.load(kc, workspace, action)
     if ws is None and action == "list":
-        return json.dumps(
-            {"workspace": workspace, "absent": True}, separators=(",", ":")
-        )
+        return absent_line(workspace)
     if ws is None:
         raise RefusalError("absent")
     if phase == "list":

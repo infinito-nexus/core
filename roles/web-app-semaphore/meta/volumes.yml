@@ -5,6 +5,30 @@ semaphore_data:
     - service: semaphore
       target: /var/lib/semaphore
 
+semaphore_start_program:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-semaphore', 'directories.instance'), 'start', 'start_server.py' ] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: semaphore
+      target: /usr/local/lib/semaphore-start/start_server.py
+
+semaphore_start_tasks:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-semaphore', 'directories.instance'), 'start', 'unfinished_tasks.py' ] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: semaphore
+      target: /usr/local/lib/semaphore-start/unfinished_tasks.py
+
+semaphore_start_orders:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-semaphore', 'directories.instance'), 'start', 'waiting_orders.py' ] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: semaphore
+      target: /usr/local/lib/semaphore-start/waiting_orders.py
+
 semaphore_runner_token:
   type: secret
   source: "{{ [ lookup('container', 'web-app-semaphore', 'directories.instance'), 'runner.token' ] | path_join }}"

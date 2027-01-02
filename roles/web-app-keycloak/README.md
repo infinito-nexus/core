@@ -206,9 +206,27 @@ A workspace is one organization named `ws-<id>`, where `<id>` is the store's low
 | `Billing` | none |
 | `Viewer` | `guest` |
 
-The client `workspaces` enables no flow and holds the client roles `<id>:<role>`, each mapped onto its group. The client scope `workspace_roles` writes them through the stock "User Client Role" mapper as the flat claim `workspace_roles`, and the stock `organization` claim lists the alias of every membership. The store computes a user's rights from these two claims of the user's own token, with no admin read.
+The client `workspaces` enables no flow and holds the client roles `<id>:<role>`, each mapped onto its group. The client scope `workspace_roles` writes them through the stock "User Client Role" mapper as the flat claim `workspace_roles`, and the stock `organization` claim lists the alias of every membership. The store computes a user's rights from these two claims of the user's own token, with no admin read. It MUST count a workspace role only while `organization` lists that workspace: a membership that ends outside the templates leaves the role behind, see below.
+
+For an account of its own, Keycloak 26.8.4 answers from its user cache, and that cache leaves out the groups of an organization. The role of the group then never reaches the token, whatever is restarted or emptied. A directory account bypasses the cache and is not affected. [direct_roles.py](files/python/workspace/direct_roles.py) therefore gives every member without a directory the client role of their group directly as well:
+
+- The group stays the truth. Every `members` action but `list` compares each member with the groups and gives or takes what differs.
+- `remove` withdraws the direct role before anything else.
+- A role group changed in the admin console reaches the token of such an account with the next `members` action. Whoever is removed from the organization there keeps the direct role until the next `members` action or the next `workspace` `apply` of this workspace. Remove members through the template, which takes the role at once.
+- The organization attribute `workspace.direct` lists the ids of the accounts that hold such a role, so a `members` action finds who left without its help. Its service account may not list the holders of a role, and it gets no further right for this. `workspace` `apply` takes the role from everybody outside the group, also from an account the list does not name. The id of an account that somebody removed in the Keycloak console stays in the attribute until the next `members` action or `apply` of that workspace, also when the account was erased in between.
+- A role group that maps no role, for example after a change in the admin console, costs its own members the role and nobody else, and none of them keeps an older one. `sync` names them on standard error and goes on, and the next `workspace` `apply` repairs the group.
+
+[test_roles_without_directory.py](tests/external/python/test_roles_without_directory.py) shows this on the pinned version. It fails once Keycloak reads the groups itself, and `direct_roles.py` can then go.
 
 Every consumer that needs it declares its own confidential client under `services.sso.oidc.clients` and renders it through the macro `consumer_client` of [consumer.json.j2](templates/import/clients/consumer.json.j2): standard flow only, its own redirect URIs and web origins, its secret from its own credentials. The store's client is a login client only: no service account, no realm-management role, `rootUrl` and `baseUrl` on the store's origin so an invitee returns to it, `workspace_roles` as a default scope, and one `oidc-audience-mapper` that puts its own client id into `aud`. The store mounts its secret as a file with mode `0600` and passes only the path as `KEYCLOAK_CLIENT_SECRET_FILE`.
+
+An invitation names the client `services.semaphore.workspaces.invite_client_id` of [web-app-semaphore](../web-app-semaphore/README.md). Keycloak sends whoever accepts it to the `baseUrl` of that client, and to its own account page while no client is named. It takes no other address: a `redirect_uri` on the invitation is ignored. `services.semaphore.workspaces.invite_url` replaces this `baseUrl`, for example by a welcome page of the store:
+
+- Keycloak compares a `baseUrl` with nothing and would follow a foreign one. The deploy of Keycloak therefore stops, before it writes to the realm, unless a redirect URI of the client covers the address.
+- The client MUST be one a deployed application declares under `services.sso.oidc.clients`, because only those are written to an existing realm.
+- Whoever has no account yet registers first. Under the policy `external` they then confirm the address by a second mail and choose the password again, because Keycloak keeps none before the address is confirmed. They arrive at the address with `code`, `session_state` and `iss` in the query, but without a `state` the store knows. The page behind the address MUST ignore them and start a sign-in of its own.
+- The link "back to the application" on the logout page of that client leads to the same address.
+- Empty, the default, leaves the client as its template describes it.
 
 Core ships no store, so the realm holds a test-only client of the same shape, `workspace-store-fixture` from [store_fixture.json.j2](templates/import/clients/store_fixture.json.j2) on the origin of `web-app-semaphore`, while organizations are on and `services.semaphore.workspaces.invite_client_id` of `web-app-semaphore` names it. Only variants 0 and 3 to 20 of [web-app-semaphore](../web-app-semaphore/meta/variants.yml) do, so the store specs of [test-organizations.js](tests/e2e/playwright/test-organizations.js) run in its rounds and no deployment outside them gets the client. Its workspace groups each run in the one variant that lists their suite: `partners-keycloak` for the workspace tasks, `partners-keycloak-1` for the members and `partners-keycloak-2` for the invitations.
 
@@ -224,8 +242,11 @@ The store holds no Keycloak admin role. Core's confidential client `workspace-me
 | Remove a member | `members` `remove` | `WORKSPACE`, `MEMBERS_ACTION`, `WORKSPACE_SUSPENDED`, `WORKSPACE_MEMBER` |
 | Place accepted invitees, mirror Semaphore | `members` `sync` | `WORKSPACE`, `MEMBERS_ACTION`, `WORKSPACE_SUSPENDED` |
 | List members and pending invitations | `members` `list` | `WORKSPACE`, `MEMBERS_ACTION`, `WORKSPACE_SUSPENDED` |
+| List them for up to 200 workspaces at once | `memberships` | `WORKSPACES` |
 | Delete a workspace | `workspace` `destroy` | `WORKSPACE`, `WORKSPACE_ACTION` |
 | Delete a platform account | `user` `erase` | `USER_ACTION`, `USER_ID` |
+
+[memberships.py](files/python/workspace/memberships.py) answers `memberships`: the line of `members` `list` for each workspace of a list, read four at a time and without a write. [web-app-semaphore](../web-app-semaphore/README.md) holds the contract and its example files.
 
 [members.py](files/python/workspace/members.py) does the Keycloak half of `members`:
 
@@ -233,7 +254,7 @@ The store holds no Keycloak admin role. Core's confidential client `workspace-me
 - `invite` reads the staged invitation `{email, role}` at `platform/data/store/invites/<id>/<INVITE_KEY>` in OpenBao with the task's own token, so no address passes through the survey, the task input or the log. It sends a Keycloak invitation with the store's client id and records `workspace.pending.<role>`, which lists the key, and `workspace.invite.<key>`, which holds the address. A pending key sends no second mail, and a member's address is refused. The store erases the staged entry itself; core only reads it.
 - `uninvite` deletes every invitation of the key's address and drops its two attributes.
 - `role` keeps the member in exactly the given group; `remove` takes them out of every group and ends the membership. Both refuse to leave no enabled `Owner`; `remove` also refuses a `MANAGED` membership and a holder of a platform RBAC role.
-- `sync`, which ends every action but `list`, places each accepted invitee into the invited group and drops the entries Keycloak holds no invitation for.
+- `sync`, which ends every action but `list`, places each accepted invitee into the invited group, drops the entries Keycloak holds no invitation for and compares the direct roles with the groups.
 - `list` writes nothing; without a marked organization it prints `{"workspace":"<id>","absent":true}`.
 
 Every change prints one `change workspace=<id> action=<action> ...` line with the user id and group, never a secret. The last line lists the members, each with id, groups and `enabled`, and the pending keys with their role, but no name, username or address. A refusal exits 3 with the last line `{"workspace":"<id>","refused":"<reason>"}`, `<reason>` one of `last_owner`, `not_first`, `member_address`, `not_member`, `managed`, `platform_role` and `absent`; any other failure exits 1 without that line, so the store runs it again.
@@ -283,7 +304,7 @@ No `biber:` assertion pins the application role that [`meta/rbac.yml`](./meta/rb
 
 ## LDAP group leave
 
-Keycloak 26.8.2, pinned in [`meta/services.yml`](./meta/services.yml), removes a federated user from more than the group they leave. When a user leaves one app's role group, for example `/roles/web-app-joomla/administrator`, `GroupLDAPStorageMapper.leaveGroup` of every app's LDAP group mapper looks the group up by its name alone and also drops the user's `member` value from that app's own role group of the same name. One removal therefore takes `administrator` away in every app. It only ever revokes access, never grants it, and it hits every role removal made through Keycloak, in production too, including the leave of a Keycloak organization group whose name matches a role description.
+Keycloak 26.8.2 removes a federated user from more than the group they leave. When a user leaves one app's role group, for example `/roles/web-app-joomla/administrator`, `GroupLDAPStorageMapper.leaveGroup` of every app's LDAP group mapper looks the group up by its name alone and also drops the user's `member` value from that app's own role group of the same name. One removal therefore takes `administrator` away in every app. It only ever revokes access, never grants it, and it hits every role removal made through Keycloak, in production too, including the leave of a Keycloak organization group whose name matches a role description.
 
 The per-app mapper of a tenant-unaware app lists each of its role groups as an exact `cn=<app>-<role>`, built by `kc_app_ldap_scopes` in [build_realm_rbac_groups.py](./filter_plugins/build_realm_rbac_groups.py). A mapper therefore never reads the groups of an app whose id extends its own, such as `svc-net-tor` and `svc-net-tor-smtp`, and no leave fails with HTTP 400 (`multiple LDAP objects`) on such an overlap.
 

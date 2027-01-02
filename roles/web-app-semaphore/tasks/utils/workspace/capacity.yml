@@ -1,0 +1,108 @@
+---
+- name: "🔎 Find the workspaces this host holds"
+  ansible.builtin.find:
+    paths: "{{ SEMAPHORE_WORKSPACES_DIR }}"
+    patterns: uid
+    recurse: true
+    depth: 2
+  register: semaphore_capacity_uid_files
+
+- name: "🔍 Resolve the node and container of the Semaphore database"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  vars:
+    resolve_service_key: postgres
+    resolve_service_name: "{{ lookup('database', application_id, 'service_name') if IS_SWARM_MODE else '' }}"
+    resolve_output_prefix: SEMAPHORE_DATABASE
+    resolve_compose_cid: "{{ lookup('database', application_id, 'container') }}"
+
+- name: "🔎 Read the workspaces the database of Semaphore holds"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - -i
+      - "{{ SEMAPHORE_DATABASE_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      - psql
+      - -U
+      - "{{ lookup('database', application_id, 'username') }}"
+      - -d
+      - "{{ lookup('database', application_id, 'name') }}"
+      - -v
+      - ON_ERROR_STOP=1
+      - -qtA
+    stdin: "{{ lookup('file', (role_path, 'files/sql/workspace/open.sql') | path_join) }}"
+  register: semaphore_capacity_runners
+  changed_when: false
+  delegate_to: "{{ SEMAPHORE_DATABASE_HOST_NODE }}"
+
+- name: "🔎 Read the address pools and the data directory of the container engine"
+  ansible.builtin.command:
+    argv:
+      - container
+      - info
+      - --format
+      - "{{ '{{json .DefaultAddressPools}} {{.DockerRootDir}}' }}"
+  register: semaphore_capacity_engine
+  changed_when: false
+
+- name: "🔎 List the local networks of the container engine"
+  ansible.builtin.command:
+    argv:
+      - container
+      - network
+      - ls
+      - --filter
+      - scope=local
+      - --format
+      - "{{ '{{.Name}}' }}"
+  register: semaphore_capacity_names
+  changed_when: false
+
+- name: "🔎 Read the subnets the local networks hold"
+  ansible.builtin.command:
+    argv: >-
+      {{ ['container', 'network', 'inspect', '--format', '{{.Name}}{{range .IPAM.Config}} {{.Subnet}}{{end}}']
+         + semaphore_capacity_names.stdout_lines }}
+  register: semaphore_capacity_networks
+  changed_when: false
+  failed_when: semaphore_capacity_networks.rc != 0 and semaphore_capacity_networks.stderr is not search('not found')
+
+- name: "🔎 Read the free disk below the data directory of the container engine"
+  ansible.builtin.command:
+    argv:
+      - df
+      - -B1
+      - --output=avail
+      - "{{ semaphore_capacity_engine.stdout.rsplit(' ', 1)[1] }}"
+  register: semaphore_capacity_disk
+  changed_when: false
+
+- name: "🔎 Read the memory a new program could still take"
+  ansible.builtin.slurp:
+    src: /proc/meminfo
+  register: semaphore_capacity_memory
+
+- name: "🛑 Refuse {{ SEMAPHORE_WORKSPACE_ALIAS }} while the host has no room for it"
+  ansible.builtin.assert:
+    that: semaphore_capacity_shortages | length == 0
+    fail_msg: >-
+      No room for {{ SEMAPHORE_WORKSPACE_ALIAS }} on {{ inventory_hostname }}: {{ semaphore_capacity_shortages | join('; ') }}.
+      This apply created nothing and every other workspace runs on
+    quiet: true
+  vars:
+    semaphore_capacity_shortages: >-
+      {{ SEMAPHORE_WORKSPACE_ALIAS | semaphore_workspace_shortages(
+           {
+             'uid_files': semaphore_capacity_uid_files.files | map(attribute='path') | list,
+             'runners': semaphore_capacity_runners.stdout_lines,
+             'pools': semaphore_capacity_engine.stdout.rsplit(' ', 1)[0],
+             'networks': semaphore_capacity_networks.stdout_lines,
+             'memory': semaphore_capacity_memory.content | b64decode | semaphore_available_memory,
+             'disk': semaphore_capacity_disk.stdout_lines[-1]
+           },
+           {
+             'limit': SEMAPHORE_WORKSPACES_LIMIT,
+             'reserve': SEMAPHORE_WORKSPACES_RESERVE,
+             'uid_base': SEMAPHORE_WORKSPACE_UID_BASE,
+             'uid_end': SEMAPHORE_WORKSPACE_UID_END
+           }) }}

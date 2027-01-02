@@ -17,6 +17,34 @@
   until: semaphore_breakglass_ready.rc == 0
   delegate_to: "{{ SEMAPHORE_HOST_NODE }}"
 
+- name: "🔍 Resolve the node and container of the Semaphore database"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  vars:
+    resolve_service_key: postgres
+    resolve_service_name: "{{ lookup('database', application_id, 'service_name') if IS_SWARM_MODE else '' }}"
+    resolve_output_prefix: SEMAPHORE_DATABASE
+    resolve_compose_cid: "{{ lookup('database', application_id, 'container') }}"
+
+- name: "📮 Keep a real address on every account, so that no lookup by name finds two"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - -i
+      - "{{ SEMAPHORE_DATABASE_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      - psql
+      - -U
+      - "{{ lookup('database', application_id, 'username') }}"
+      - -d
+      - "{{ lookup('database', application_id, 'name') }}"
+      - -v
+      - ON_ERROR_STOP=1
+      - -qtA
+    stdin: "{{ lookup('file', (role_path, 'files/sql/account/address.sql') | path_join) }}"
+  register: semaphore_account_address
+  changed_when: "'CHANGED' in semaphore_account_address.stdout"
+  delegate_to: "{{ SEMAPHORE_DATABASE_HOST_NODE }}"
+
 - name: "🔑 Realign the break-glass administrator password"
   ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
     IFS= read -r SEMAPHORE_ADMIN_PASSWORD || :; : "${SEMAPHORE_ADMIN_PASSWORD:?arrived empty on stdin}" && export SEMAPHORE_ADMIN_PASSWORD && container exec -e SEMAPHORE_ADMIN_PASSWORD

@@ -58,17 +58,10 @@ RUN --network=none \
 
 FROM ${SEMAPHORE_RUNNER_BASE_IMAGE}
 
-ARG SEMAPHORE_RUNNER_BASE_IMAGE
-ARG SEMAPHORE_RUNNER_USER
-ARG SEMAPHORE_RUNNER_UID
-ARG SEMAPHORE_RUNNER_GID
 ARG SEMAPHORE_RUNNER_REPOSITORY
-ARG SEMAPHORE_RUNNER_TMP
-ARG SEMAPHORE_RUNNER_DOCKERFILE_DIGEST
-ARG SEMAPHORE_RUNNER_REPOSITORY_DIGEST
-ARG SEMAPHORE_RUNNER_INPUTS_DIGEST
 ARG SEMAPHORE_AGE_SHA256
 ARG SEMAPHORE_KEEPASSXC_SHA256
+ARG SEMAPHORE_SANDBOX_ENTRYPOINT
 
 COPY --from=semaphore /usr/local/bin/semaphore /usr/local/bin/semaphore
 COPY --from=opentofu /usr/local/bin/tofu /usr/local/bin/tofu
@@ -85,14 +78,23 @@ RUN --mount=type=bind,from=export-tools,target=/tmp/export-tools \
     && bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/opentofu/build.sh" \
         install /tmp/export-tools/keepassxc.AppImage "${SEMAPHORE_KEEPASSXC_SHA256}" /usr/local/bin/keepassxc-cli
 
-RUN bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" account \
-        "${SEMAPHORE_RUNNER_USER}" "${SEMAPHORE_RUNNER_UID}" "${SEMAPHORE_RUNNER_GID}" \
-        "${SEMAPHORE_RUNNER_REPOSITORY}" "${SEMAPHORE_RUNNER_TMP}" \
+RUN bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" shared "${SEMAPHORE_RUNNER_REPOSITORY}" \
     && bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" roles \
     && bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" release /usr/local/share/semaphore-runner
 
-ARG SEMAPHORE_SANDBOX_ENTRYPOINT
 RUN bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" sandbox "${SEMAPHORE_SANDBOX_ENTRYPOINT}"
+
+ARG SEMAPHORE_RUNNER_USER
+ARG SEMAPHORE_RUNNER_UID
+ARG SEMAPHORE_RUNNER_GID
+ARG SEMAPHORE_RUNNER_TMP
+RUN bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" account \
+        "${SEMAPHORE_RUNNER_USER}" "${SEMAPHORE_RUNNER_UID}" "${SEMAPHORE_RUNNER_GID}" "${SEMAPHORE_RUNNER_TMP}"
+
+ARG SEMAPHORE_RUNNER_BASE_IMAGE
+ARG SEMAPHORE_RUNNER_DOCKERFILE_DIGEST
+ARG SEMAPHORE_RUNNER_REPOSITORY_DIGEST
+ARG SEMAPHORE_RUNNER_INPUTS_DIGEST
 
 # nocheck: healthcheck-timing-override  NONE drops the systemd probe of the Infinito.Nexus base image; the runner runs no systemd and opens no port
 HEALTHCHECK NONE

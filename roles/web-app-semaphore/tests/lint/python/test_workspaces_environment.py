@@ -8,7 +8,7 @@ from utils.cache.yaml import load_yaml_str
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
-SCRIPTS = ("members.sh", "user.sh")
+SCRIPTS = ("members.sh", "memberships.sh", "user.sh")
 HEADER = re.compile(r"# Env of the Workspaces project:\n((?:#.*\n)+)")
 NAME = re.compile(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b")
 RUNTIME = {"SEMAPHORE_JWT", "INFINITO_SRC_DIR"}

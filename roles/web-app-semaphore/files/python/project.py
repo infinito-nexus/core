@@ -85,6 +85,7 @@ HOST_KEY = "HOST_KEY"
 NONE_KEY = "None"
 WORKSPACE_RESOURCE = "workspace"
 MEMBERS_TEMPLATE = "members"
+MEMBERSHIPS_TEMPLATE = "memberships"
 IDENTITY_COMMAND = "workspaces-identity"
 ROTATION_COMMAND = "store-rotation-identity"
 ROTATION_RUN_COMMAND = "store-rotation-run"
@@ -177,6 +178,12 @@ WORKSPACES_TEMPLATES = (
             ("WORKSPACE_ROLE", False),
             ("WORKSPACE_SUSPENDED", True),
         ),
+    },
+    {
+        "name": MEMBERSHIPS_TEMPLATE,
+        "script": "memberships.sh",
+        "repository": "scripts",
+        "survey": (("WORKSPACES", True),),
     },
     {
         "name": "user",
@@ -2167,13 +2174,18 @@ def apply_workspace(api, spec, changes, sleep):
             )
         prune_workspace_templates(api, platform_id, alias, kept, changes, sleep)
     workspaces = workspaces_identity(api, spec["workspaces"]["project"])
+    started = {
+        name: identity
+        for name, identity in workspaces["templates"].items()
+        if name != MEMBERSHIPS_TEMPLATE
+    }
     return {
         "result": {
             "workspace": workspace["id"],
             "alias": alias,
             "read_key": public,
             "project_id": project_id,
-            "templates": identities(api, runs, workspaces["templates"]),
+            "templates": identities(api, runs, started),
         },
         "semaphore": {
             "project_id": project_id,

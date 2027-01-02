@@ -1,0 +1,49 @@
+services:
+  database:
+    image: ${LAB_POSTGRES_IMAGE:?}
+    environment:
+      POSTGRES_USER: semaphore
+      POSTGRES_DB: semaphore
+      POSTGRES_PASSWORD: ${LAB_PASSWORD:?}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U semaphore"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+    ports:
+      - "127.0.0.1::5432"
+    volumes:
+      - ${LAB_CORE:?}/roles/web-app-semaphore/files/sql:/sql:ro
+  semaphore:
+    image: ${LAB_SEMAPHORE_IMAGE:?}
+    environment:
+      SEMAPHORE_PORT: ":3000"
+      SEMAPHORE_WEB_ROOT: http://semaphore:3000
+      SEMAPHORE_DB_DIALECT: postgres
+      SEMAPHORE_DB_HOST: database
+      SEMAPHORE_DB_PORT: "5432"
+      SEMAPHORE_DB_USER: semaphore
+      SEMAPHORE_DB_PASS: ${LAB_PASSWORD:?}
+      SEMAPHORE_DB: semaphore
+      SEMAPHORE_ACCESS_KEY_ENCRYPTION: ${LAB_ENCRYPTION_KEY:?}
+      SEMAPHORE_USE_REMOTE_RUNNER: "true"
+      SEMAPHORE_ADMIN: administrator
+      SEMAPHORE_ADMIN_PASSWORD: ${LAB_PASSWORD:?}
+      SEMAPHORE_ADMIN_NAME: Administrator
+      SEMAPHORE_ADMIN_EMAIL: administrator@example.com
+    ports:
+      - "127.0.0.1::3000"
+    depends_on:
+      database:
+        condition: service_healthy
+  runner:
+    image: ${LAB_SEMAPHORE_IMAGE:?}
+    profiles: ["runner"]
+    entrypoint: ["/usr/local/bin/semaphore", "runner", "start", "--no-config"]
+    environment:
+      SEMAPHORE_WEB_ROOT: http://semaphore:3000
+      SEMAPHORE_TMP_PATH: /tmp/semaphore
+      SEMAPHORE_RUNNER_TOKEN: ${LAB_RUNNER_TOKEN:-}
+    volumes:
+      - ${LAB_JOBS:?}:/jobs:ro
+      - ${LAB_CORE:?}:/opt/core:ro

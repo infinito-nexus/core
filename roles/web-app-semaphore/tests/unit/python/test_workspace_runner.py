@@ -11,6 +11,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 from jinja2 import Environment, select_autoescape
 from jinja2.nativetypes import NativeEnvironment
 
+from plugins.filter.resource_filter import resource_filter
 from plugins.lookup.compose_restart import LookupModule as ComposeRestart
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
@@ -87,6 +88,25 @@ APPS = {
     },
 }
 RESTART_POLICY = "unless-stopped"
+HOST_RESOURCES = {
+    "RESOURCE_CPUS": "1",
+    "RESOURCE_HOST_CPUS": "8",
+    "RESOURCE_MEM_LIMIT": "1g",
+    "RESOURCE_MEM_RESERVATION": "256m",
+    "RESOURCE_PIDS_LIMIT": "512",
+}
+
+
+def resource_lookup(name, *_terms):
+    """Args:
+    name: the lookup the resource block calls, ``applications`` or ``gpu``.
+
+    Returns:
+        The role's own services, or that no service gets a GPU.
+    """
+    if name == "gpu":
+        return False
+    return {NETWORK_CONTEXT["application_id"]: {"services": SERVICES}}
 
 
 def render_template(path, template_vars=None):
@@ -103,9 +123,12 @@ def render_template(path, template_vars=None):
         trim_blocks=True,
     )
     environment.filters["to_json"] = json.dumps
+    environment.filters["resource_filter"] = resource_filter
+    environment.globals["lookup"] = resource_lookup
     return environment.from_string(read_text(str(PROJECT_ROOT / path))).render(
         application_id=NETWORK_CONTEXT["application_id"],
         DOCKER_LOG_LABEL=LOG_LABEL,
+        **HOST_RESOURCES,
         **(template_vars or {}),
     )
 

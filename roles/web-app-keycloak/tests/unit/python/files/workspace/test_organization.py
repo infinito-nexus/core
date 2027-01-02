@@ -17,6 +17,7 @@ import organization as m
 
 from ._workspace_fake import (
     OTHER_WS,
+    OWNER,
     USERS,
     WORKSPACES_CLIENT,
     WORKSPACES_UUID,
@@ -131,6 +132,27 @@ class TestApply(unittest.TestCase):
             with self.subTest(action=run.__name__), self.assertRaises(m.AmbiguousError):
                 run(self.kc, WS, WORKSPACES_CLIENT)
         self.assertEqual(state(self.kc), before)
+
+    def test_apply_takes_a_client_role_from_everybody_outside_its_group(self) -> None:
+        m.apply(self.kc, WS, WORKSPACES_CLIENT)
+        m.apply(self.kc, OTHER_WS, WORKSPACES_CLIENT)
+        (org_id,) = [i for i, o in self.kc.orgs.items() if o["name"] == m.alias(WS)]
+        (group,) = [
+            g for g in self.kc.org_groups[org_id].values() if g["name"] == "Admin"
+        ]
+        self.kc.group_members[group["id"]].add(OWNER)
+        leftover = [f"gone-{number:03}" for number in range(2 * m.GROUP_PAGE)]
+        self.kc.users.update({user: {"id": user} for user in leftover})
+        held = {f"{WS}:Admin", f"{OTHER_WS}:Viewer"}
+        self.kc.direct_roles = {user: set(held) for user in [OWNER, *leftover]}
+        lines = m.apply(self.kc, WS, WORKSPACES_CLIENT)
+        self.assertEqual(
+            [line for line in lines if line.startswith("deleted ")],
+            [f"deleted leftover Admin {user}" for user in leftover],
+        )
+        self.assertEqual(self.kc.direct_roles[OWNER], held)
+        for user in leftover:
+            self.assertEqual(self.kc.direct_roles[user], {f"{OTHER_WS}:Viewer"})
 
     def test_a_malformed_workspace_id_is_refused(self) -> None:
         for value in ("", f"ws-{WS}", WS.upper(), WS + "0", "../x"):
