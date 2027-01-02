@@ -110,6 +110,17 @@
           else (KEYCLOAK_DICTIONARY_REALM_RAW | from_json)
       }}
 
+- name: "↩️ Return invitees of '{{ application_id }}' to the address of the inventory"
+  set_fact:
+    KEYCLOAK_DICTIONARY_REALM: >-
+      {{
+        KEYCLOAK_DICTIONARY_REALM | combine({
+          'clients': KEYCLOAK_DICTIONARY_REALM.clients
+            | kc_invite_return(KEYCLOAK_INVITE_CLIENT_ID, KEYCLOAK_INVITE_URL, KEYCLOAK_SETTINGS_CLIENT_IDS)
+        })
+      }}
+  when: KEYCLOAK_INVITE_URL | length > 0
+
 - name: "✅ Assert the event log of '{{ application_id }}' names known events and clients"
   ansible.builtin.assert:
     that: KEYCLOAK_EVENT_LOG_FILTER | length > 0

@@ -7,8 +7,11 @@ Exports:
     rbac_member: whether a user holds a platform RBAC group.
     marked_workspaces: the workspaces whose organizations a user is a member of.
     refusal_line: the last output line of a refusal.
+    absent_line: the output line of a workspace without a marked organization.
     write_private: a file only the task's own user reads.
     email_claim: the address and verified flag of a user's OIDC ``email`` claim.
+    change: prints the line of one change.
+    Log: the type of the sink of such lines.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import json
 import os
 import sys
 import urllib.parse
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic, sleep
@@ -33,6 +37,8 @@ KEYCLOAK_ID = WORKSPACE_ID
 PAGE = 100
 CLAIM_WAIT_SECONDS = 60
 CLAIM_POLL_SECONDS = 1
+
+Log = Callable[[str], None]
 
 
 class RefusalError(Exception):
@@ -57,6 +63,17 @@ def refusal_line(key: str, value: str, reason: str) -> str:
         The JSON object a refused task prints as its last output line.
     """
     return json.dumps({key: value, "refused": reason}, separators=(",", ":"))
+
+
+def absent_line(workspace: str) -> str:
+    """
+    Args:
+        workspace: the workspace id no organization carries the marker of.
+
+    Returns:
+        The JSON object a listing prints in place of its membership line.
+    """
+    return json.dumps({"workspace": workspace, "absent": True}, separators=(",", ":"))
 
 
 def service_account(env: dict) -> ServiceAccount:
@@ -410,3 +427,15 @@ class Workspace:
                 for member_id, member in sorted(self.members.items())
             ],
         }
+
+
+def change(ws: Workspace, action: str, log: Log, **fields: str) -> None:
+    """
+    Args:
+        ws: the workspace.
+        action: the members action.
+        log: sink of the line.
+        **fields: what changed, such as ``user``, ``group`` and ``change``.
+    """
+    details = " ".join(f"{key}={value}" for key, value in fields.items())
+    log(f"change workspace={ws.workspace} action={action} {details}")

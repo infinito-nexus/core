@@ -9,6 +9,7 @@ SCRIPTS = (
     ("host.sh", ("update",)),
     ("workspace.sh", ()),
     ("members.sh", ()),
+    ("memberships.sh", ()),
     ("user.sh", ()),
     ("store-credentials.sh", ()),
     ("task-entities.sh", ()),

@@ -20,9 +20,5 @@ require USER_ID '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 
 workdir="$(mktemp -d)"
 trap 'rm -rf "${workdir}"' EXIT
-export KC_CLIENT_SECRET_FILE="${workdir}/client-secret"
-(umask 077 && printf '%s' "${KC_CLIENT_SECRET:?the project environment carries no client secret}" >"${KC_CLIENT_SECRET_FILE}")
-unset KC_CLIENT_SECRET
-keycloak="${INFINITO_SRC_DIR:?the runner image names no core tree}/roles/web-app-keycloak/files/python"
-export PYTHONPATH="${keycloak}:${keycloak}/workspace:${INFINITO_SRC_DIR}"
-python3 "${keycloak}/workspace/user.py"
+use_keycloak "${workdir}"
+python3 "${KEYCLOAK_HELPERS}/workspace/user.py"

@@ -68,6 +68,9 @@ semaphore:
   shared: true
   control: false
   status: started
+  update_order: stop-first
+  restart:
+    queue_hours: 24
   cpus: 1.0
   mem_reservation: 256m
   mem_limit: 1g
@@ -117,6 +120,16 @@ semaphore:
     core_floor: "18.0.0"
     private_targets: []
     invite_client_id: ""
+    invite_url: ""
+    limit: 100
+    reserve:
+      memory: 2g
+      disk: 5g
+    runner:
+      cpus: 1.0
+      mem_reservation: 64m
+      mem_limit: 2g
+      pids_limit: 512
     suites:
       - workspace-runners-1
       - workspace-runners-2

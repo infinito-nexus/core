@@ -473,7 +473,11 @@ KEYCLOAK_STORE_FIXTURE_CLIENT_ID: "workspace-store-fixture"
 KEYCLOAK_STORE_FIXTURE_CLIENT_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.store_fixture_client_secret') }}"
 KEYCLOAK_STORE_FIXTURE_ENABLED: >-
   {{ KEYCLOAK_ORGANIZATIONS_ENABLED | bool
-     and lookup('config', 'web-app-semaphore', 'services.semaphore.workspaces.invite_client_id') == KEYCLOAK_STORE_FIXTURE_CLIENT_ID }}
+     and KEYCLOAK_INVITE_CLIENT_ID == KEYCLOAK_STORE_FIXTURE_CLIENT_ID }}
+KEYCLOAK_INVITE_CLIENT_ID: "{{ lookup('config', 'web-app-semaphore', 'services.semaphore.workspaces.invite_client_id') }}"
+KEYCLOAK_INVITE_URL: >-
+  {{ lookup('config', 'web-app-semaphore', 'services.semaphore.workspaces.invite_url')
+     if KEYCLOAK_ORGANIZATIONS_ENABLED | bool else '' }}
 KEYCLOAK_SERVICE_ACCOUNT_ROLES: >-
   {{ {KEYCLOAK_WORKSPACE_MEMBERS_CLIENT_ID: KEYCLOAK_WORKSPACE_MEMBERS_CLIENT_ROLES,
       KEYCLOAK_EXPORT_CLIENT_ID: KEYCLOAK_EXPORT_CLIENT_ROLES} }}

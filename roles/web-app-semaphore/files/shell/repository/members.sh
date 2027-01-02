@@ -55,27 +55,23 @@ esac
 
 workdir="$(mktemp -d)"
 trap 'rm -rf "${workdir}"' EXIT
-export KC_CLIENT_SECRET_FILE="${workdir}/client-secret"
-(umask 077 && printf '%s' "${KC_CLIENT_SECRET:?the project environment carries no client secret}" >"${KC_CLIENT_SECRET_FILE}")
-unset KC_CLIENT_SECRET
+use_keycloak "${workdir}"
 export MEMBERS_ROSTER_FILE="${workdir}/roster.json"
 if [ "${MEMBERS_ACTION}" = invite ]; then
 	export BAO_TOKEN_FILE="${workdir}/bao-token"
 	python3 "${here}/../../python/bao/login.py" "${BAO_TOKEN_FILE}"
 fi
-keycloak="${INFINITO_SRC_DIR:?the runner image names no core tree}/roles/web-app-keycloak/files/python"
-export PYTHONPATH="${keycloak}:${keycloak}/workspace:${INFINITO_SRC_DIR}"
 
 if [ "${MEMBERS_ACTION}" = list ]; then
-	python3 "${keycloak}/workspace/members.py" list
+	python3 "${KEYCLOAK_HELPERS}/workspace/members.py" list
 	exit 0
 fi
-python3 "${keycloak}/workspace/members.py" prepare
+python3 "${KEYCLOAK_HELPERS}/workspace/members.py" prepare
 if [ "${MEMBERS_ACTION}" = remove ]; then
 	python3 "${here}/../../python/semaphore_members.py" remove
 fi
 status=0
-python3 "${keycloak}/workspace/members.py" settle >"${workdir}/settle.out" || status=$?
+python3 "${KEYCLOAK_HELPERS}/workspace/members.py" settle >"${workdir}/settle.out" || status=$?
 if [ "${status}" -ne 0 ]; then
 	cat "${workdir}/settle.out"
 	exit "${status}"

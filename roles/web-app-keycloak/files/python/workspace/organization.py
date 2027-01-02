@@ -6,11 +6,12 @@ Env:
     KC_WORKSPACES_CLIENT: clientId of the client holding the ``<id>:<role>`` roles.
     WORKSPACE: the workspace id, a lowercase UUID.
     WORKSPACE_ACTION: ``apply`` creates the marked organization of WORKSPACE with its
-        five role groups, client roles and mappings; ``destroy`` deletes the client
+        five role groups, client roles and mappings, and takes each client role from
+        whoever holds it directly outside its role group; ``destroy`` deletes the client
         roles, then the organization with its groups.
 
-Output: one ``<outcome> <kind> <name>`` line per organization, group, client role
-and mapping, for ``apply`` then ``owner_group <id>``, the Keycloak id of the
+Output: one ``<outcome> <kind> <name>`` line per organization, group, client role,
+mapping and leftover holder, for ``apply`` then ``owner_group <id>``, the Keycloak id of the
 organization's ``Owner`` group, then one ``summary`` line; ``organization.py:
 failed <error>`` on a failure.
 Exit: 0 converged, 1 otherwise.
@@ -289,6 +290,53 @@ def ensure_mappings(
     return lines
 
 
+def user_ids(kc: Keycloak, path: str) -> set[str]:
+    """
+    Args:
+        kc: client.
+        path: a listing of users below the realm.
+
+    Returns:
+        The ids of all of them, page by page.
+    """
+    found: list[str] = []
+    while True:
+        page, _ = kc.call("GET", f"{path}?first={len(found)}&max={GROUP_PAGE}")
+        found.extend(user["id"] for user in page)
+        if len(page) < GROUP_PAGE:
+            return set(found)
+
+
+def drop_leftovers(
+    kc: Keycloak, org_id: str, uuid: str, held: dict, roles: dict
+) -> list[str]:
+    """
+    Args:
+        kc: client.
+        org_id: the organization.
+        uuid: internal id of the workspaces client.
+        held: the role groups by name.
+        roles: the client roles by role.
+
+    Returns:
+        One line per user who held a client role directly without being in its
+        role group, as after a removal in the Keycloak console.
+    """
+    lines = []
+    for role in ROLES:
+        name = roles[role]["name"]
+        group = f"organizations/{org_id}/groups/{held[role]['id']}/members"
+        direct = user_ids(kc, f"{role_path(uuid, name)}/users")
+        for user_id in sorted(direct - user_ids(kc, group)):
+            kc.call(
+                "DELETE",
+                f"users/{user_id}/role-mappings/clients/{uuid}",
+                [{"id": roles[role]["id"], "name": name}],
+            )
+            lines.append(f"deleted leftover {role} {user_id}")
+    return lines
+
+
 def apply(kc: Keycloak, workspace: str, client: str) -> list[str]:
     """
     Args:
@@ -297,7 +345,8 @@ def apply(kc: Keycloak, workspace: str, client: str) -> list[str]:
         client: clientId of the workspaces client.
 
     Returns:
-        One line per organization, group, client role and mapping it converged.
+        One line per organization, group, client role, mapping and leftover holder
+        it converged.
     """
     org, outcome = ensure_organization(kc, workspace)
     lines = [f"{outcome} organization {alias(workspace)}"]
@@ -305,7 +354,8 @@ def apply(kc: Keycloak, workspace: str, client: str) -> list[str]:
     uuid = client_uuid(kc, client)
     roles, role_lines = ensure_roles(kc, uuid, workspace)
     mapping_lines = ensure_mappings(kc, org["id"], client, uuid, held, roles)
-    return lines + group_lines + role_lines + mapping_lines
+    leftover_lines = drop_leftovers(kc, org["id"], uuid, held, roles)
+    return lines + group_lines + role_lines + mapping_lines + leftover_lines
 
 
 def owner_group(kc: Keycloak, workspace: str) -> str:

@@ -1,0 +1,15 @@
+---
+- name: "✅ Assert the capacity check runs for apply"
+  ansible.builtin.assert:
+    that:
+      - SEMAPHORE_WORKSPACES_ENABLED | bool
+      - WORKSPACE is match('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\Z')
+      - WORKSPACE_ACTION == 'apply'
+    fail_msg: >-
+      web-app-semaphore: the capacity check needs services.semaphore.workspaces, a lowercase UUID
+      as WORKSPACE and apply as WORKSPACE_ACTION
+    quiet: true
+
+- name: "🧮 Check the room for {{ SEMAPHORE_WORKSPACE_ALIAS }} on the stack host"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/workspace/capacity.yml"
+  when: inventory_hostname == STACK_HOST

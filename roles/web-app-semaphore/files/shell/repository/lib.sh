@@ -96,6 +96,18 @@ close_workdir() {
 	fi
 }
 
+# Param: $1  the task directory the client secret goes to
+# Param: KC_CLIENT_SECRET  the secret, unset afterwards
+# Param: INFINITO_SRC_DIR  the core tree of the runner image
+# Param: KEYCLOAK_HELPERS  set to the directory of the Keycloak programs
+use_keycloak() {
+	KEYCLOAK_HELPERS="${INFINITO_SRC_DIR:?the runner image names no core tree}/roles/web-app-keycloak/files/python"
+	export KC_CLIENT_SECRET_FILE="$1/client-secret"
+	(umask 077 && printf '%s' "${KC_CLIENT_SECRET:?the project environment carries no client secret}" >"${KC_CLIENT_SECRET_FILE}")
+	unset KC_CLIENT_SECRET
+	export PYTHONPATH="${KEYCLOAK_HELPERS}:${KEYCLOAK_HELPERS}/workspace:${INFINITO_SRC_DIR}"
+}
+
 # Param: $1  the workspace inventory every later ansible call of the task reads
 # Param: INFINITO_SRC_DIR  the core tree of the runner image, whose ansible.cfg
 #        every later ansible call of the task reads

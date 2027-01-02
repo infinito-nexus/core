@@ -304,10 +304,12 @@ class MembersScriptTests(unittest.TestCase):
 
     def test_negative_control_an_exec_list_keeps_the_client_secret(self):
         text = read_text(str(SCRIPTS_DIR / "members.sh"))
-        call = 'python3 "${keycloak}/workspace/members.py" list\n\texit 0'
+        call = 'python3 "${KEYCLOAK_HELPERS}/workspace/members.py" list\n\texit 0'
         self.assertIn(call, text)
         script = self.plant(
-            text.replace(call, 'exec python3 "${keycloak}/workspace/members.py" list')
+            text.replace(
+                call, 'exec python3 "${KEYCLOAK_HELPERS}/workspace/members.py" list'
+            )
         )
         self.assertIn("client-secret", self.list_leftovers(script))
 

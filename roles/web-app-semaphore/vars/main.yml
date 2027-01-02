@@ -114,6 +114,14 @@ SEMAPHORE_PROJECT_NAME: "{{ SOFTWARE_NAME }}"
 SEMAPHORE_API_URL: "http://127.0.0.1:{{ SEMAPHORE_CONTAINER_PORT }}/api"
 SEMAPHORE_API_TOKEN_NAME: "{{ SOFTWARE_DOMAIN }}-deploy"
 SEMAPHORE_API_TOKEN_MINUTES: 30
+SEMAPHORE_START_FILES:
+  - semaphore_start_program
+  - semaphore_start_tasks
+  - semaphore_start_orders
+SEMAPHORE_START_PROGRAM: "{{ lookup('volume', application_id, 'semaphore_start_program').target }}"
+SEMAPHORE_RESTART_SERVER: "/usr/local/bin/server-wrapper"
+SEMAPHORE_RESTART_CONFIG: "/etc/semaphore/config.json"
+SEMAPHORE_RESTART_QUEUE_HOURS: "{{ lookup('config', application_id, 'services.semaphore.restart.queue_hours') }}"
 SEMAPHORE_PLATFORM_RUNNER_TAGS:
   app_control: "app-control"
   deploy: "deploy"
@@ -483,6 +491,8 @@ SEMAPHORE_STORE_ACCOUNT:
   name: "Store"
   email: "store@semaphore.invalid"
 SEMAPHORE_WORKSPACES_DIR: "{{ [ lookup('container', application_id, 'directories.instance'), 'workspaces' ] | path_join }}"
+SEMAPHORE_WORKSPACES_LIMIT: "{{ lookup('config', application_id, 'services.semaphore.workspaces.limit') }}"
+SEMAPHORE_WORKSPACES_RESERVE: "{{ lookup('config', application_id, 'services.semaphore.workspaces.reserve') }}"
 # nocheck: users-from-meta Gitea organization owning the workspace repositories, no system or container user
 SEMAPHORE_WORKSPACES_GITEA_OWNER: "workspaces"
 SEMAPHORE_WORKSPACES_SKIP: >-
@@ -517,6 +527,7 @@ SEMAPHORE_WORKSPACE_RUNNER_IMAGE_TAG: "{{ SEMAPHORE_WORKSPACE_RUNNER_TAG_PREFIX 
 SEMAPHORE_WORKSPACE_USER: "runner"
 SEMAPHORE_WORKSPACE_HOME: "/home/{{ SEMAPHORE_WORKSPACE_USER }}"
 SEMAPHORE_WORKSPACE_UID_BASE: 64200
+SEMAPHORE_WORKSPACE_UID_END: 65534
 SEMAPHORE_SANDBOX_UID_BASE: 63800
 SEMAPHORE_SANDBOX_UID_COUNT: 256
 SEMAPHORE_SANDBOX_ENTRYPOINT: "/usr/local/sbin/provision-sandbox"

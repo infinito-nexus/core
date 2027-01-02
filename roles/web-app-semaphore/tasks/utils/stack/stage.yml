@@ -2,6 +2,20 @@
 - name: "🏃 Stage the Semaphore runner for {{ application_id }}"
   include_tasks: utils/runner.yml
 
+- name: "🚦 Stage the program that settles unfinished tasks before the server starts"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
+  vars:
+    semaphore_start_host: "{{ lookup('volume', application_id, semaphore_start_file).source }}"
+    role_templates:
+      - src: "{{ lookup('path_absolute', ('roles/web-app-semaphore/files/python', semaphore_start_host | basename) | path_join) }}"
+        dest: "{{ semaphore_start_host }}"
+        mode: "0444"
+        notify: []
+  loop: "{{ SEMAPHORE_START_FILES }}"
+  loop_control:
+    loop_var: semaphore_start_file
+
 - name: "🗂️ Check and write the provision catalogs the provision runner binds"
   include_tasks:
     file: utils/catalog.yml

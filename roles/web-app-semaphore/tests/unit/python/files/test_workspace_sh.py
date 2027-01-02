@@ -295,16 +295,23 @@ class ApplyResultTests(unittest.TestCase):
         self.assertEqual(code, 0, stderr)
         identity = json.loads(stdout)
         names = [e["name"] for e in self.mod.WORKSPACES_TEMPLATES]
-        self.assertEqual(names, ["workspace", "members", "user"])
         self.assertEqual(identity["project_id"], self.api.project_id(WORKSPACES))
-        self.assertEqual(
-            identity["templates"], {n: result["templates"][n] for n in names}
-        )
+        self.assertEqual(sorted(identity["templates"]), sorted(names))
+        for name in ("workspace", "members", "user"):
+            self.assertEqual(identity["templates"][name], result["templates"][name])
         self.assertEqual(
             self.mod.run_workspace(self.api, workspace_spec(), lambda s: None)[1][
                 "semaphore"
             ]["members_template_id"],
             identity["templates"]["members"]["template_id"],
+        )
+
+    def test_the_template_of_many_workspaces_stays_out_of_apply(self):
+        result = apply(self.mod, self.api)
+        identity = json.loads(self.identity_command([self.mod.IDENTITY_COMMAND])[1])
+        self.assertNotIn("memberships", result["templates"])
+        self.assertEqual(
+            identity["templates"]["memberships"]["survey_variables"], ["WORKSPACES"]
         )
 
     def test_negative_control_a_hand_changed_template_differs_from_apply(self):

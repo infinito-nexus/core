@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Args:
-#   account <user> <uid> <gid> <repository> <tmp>  create the runner account, link the app-control repository, route ssh through the egress proxy, share the Ansible collections and create the work directory
+#   shared <repository>                            link the app-control repository, route ssh through the egress proxy and share the Ansible collections
+#   account <user> <uid> <gid> <tmp>               create the runner account and its work directory, the one step whose layer differs between two workspaces
 #   roles                                          place the pinned custom roles in the checkout and make them readable for the runner account
 #   release <dir>                                  record the core version and changelog the runner reports in <dir>
 #   sandbox <entrypoint>                           write the entrypoint that starts the runner inside the sandbox spawner
@@ -15,10 +16,8 @@ ROLE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 readonly ROLE
 readonly COLLECTIONS="/usr/share/ansible/collections"
 
-account() {
-  local user="$1" uid="$2" gid="$3" repository="$4" tmp="$5"
-  groupadd --gid "${gid}" "${user}"
-  useradd --uid "${uid}" --gid "${gid}" --create-home --shell /bin/bash "${user}"
+shared() {
+  local repository="$1"
   ln -s "${ROLE}/shell/repository" "${repository}"
   test -f "${repository}/app-control.sh"
   test -f "${repository}/deploy.sh"
@@ -30,6 +29,12 @@ account() {
   install -d -m 0755 "${COLLECTIONS}"
   cp -a /root/.ansible/collections/. "${COLLECTIONS}/"
   chmod -R a+rX "${COLLECTIONS}"
+}
+
+account() {
+  local user="$1" uid="$2" gid="$3" tmp="$4"
+  groupadd --gid "${gid}" "${user}"
+  useradd --uid "${uid}" --gid "${gid}" --create-home --shell /bin/bash "${user}"
   install -d -o "${uid}" -g "${gid}" -m 0700 "${tmp}"
 }
 
@@ -72,13 +77,14 @@ semaphore_source() {
 }
 
 case "${1:-}" in
+shared) shared "${@:2}" ;;
 account) account "${@:2}" ;;
 roles) roles ;;
 release) release "${@:2}" ;;
 sandbox) sandbox "${@:2}" ;;
 semaphore) semaphore_source "${@:2}" ;;
 *)
-  echo "usage: build.sh account <user> <uid> <gid> <repository> <tmp> | roles | release <dir> | sandbox <entrypoint> | semaphore <tarball> <dir>" >&2
+  echo "usage: build.sh shared <repository> | account <user> <uid> <gid> <tmp> | roles | release <dir> | sandbox <entrypoint> | semaphore <tarball> <dir>" >&2
   exit 2
   ;;
 esac

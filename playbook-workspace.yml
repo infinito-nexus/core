@@ -110,6 +110,14 @@
         - WORKSPACE_ACTION == 'destroy'
         - "'web-app-semaphore' in group_names"
 
+    - name: "🧮 Check the room for ws-{{ WORKSPACE }} before any role creates"
+      ansible.builtin.include_role:
+        name: web-app-semaphore
+        tasks_from: workspace_capacity
+      when:
+        - WORKSPACE_ACTION == 'apply'
+        - "'web-app-semaphore' in group_names"
+
     - name: "🧭 Run {{ WORKSPACE_ACTION }} of ws-{{ WORKSPACE }} in each role that owns a workspace resource"
       ansible.builtin.include_role:
         name: "{{ workspace_role }}"
