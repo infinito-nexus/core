@@ -27,6 +27,7 @@ from utils.roles.meta_lookup import (
     get_role_run_after,
     get_role_skip,
     iter_roles_with_placement,
+    stays_on_manager,
 )
 
 
@@ -171,6 +172,26 @@ class TestMetaLookup(unittest.TestCase):
             """,
         )
         self.assertIsNone(get_role_placement(role_dir, role_name="web-app-yourls"))
+
+    def test_a_service_bound_to_the_stack_host_or_a_manager_reaches_no_worker(
+        self,
+    ) -> None:
+        for number, (entry, stays) in enumerate(
+            (
+                ("placement: manager", True),
+                ("stack_host: true", True),
+                ("stack_host: false", False),
+                ("stack_host: \"{{ 'path' | length > 0 }}\"", False),
+                ("placement: worker", False),
+                ("lifecycle: beta", False),
+            )
+        ):
+            with self.subTest(entry=entry):
+                name = f"web-svc-relay{number}"
+                role = self.fx.write(
+                    name, f"relay{number}:\n  {entry}\nbeside:\n  stack_host: true\n"
+                )
+                self.assertEqual(stays_on_manager(role, role_name=name), stays)
 
     def test_iter_roles_with_placement_filters_correctly(self) -> None:
         self.fx.write(

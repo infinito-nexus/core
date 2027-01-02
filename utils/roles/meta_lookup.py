@@ -428,6 +428,24 @@ def get_role_placement(role: PathLike, *, role_name: str | None = None) -> str |
     return str(raw).strip()
 
 
+def stays_on_manager(role: PathLike, *, role_name: str | None = None) -> bool:
+    """
+    Args:
+        role: the role, as a name or a folder.
+        role_name: its name, when the folder is called otherwise.
+
+    Returns:
+        Whether Swarm can start the primary service on no worker, because it is
+        placed on a manager or bound to the stack host.
+    """
+    role_dir, name = _resolve_role(role, role_name)
+    primary = _primary_entry(name, _read_meta_services(role_dir))
+    if primary is None:
+        return False
+    is_placed = get_role_placement(role_dir, role_name=name) == "manager"
+    return is_placed or primary.get("stack_host") is True
+
+
 @functools.cache
 def _roles_with_placement(base_key: str, placement: str) -> tuple[str, ...]:
     matches: list[str] = []

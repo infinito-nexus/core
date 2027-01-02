@@ -45,9 +45,8 @@ if [ -f "${ROLE_DIR}/meta/services.yml" ]; then
 fi
 
 DEFAULT_PLACEMENT_MANAGER="$(PYTHONPATH="${_REPO_ROOT}" "${PYTHON}" -c "
-from utils.roles.meta_lookup import get_role_placement
-placement = get_role_placement('${ROLE_DIR}', role_name='${APP_ID}') or ''
-print('true' if placement.strip() == 'manager' else 'false')
+from utils.roles.meta_lookup import stays_on_manager
+print(str(stays_on_manager('${ROLE_DIR}', role_name='${APP_ID}')).lower())
 ")"
 
 PROBE_PORT="$(PYTHONPATH="${_REPO_ROOT}" "${PYTHON}" -c "
@@ -104,7 +103,7 @@ export APP_ID ENTITY STACK_NAME SERVICE_NAME PRIMARY_SERVICE_KEY DB_DEP NFS_VOLU
 # manager-pinned (no worker task exists to drain).
 skip_chaos_if_manager_pinned() {
 	if [ "${DEFAULT_PLACEMENT_MANAGER}" = true ]; then
-		echo "SKIP: ${ENTITY} declares placement: manager (single-node on the swarm manager) — drain-a-worker reschedule chaos does not apply"
+		echo "SKIP: ${ENTITY} stays on a swarm manager (placement: manager or stack_host: true) — drain-a-worker reschedule chaos does not apply"
 		exit 0
 	fi
 }
