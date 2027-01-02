@@ -39,7 +39,9 @@
 
 - name: "🎬 ansible-flavor: stage the pinned collections for the runner image"
   stack_host_copy:
-    src: "{{ lookup('path_absolute', 'requirements/requirements.git.yml') }}"
+    content: >-
+      {{ {'collections': (lookup('file', lookup('path_absolute', 'requirements/requirements.git.yml')) | from_yaml).collections
+          | selectattr('name', 'in', MATRIX_MDAD_RUNNER_COLLECTIONS) | list} | to_nice_yaml }}
     dest: "{{ [ MATRIX_MDAD_RUNNER_BUILD_DIR, 'collections.yml' ] | path_join }}"
     mode: "0644"
   notify:

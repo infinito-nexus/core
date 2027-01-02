@@ -79,9 +79,9 @@ def translated(statement: str) -> str:
         statement: an SQL statement of the script.
 
     Returns:
-        The statement for SQLite; a temporary table comes from its fixture.
+        The statement for SQLite; the two tables of the directory come from fixtures.
     """
-    table = re.match(r"CREATE TEMP TABLE rbac_(\w+)", statement)
+    table = re.match(r"CREATE TEMP TABLE rbac_(roles|wanted)\b", statement)
     if table:
         return read_text(str(SQL / "rbac" / f"{table[1]}.sql"))
     for pattern, replacement in DIALECT:
@@ -126,6 +126,9 @@ class TestRbacReconcile(unittest.TestCase):
                 else:
                     cursor.execute(translated(step), values)
             rows = cursor.fetchall()
+            self.blocked = [
+                reason for (reason,) in cursor.execute("SELECT * FROM rbac_blocked")
+            ]
             session.commit()
         finally:
             session.close()
@@ -173,6 +176,25 @@ class TestRbacReconcile(unittest.TestCase):
         status, role, permissions, _ = self.account(LEAVER)
         self.assertEqual((status, role), ("enabled", "viewer"))
         self.assertIn("lists:get_all", permissions)
+
+    def test_a_member_whose_user_name_is_taken_learns_which_account_holds_it(
+        self,
+    ) -> None:
+        self.sync(manager=[MEMBER])
+        self.assertEqual(self.blocked, [])
+
+        self.sync(manager=["leaver@elsewhere.example", MEMBER])
+
+        (reason,) = self.blocked
+        self.assertIn("member leaver: user account leaver holds", reason)
+        self.assertNotIn("@", reason)
+
+    def test_a_member_whose_address_belongs_to_a_robot_learns_which_one(self) -> None:
+        self.sync(manager=[MEMBER, ROBOT])
+
+        (reason,) = self.blocked
+        self.assertIn("api account robot holds", reason)
+        self.assertNotIn("@", reason)
 
 
 if __name__ == "__main__":

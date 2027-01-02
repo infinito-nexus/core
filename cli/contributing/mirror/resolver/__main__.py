@@ -30,12 +30,10 @@ def main() -> int:
     for img in iter_mirrored_images(repo_root):
         if img.derived:
             continue
-        app = applications.setdefault(img.role, {})
-        services = app.setdefault("services", {})
-        services[str(img.service)] = {
-            "image": provider.image_base(img),
-            "version": img.version,
-        }
+        block = applications.setdefault(img.role, {}).setdefault("services", {})
+        for name in img.service.split("."):
+            block = block.setdefault(name, {})
+        block.update(image=provider.image_base(img), version=img.version)
 
     result = {"applications": applications}
 

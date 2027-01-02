@@ -22,7 +22,7 @@ from cli.meta.runtime import detect_runtime
 from utils.cache.files import read_text
 from utils.preflight.switches import PREFLIGHT_ROLE, check_enabled
 
-from .log import log_path, open_private_log
+from .log import default_log_path, log_path, open_private_log
 from .proc import run, run_make
 from .switches import switched_off
 
@@ -199,9 +199,9 @@ def run_ansible_playbook(
     if ansible_args:
         cmd.extend(ansible_args)
 
+    if not os.environ.get("ANSIBLE_LOG_PATH"):
+        os.environ["ANSIBLE_LOG_PATH"] = default_log_path()
     ansible_log_path = log_path(repo_root)
-    os.environ["ANSIBLE_LOG_PATH"] = ansible_log_path
-
     log_offset_before = open_private_log(ansible_log_path)
 
     print("\n🚀 Launching Ansible Playbook...\n", flush=True)

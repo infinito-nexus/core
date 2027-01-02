@@ -8,6 +8,7 @@ const { setTimeout: delay } = require("node:timers/promises");
 const { startModel } = require("./model.js");
 
 const DEADLINE_MS = 240_000;
+const END_MS = 60_000;
 const REQUEST_MS = 30_000;
 const POLL_MS = 1_000;
 const BUILD_TOOL = "mcp__n8n__create_workflow_from_code";
@@ -99,11 +100,18 @@ async function runAll(steps) {
   if (reasons.length) throw new Error(reasons.join("\n"));
 }
 
+function holdsOpenTask({ tasks }) {
+  return tasks.some(({ closedAt }) => closedAt === null);
+}
+
 async function requireIdle(nod) {
-  const { turns, messages, pendingAnswerChoiceMessageIds } = await nod("GET", "/api/state");
+  const state = await nod("GET", "/api/state");
+  const { turns, messages, pendingAnswerChoiceMessageIds } = state;
   const asks = pendingAnswerChoiceMessageIds.length > 0 || messages.some(({ approval }) => approval?.state === "pending");
-  if (asks || turns.some(({ status }) => WORKING.includes(status))) {
-    throw new Error("Nod is not idle: it works on something or waits for an answer; let it finish or stop it in Nod");
+  if (asks || holdsOpenTask(state) || turns.some(({ status }) => WORKING.includes(status))) {
+    throw new Error(
+      "Nod is not idle: it works on something, holds an open task or waits for an answer; let it finish or stop it in Nod",
+    );
   }
 }
 
@@ -118,9 +126,14 @@ async function modelsToRestore(nod, model) {
   const { connections, selection, backups } = state;
   const left = standInsOf(state, model);
   const usable = connections.filter((connection) => connection.status === "connected" && !left.includes(connection));
-  if (![selection, ...backups].every((choice) => usable.some(({ id }) => id === choice?.connectionId))) {
+  const offered = (choice) =>
+    usable
+      .filter(({ id }) => id === choice?.connectionId)
+      .flatMap(({ models }) => models)
+      .some(({ id, efforts }) => id === choice.modelId && efforts.includes(choice.effort));
+  if (![selection, ...backups].every(offered)) {
     throw new Error(
-      "Nod could not get its model and its backup models back after the test, as each needs a connected server; a killed run of this test loses them, so select them in Nod",
+      "Nod could not get its model and its backup models back after the test, as each needs a connected server that still offers the model with its effort; a killed run of this test loses them, so select them in Nod",
     );
   }
   return { selection, backups };
@@ -128,18 +141,30 @@ async function modelsToRestore(nod, model) {
 
 /**
  * @param {function(string, string, object=): Promise<object>} nod see clientOf.
+ * @param {{retire: function(): void}} standIn see startModel, which answers the turn no more from here on.
  * @param {string} turnId the turn of this test.
- * Returns: nothing; the turn is over. Nod can only stop all of its work at once,
- *   so this throws and leaves the turn open when other work would end with it.
+ * @param {number} endMs how long a turn that must not be stopped may take to end without its model.
+ * Returns: nothing; the turn is over and builds nothing any more. Nod can only
+ *   stop all of its work at once, so a turn beside other work ends by itself;
+ *   throws when it does not.
  */
-async function endTurn(nod, turnId) {
-  const { turns, tasks } = await nod("GET", "/api/state");
-  if (!UNSETTLED.includes(turns.find(({ id }) => id === turnId).status)) return;
-  const others = turns.some(({ id, status }) => id !== turnId && WORKING.includes(status));
-  if (others || tasks.some(({ closedAt }) => closedAt === null)) {
-    throw new Error("the turn of this test stays open in Nod, because a stop would end other work, too; stop it in Nod");
+async function endTurn(nod, standIn, turnId, endMs) {
+  standIn.retire();
+  const patience = AbortSignal.timeout(endMs);
+  for (;;) {
+    const state = await nod("GET", "/api/state");
+    const { turns } = state;
+    if (!UNSETTLED.includes(turns.find(({ id }) => id === turnId).status)) return;
+    const others = turns.some(({ id, status }) => id !== turnId && WORKING.includes(status));
+    if (!others && !holdsOpenTask(state)) {
+      await nod("POST", "/api/thread/stop", {});
+      return;
+    }
+    if (patience.aborted) {
+      throw new Error("the turn of this test stays open in Nod, because a stop would end other work, too; stop it in Nod");
+    }
+    await delay(POLL_MS);
   }
-  await nod("POST", "/api/thread/stop", {});
 }
 
 async function hasReplied(nod, turnId, reply) {
@@ -152,7 +177,8 @@ async function hasReplied(nod, turnId, reply) {
   return true;
 }
 
-async function converse(nod, { unknown }, { request, reply }, signal) {
+async function converse(nod, standIn, { request, reply }, { signal, endMs }) {
+  const { unknown } = standIn;
   const { threadId } = await nod("GET", "/api/state");
   const { turnId } = await nod("POST", "/api/messages", { text: request, threadId, clientMessageId: randomUUID() });
   let replied = false;
@@ -164,17 +190,17 @@ async function converse(nod, { unknown }, { request, reply }, signal) {
         await delay(POLL_MS);
       }
     },
-    async () => replied || endTurn(nod, turnId),
+    async () => replied || endTurn(nod, standIn, turnId, endMs),
   ]);
 }
 
 /**
  * @param {function(string, string, object=): Promise<object>} nod see clientOf.
  * @param {object} plan see planOf.
- * @param {AbortSignal} signal ends the wait for Nod.
+ * @param {{signal: AbortSignal, endMs: number}} patience signal ends the wait for the reply of Nod, for endMs see endTurn.
  * Returns: nothing; Nod built and ran the workflow, and its models are as before.
  */
-async function buildWithNod(nod, plan, signal) {
+async function buildWithNod(nod, plan, patience) {
   const standIn = await startModel(plan);
   const { model, unknown } = standIn;
   try {
@@ -184,7 +210,7 @@ async function buildWithNod(nod, plan, signal) {
     await runAll([
       async () => {
         await useStandIn(nod, standIn);
-        await converse(nod, standIn, plan, signal);
+        await converse(nod, standIn, plan, patience);
       },
       () => nod("PUT", "/api/models/backups", { backups }),
       () => nod("PUT", "/api/models/selection", selection),
@@ -203,7 +229,7 @@ async function main([prefix, run]) {
   await buildWithNod(
     clientOf({ port: PORT, publicUrl: NOD_PUBLIC_URL, token: NOD_AUTH_TOKEN }),
     planOf(prefix, run, readFileSync(path.join(__dirname, "draft.ts"), "utf8")),
-    AbortSignal.timeout(DEADLINE_MS),
+    { signal: AbortSignal.timeout(DEADLINE_MS), endMs: END_MS },
   );
 }
 

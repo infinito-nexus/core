@@ -6,3 +6,10 @@ config:
   mounts:
     - service: listmonk
       target: /listmonk/config.toml
+uploads:
+  type: volume
+  name: listmonk_uploads
+  mounts:
+    - service: listmonk
+      target: /listmonk/uploads
+      when: "{{ not (lookup('objstore', 'web-app-listmonk', 'enabled') | bool) }}"

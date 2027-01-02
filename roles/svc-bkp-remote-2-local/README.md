@@ -29,6 +29,7 @@ flowchart TD
 
 - **Pull-only trust model:** the local host owns the SSH session; provider hosts never gain credentials on this side.
 - **Retry-with-backoff:** transient SSH/rsync failures retry up to twelve times across a long window before surfacing as a hard failure.
+- **Finished mark last:** the mark that tells a finished generation of the provider arrives only after all its data, so a pull that was cut off never looks complete.
 - **Snapshot-aware:** rsync `--link-dest` against the previous local snapshot deduplicates unchanged files.
 - **Schedule-coordinated:** the systemd unit is part of the global manipulation group, so it never races backup/cleanup/repair jobs on the same host.
 

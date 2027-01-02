@@ -170,11 +170,11 @@ class TestImageHealthcheckDeclared(unittest.TestCase):
                 indeterminate.append(f"{ref.role}:{ref.service} ({ref.source})")
             elif found:
                 onboard += 1
-            elif not is_deployed(ref.role, ref.service) or is_suppressed(
-                ref.role, ref.service
+            elif not is_deployed(ref.role, ref.entity) or is_suppressed(
+                ref.role, ref.entity
             ):
                 continue
-            elif not declared_healthcheck(ref.role, ref.service):
+            elif not declared_healthcheck(ref.role, ref.entity):
                 missing.append(f"{ref.role}:{ref.service} ({ref.source})")
 
         print(

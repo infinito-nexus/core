@@ -31,8 +31,9 @@ run starts (scripts/github/resolve/effective_whitelist.sh), so a typo is caught
 there rather than swallowed here.
 
 Every role the lifecycle envelope drops is named with its stage in one warning
-for both inputs (:mod:`cli.meta.ci.stages`). In a manual run a person named the
-role, so there it is an error.
+for both inputs (:mod:`cli.meta.ci.stages`), and every role that needs more
+storage than a runner offers in another one (:mod:`cli.meta.ci.storage`). In a
+manual run a person named the role, so there it is an error.
 
 ``--require-discovery`` makes those warnings errors. It is for a caller that
 deploys exactly the row it names, such as ``make swarm-zombie``: there nothing
@@ -45,7 +46,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from cli.meta.ci import matrix, query, stages
+from cli.meta.ci import matrix, query, stages, storage
 from utils.cache.applications import get_variants
 from utils.github.variant import axes, migration, network, pools, selection, vpn
 from utils.github.variant.latest import baseline_tag
@@ -302,10 +303,17 @@ def main(argv: list[str] | None = None) -> int:
             errors = planner_refusals(
                 args.whitelist, args.priority, modes=modes, lifecycles=args.lifecycles
             )
-    if dropped and (stages.manual_run() or args.require_discovery):
-        errors.append(stages.refusal(dropped, args.lifecycles))
-    elif dropped:
-        warnings.insert(0, stages.report(dropped, args.lifecycles))
+    above = storage.dropped(f"{args.priority} {args.whitelist}")
+    if stages.manual_run() or args.require_discovery:
+        if dropped:
+            errors.append(stages.refusal(dropped, args.lifecycles))
+        if above:
+            errors.append(storage.report(above))
+    else:
+        if above:
+            warnings.insert(0, storage.report(above))
+        if dropped:
+            warnings.insert(0, stages.report(dropped, args.lifecycles))
 
     undiscovered: list[str] = []
     if args.require_discovery:

@@ -27,6 +27,7 @@ block_task = _unit.block_task
 environment = _unit.environment
 
 APPLICATION_ID = "web-app-openbao"
+MARK = "mark-of-the-test"
 ROLE_DIR = PROJECT_ROOT / "roles/web-app-openbao"
 
 
@@ -85,6 +86,7 @@ def snapshot(
             OPENBAO_RAFT_SNAPSHOT_ROOT=str(scratch / "backups"),
             OPENBAO_MACHINE_ID_FILE=str(scratch / "machine-id"),
             OPENBAO_RAFT_SNAPSHOT_KEEP=str(keep),
+            OPENBAO_RAFT_SNAPSHOT_MARK=MARK,
             OPENBAO_LOCAL_CID="openbao-cid",
             WORKSPACE=WORKSPACE,
             application_id=APPLICATION_ID,
@@ -129,12 +131,14 @@ def run_cleanup(root: Path) -> str:
         "75",
         "--backups-folder-path",
         str(root / "backups"),
+        "--finished-marks",
+        MARK,
     ]
     with (
         patch.dict(sys.modules, {"psutil": fake_psutil}),
         patch.object(sys, "argv", argv),
         patch("time.time", return_value=0),
-        patch("subprocess.run", return_value=SimpleNamespace(returncode=1)),
+        patch("subprocess.run", return_value=SimpleNamespace(returncode=1, stdout=b"")),
         redirect_stdout(io.StringIO()) as out,
     ):
         runpy.run_path(str(script), run_name="__main__")
@@ -156,8 +160,8 @@ class TestTheSnapshotFollowsTheKey(unittest.TestCase):
             (version,) = versions(Path(scratch))
             self.assertRegex(version.name, r"^\d{14}-\d+$")
             self.assertTrue(version.is_dir())
-            (written,) = version.iterdir()
-            self.assertEqual(written.name, f"ws-{WORKSPACE}.snap")
+            written = version / f"ws-{WORKSPACE}.snap"
+            self.assertEqual(set(version.iterdir()), {written, version / MARK})
             self.assertEqual(
                 written.read_bytes(),  # nocheck: cache-read tempdir
                 b"raft-snapshot-bytes",

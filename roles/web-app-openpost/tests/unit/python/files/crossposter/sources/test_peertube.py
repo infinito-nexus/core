@@ -83,10 +83,32 @@ class TestPolling(unittest.TestCase):
     def test_a_long_backlog_is_read_from_its_oldest_video_and_none_is_lost(
         self,
     ) -> None:
+        seen = self._forwarded([f"2026-11-{index:03}" for index in range(250)])
+        self.assertEqual(seen, [f"video {index:03}" for index in range(250)])
+
+    def test_videos_of_one_moment_are_all_forwarded_when_a_poll_ends_among_them(
+        self,
+    ) -> None:
+        moments = [
+            f"2026-11-{19 if 19 <= index <= 24 else index:03}" for index in range(30)
+        ]
+        self.assertEqual(
+            sorted(self._forwarded(moments)),
+            [f"video {index:03}" for index in range(30)],
+        )
+
+    def _forwarded(self, moments: list[str]) -> list[str]:
+        """Args:
+            moments: the publication time of every waiting video, oldest first.
+
+        Returns:
+            The titles of the videos the source hands over, poll after poll,
+            until nothing waits.
+        """
         sample = fixture("peertube/videos.json")["data"][0]
         backlog = [
-            dict(sample, name=f"video {index:03}", publishedAt=f"2026-11-{index:03}")
-            for index in reversed(range(250))
+            dict(sample, name=f"video {index:03}", publishedAt=moment)
+            for index, moment in reversed(list(enumerate(moments)))
         ]
 
         def listing(url: str, headers: dict[str, str]) -> object:
@@ -103,4 +125,4 @@ class TestPolling(unittest.TestCase):
             while items := source.fetch(cursor):
                 seen += [item.title for item in items]
                 cursor = items[-1].cursor
-        self.assertEqual(seen, [f"video {index:03}" for index in range(250)])
+        return seen

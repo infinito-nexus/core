@@ -21,6 +21,8 @@ The primary purpose of this role is to maintain optimal backup storage by automa
 
 - **Automated Cleanup:** Executes a Python script to delete old backups.
 - **Threshold-Based Deletion:** Removes backups based on disk usage percentage.
+- **Finished Versions Stay:** Keeps the last version of every application and the newest one that carries a mark of `services.bkps.finished_marks`, so a copy that was cut off, or one in which a volume failed, never replaces the last complete one.
+- **Versions in Use Stay:** Asks lsof for open files at any depth, so a running restore keeps its version.
 - **Systemd Integration:** Configures a systemd service to run cleanup tasks.
 - **Dependency Integration:** Works in conjunction with related roles for comprehensive backup management.
 

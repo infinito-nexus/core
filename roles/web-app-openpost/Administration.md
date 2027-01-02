@@ -224,12 +224,14 @@ The log of the crossposter names a paused route and a lost account of `targets.a
 
 A paused route keeps its place.
 **Once a target is back, it forwards everything that was posted in the meantime, and in `auto` mode it publishes it.**
-To leave those posts out, give the route a new `name` and deploy before you connect the target again: a new name is a new activation.
+To leave those posts out, give the route a new `name`: a new name is a new activation.
+With a `social_set`, deploy the new name before you connect the target again.
+With `accounts`, the deploy refuses a target that is not connected, so take the route out and deploy, connect the target again, and then add the route under its new name and deploy.
 Posts that were already queued are retried up to `retry.max_attempts` and then reported as failed when their account of `targets.accounts` is not connected, or when the whole Social Set is empty; the other targets get theirs.
 A queued post for an account that left the Social Set is reported as failed at once.
 
 A Social Set may hold networks the crossposter has no text rules for, such as Discord; it skips them and names them in the log.
-On the CI rounds with the provider simulator the routes carry no token: the deploy mints read tokens on the local instances, connects the local Mastodon account and creates the empty Social Sets that the tests fill; the tests then wait two polls until the routes are active.
+On the CI rounds with the provider simulator the routes carry no token: the deploy mints read tokens on the local instances, connects the local Mastodon account and creates the empty Social Sets that the tests fill; the tests then wait until the crossposter shows that the routes are active.
 
 ### Review and auto
 
@@ -242,7 +244,7 @@ Changing the platform, the address or the account of a route counts as a new act
 So does the first start after an update from a role version that did not store the source of a route.
 A post found under `review` is delivered with the mode the route has at delivery time.
 Before you switch a route to `auto`, list the items (see [Failed deliveries](#failed-deliveries)) and wait until none is `pending`.
-Each poll costs a route one request plus one per further page of new posts (on Mastodon at most five), and on PeerTube one more per new video (at most 20 per poll, the oldest first, the rest follows with the next polls), so the default 60-second interval stays far below Mastodon's and Pixelfed's 300 requests per five minutes and PeerTube's API limit.
+Each poll costs a route one request plus one per further page of new posts (on Mastodon at most five), and on PeerTube one more per new video (20 per poll, the oldest first, and every further one published at the same moment as the 20th; the rest follows with the next polls), so the default 60-second interval stays far below Mastodon's and Pixelfed's 300 requests per five minutes and PeerTube's API limit.
 An author keeps a single post local by adding the `#nocrosspost` hashtag.
 Posts that OpenPost itself published to Mastodon are never forwarded again, so one Mastodon account can be source and target.
 Pixelfed and PeerTube do not tell which application published a post.

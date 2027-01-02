@@ -175,15 +175,20 @@ has a configured key, after the gateway container starts and before consumers
 are provisioned. It reads the actual provider key from that container and sends
 a direct provider request through the installed LiteLLM SDK, without the gateway
 router or its fallbacks. Missing keys, authentication failures, insufficient
-credit, denied access, unavailable models and rate limits fail the deploy.
-Providers without keys and mock models are excluded.
+credit, denied access and unavailable models fail the deploy. A rate limit, a
+server error and an empty answer are asked again:
+`services.litellm.validation.retries` times (2), with
+`services.litellm.validation.delay` seconds (60) before each. A server error or
+an empty answer that stays fails the deploy. A rate limit that stays, or a used
+daily quota, is a warning: the key works, the deploy names the model and goes
+on. Providers without keys and mock models are excluded.
 
 Each check requires a nonempty text answer and requests at most
 `services.litellm.validation.max_output_tokens` (512) output tokens. This allows
 reasoning models to produce visible text after their internal reasoning and
 can incur an API charge. Provider checks run concurrently in isolated Python
 processes, keeping each SDK's redirected output and logging independent.
-It uses `services.litellm.upstream_timeout` and does not retry failed requests.
+Each request uses `services.litellm.upstream_timeout`.
 Logs contain provider/model labels, HTTP status and a sanitized diagnostic;
 credentials and raw provider errors are never printed. A successful check proves
 that the key can make that model request at deploy time, not that future quota,
@@ -196,7 +201,8 @@ models do not answer. The gateway then publishes routes no deploy has proven.
 
 ## Consumer validation during setup
 
-After provisioning consumer keys and warming the initial model,
+After provisioning consumer keys and warming the initial model, unless a remote
+provider serves it,
 `tasks/utils/validate/consumers.yml` validates every registered consumer's own
 key against `/v1/models`, `/v1/chat/completions` and `/v1/messages`. Both inference
 formats are checked for each published chat-model alias, including enabled local
@@ -217,12 +223,15 @@ charges. `services.litellm.consumer_validation` configures bounded retries:
 and adapter-wrapped HTTP 5xx responses explicitly reporting a rate limit or
 cooldown are retried, and so is an HTTP 400 reporting `Engine protocol predict
 request failed: fetch failed`: LM Studio answers a lost connection to its own
-inference engine with that 400, which LiteLLM forwards as a request error. The
-validator honors numeric and HTTP-date `Retry-After`
-headers, waits at least the configured delay, and fails without an early retry
+inference engine with that 400, which LiteLLM forwards as a request error. For a
+model of a remote provider any HTTP 5xx and an answer without text are asked
+again as well; when they stay, they fail the deploy. The validator honors numeric and HTTP-date `Retry-After`
+headers, waits at least the configured delay, and gives up without an early retry
 when the requested wait exceeds `max_delay`. Recognized daily-quota exhaustion,
-authentication, credit and other permanent errors are not retried. Exhausted
-retries still fail deployment. Each result records attempts and seconds waited.
+authentication, credit and other permanent errors are not retried. A rate limit
+or a used daily quota of a remote model is a warning, and the deploy names the
+model. Every other refusal fails the deploy, and so does a rate limit of a local
+model or of the key check. Each result records attempts and seconds waited.
 Provider daily quotas remain shared across consumers; repeatedly redeploying a
 free model consumes that quota even when gateway keys are valid.
 

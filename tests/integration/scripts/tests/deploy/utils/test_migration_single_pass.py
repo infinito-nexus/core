@@ -56,8 +56,7 @@ class TestBaselineSwarmSinglePass(unittest.TestCase):
         self.assertEqual(_rounds(self.root, "deploy 0"), (1, ["deploy 0"]))
 
     def test_the_floor_release_takes_the_fixup_and_stays_valid_python(self) -> None:
-        if not stages_at(BASELINE_FLOOR, self.root):
-            self.skipTest(f"{BASELINE_FLOOR} is not fetched")
+        stages_at(BASELINE_FLOOR, self.root)
         result = checkout_fixups(self.root, COMPAT)
         self.assertEqual(result.returncode, 0, result.stderr)
         ast.parse(reread(self.root / SWARM_BENCH))

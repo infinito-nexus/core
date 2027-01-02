@@ -118,7 +118,7 @@
     {{ lookup('container_volumes', service_name) | indent(4) }}
     expose:
       - "{{ NEXTCLOUD_HPB_SIGNALING_PORT }}"
-    {{ lookup('container_extra_hosts', host_alias=NEXTCLOUD_HPB_JANUS_HOST_NETWORK) | indent(4) }}
+    {{ lookup('container_extra_hosts', host_alias=NEXTCLOUD_HPB_JANUS_HOST_NETWORK, onion_peers=NEXTCLOUD_HPB_SIGNALING_BACKEND_URLS.split(',')) | indent(4) }}
     {{ lookup('container_networks', provider_self_alias=False) | indent(4) }}
 
   {% set service_name = NEXTCLOUD_HPB_NATS_SERVICE %}

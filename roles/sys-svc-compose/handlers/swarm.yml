@@ -182,10 +182,22 @@
       --resolve-image never \
       --prune \
       --with-registry-auth \
-      "{{ application_id | entity_name }}"
+      "{{ application_id | entity_name }}" || {
+        rc=$?
+        printf '%s\n' "${REMOVED_NOTICE}" >&2
+        exit "${rc}"
+      }
   args:
     chdir: "{{ lookup('container', application_id, 'directories.instance') }}"
     executable: /bin/bash
+  environment:
+    REMOVED_NOTICE: >-
+      {{ ('[ERROR] removed for a changed deploy mode and gone until a deploy succeeds: ' ~ _swarm_removed | join(' '))
+         if _swarm_removed | length > 0 else '' }}
+  vars:
+    _swarm_removed: >-
+      {{ (_swarm_mode_reset.stdout | default('') ~ ' ' ~ _swarm_mode_reset.stderr | default(''))
+         | regex_findall('mode reset: removing (\S+)') }}
   register: swarm_deploy_result
   changed_when: true
   listen:

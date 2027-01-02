@@ -8,4 +8,4 @@ iptables-restore --wait 10 <<RULES
 -A OUTPUT ! -o lo -d ${NOD_HOST_ADDRESSES:?} -j DROP
 COMMIT
 RULES
-exec /usr/local/bin/nod-workspace-network
+exec nod-workspace-network

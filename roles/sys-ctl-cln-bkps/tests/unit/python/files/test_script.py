@@ -95,6 +95,8 @@ class TestSysCtlClnBkpsScript(unittest.TestCase):
             "75",
             "--backups-folder-path",
             backup_dir,
+            "--finished-marks",
+            "finished",
         ]
 
         out, rmtree_mock = self._run_script(
@@ -121,6 +123,8 @@ class TestSysCtlClnBkpsScript(unittest.TestCase):
             "75",
             "--backups-folder-path",
             backup_dir,
+            "--finished-marks",
+            "finished",
         ]
 
         out, rmtree_mock = self._run_script(
@@ -154,6 +158,8 @@ class TestSysCtlClnBkpsScript(unittest.TestCase):
             "75",
             "--backups-folder-path",
             backup_dir,
+            "--finished-marks",
+            "finished",
         ]
         host_path = str(Path(backup_dir) / "host1")
         versions_path = str(Path(host_path) / "app1")

@@ -84,7 +84,7 @@ SIGNALING = """  talk_signaling:
       mode: 292
     expose:
       - "<NEXTCLOUD_HPB_SIGNALING_PORT>"
-    <lookup container_extra_hosts () {'host_alias': {host_alias}}>
+    <lookup container_extra_hosts () {'host_alias': {host_alias}, 'onion_peers': ['https://next.example.org', 'http://next.example.onion']}>
     <lookup container_networks () {'provider_self_alias': False}>"""
 
 NATS = """  talk_nats:
@@ -184,6 +184,7 @@ def _render(template_text: str, *, direct: bool, mode: str, network: str) -> str
         "NEXTCLOUD_HPB_SIGNALING_ENABLED": True,
         "NEXTCLOUD_HPB_SERVICE": "talk",
         "NEXTCLOUD_HPB_SIGNALING_SERVICE": "talk_signaling",
+        "NEXTCLOUD_HPB_SIGNALING_BACKEND_URLS": "https://next.example.org,http://next.example.onion",
         "NEXTCLOUD_HPB_NATS_SERVICE": "talk_nats",
         "NEXTCLOUD_RECORDING_SERVICE": "talk_recording",
         "NEXTCLOUD_RECORDING_ENABLED": True,

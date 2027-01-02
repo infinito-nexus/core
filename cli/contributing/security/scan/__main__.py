@@ -50,14 +50,15 @@ def scanned_repository(ref: ImageRef) -> str:
 
 def resolve_digests(
     refs: Sequence[ImageRef],
-    digest_of: Callable[[str, str], str | None],
+    digest_of: Callable[[str, str, str], str | None],
     workers: int,
 ) -> tuple[dict[str, list[ImageRef]], dict[str, str], list[str]]:
     """Group the pinned images by the digest their repository serves.
 
     Args:
-        refs: the pinned images.
-        digest_of: ``(repository, tag) -> digest``.
+        refs: the pinned images; one that a single architecture pulls is
+            asked for on that architecture, every other on ``ARCHITECTURE``.
+        digest_of: ``(repository, tag, architecture) -> digest``.
         workers: parallel registry requests.
 
     Returns:
@@ -67,7 +68,9 @@ def resolve_digests(
     with ThreadPoolExecutor(max_workers=workers) as pool:
         digests = list(
             pool.map(
-                lambda pair: digest_of(pair[0], pair[1].version),
+                lambda pair: digest_of(
+                    pair[0], pair[1].version, pair[1].architecture or ARCHITECTURE
+                ),
                 zip(repositories, refs, strict=True),
             )
         )
@@ -239,6 +242,7 @@ def scan_tree(
                 json.loads(read_text(str(path)))
                 for path in p.sbom_paths(layout, target)
             )
+            cdx = p.without_packages(cdx, config.skipped_packages)
             (layout.work / f"{target.key}.osv.cdx.json").write_text(
                 json.dumps(p.osv_sbom(cdx, syft)),
                 encoding="utf-8",
@@ -335,6 +339,7 @@ def scan_config(p: ModuleType, workers: int):
             "mem_limit": None,
             "db_update": True,
             "trivy_unmatched_os": services["trivy"]["unmatched_os"],
+            "skipped_packages": runtime["skipped_packages"],
             "osv_db_max_age_hours": services["osv"]["db_max_age_hours"],
         }
     )
@@ -364,8 +369,8 @@ def main(argv=None) -> int:
     )
     grouped, sources, errors = resolve_digests(
         refs,
-        lambda image, tag: image_platform_digest(
-            image, tag, os_name=OS_NAME, architecture=ARCHITECTURE
+        lambda image, tag, architecture: image_platform_digest(
+            image, tag, os_name=OS_NAME, architecture=architecture
         ),
         config.workers,
     )

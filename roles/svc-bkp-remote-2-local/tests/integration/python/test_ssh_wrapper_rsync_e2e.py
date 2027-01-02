@@ -14,6 +14,7 @@ instead of only in a swarm deploy.
 
 from __future__ import annotations
 
+import importlib
 import os
 import shutil
 import stat
@@ -21,6 +22,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from jinja2 import Template, select_autoescape
 
@@ -34,8 +36,13 @@ WRAPPER_TEMPLATE = (
 SENDER_SCRIPT = (
     PROJECT_ROOT / "roles" / "user-backup" / "files" / "shell" / "rsync_sender.sh"
 )
+FORCED_COMMAND = Path(__file__).parent / "fixtures" / "forced_command.sh"
 BACKUP_TYPE = "backup-docker-to-local"
 VERSION = "20260101000000"
+
+pull = importlib.import_module(
+    "roles.svc-bkp-remote-2-local.files.python.pull_specific_host"
+)
 
 
 def _executable(path: Path) -> None:
@@ -145,6 +152,30 @@ class TestSshWrapperRsyncE2E(unittest.TestCase):
         f2 = dest / "data" / "file2.txt"
         self.assertEqual(f1.read_text(), "hello-backup")  # nocheck: cache-read
         self.assertEqual(f2.read_text(), "second")  # nocheck: cache-read
+
+    def test_the_marks_of_a_generation_pass_the_wrapper(self) -> None:
+        (self.version_dir / "manifest.json").write_text("{}")
+        (self.bindir / "ssh").symlink_to(FORCED_COMMAND)
+        dest = self.work / "pulled"
+        dest.mkdir()
+        (dest / "own-mark").write_text("stale")
+        environment = {
+            "PATH": f"{self.bindir}{os.pathsep}{os.environ['PATH']}",
+            "WRAPPER": str(self.wrapper),
+            "WRAPPER_BIN": str(self.bindir),
+        }
+        with patch.dict(os.environ, environment), patch("time.sleep"):
+            pull.pull_generation(
+                f"backup@fakehost:{self.version_dir}/",
+                str(dest),
+                "",
+                ["own-mark", "manifest.json"],
+                "the test",
+            )
+        self.assertEqual(
+            sorted(entry.name for entry in dest.iterdir()), ["data", "manifest.json"]
+        )
+        self.assertTrue((dest / "data" / "file1.txt").is_file())
 
     def test_version_directory_listing(self) -> None:
         listing = self._run_wrapper(

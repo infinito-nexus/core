@@ -194,7 +194,7 @@
       ansible.builtin.shell: >
         sh -s -- {{ OPENBAO_RAFT_SNAPSHOT_ROOT | quote }} {{ OPENBAO_MACHINE_ID_FILE | quote }}
         {{ application_id | quote }} {{ OPENBAO_LOCAL_CID | quote }} {{ WORKSPACE | quote }}
-        {{ OPENBAO_RAFT_SNAPSHOT_KEEP | int }}
+        {{ OPENBAO_RAFT_SNAPSHOT_KEEP | int }} {{ OPENBAO_RAFT_SNAPSHOT_MARK | quote }}
       args:
         stdin: "{{ lookup('file', 'shell/write-raft-snapshot.sh') }}"
       register: openbao_workspace_snapshot

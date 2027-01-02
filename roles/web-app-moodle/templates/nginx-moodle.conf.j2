@@ -4,7 +4,9 @@
 
 server {
     listen {{ MOODLE_NGINX_PORT }};
+{% if NETWORK_KERNEL_IPV6 | bool %}
     listen [::]:{{ MOODLE_NGINX_PORT }};
+{% endif %}
 
     server_name _;
     root {{ MOODLE_WEBROOT_DIR }};

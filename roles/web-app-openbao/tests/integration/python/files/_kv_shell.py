@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import subprocess
@@ -9,6 +10,10 @@ from pathlib import Path
 from utils.cache.files import read_text
 
 from . import PROJECT_ROOT
+
+without_login = importlib.import_module(
+    "roles.web-app-openbao.tests.integration.python._shell_environ"
+).without_login
 
 SHELL = PROJECT_ROOT / "roles/web-app-openbao/files/shell"
 FAKE_BAO = (
@@ -41,7 +46,7 @@ def run(
             capture_output=True,
             check=False,
             env={
-                **{k: v for k, v in os.environ.items() if k != "BAO_TOKEN"},
+                **without_login(),
                 "PATH": f"{scratch}{os.pathsep}{os.environ['PATH']}",
                 "FAKE_KV": answer,
                 "FAKE_BAO_CALLS": str(calls),

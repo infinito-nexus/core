@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import shlex
-import stat
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -16,26 +16,8 @@ from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE_DIR = PROJECT_ROOT / "roles" / "web-app-gitea"
 SECRET = "s3cr3t-Value-0123456789"
-CONTAINER_STUB = """#!/bin/sh
-shift
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -i) shift ;;
-    -e|--user) shift 2 ;;
-    *) break ;;
-  esac
-done
-shift
-if [ "$1" = sh ] && [ "$2" = -lc ]; then
-  exec sh -c "$3"
-fi
-exec "$@"
-"""
-GITEA_STUB = """#!/bin/sh
-printf '%s\\n' "$@" > "$RECORD_DIR/argv"
-printf '%s\\n' "$GITEA_LDAP_BIND_PASSWORD" > "$RECORD_DIR/ldap_env"
-printf '%s\\n' "$GITEA_OIDC_CLIENT_SECRET" > "$RECORD_DIR/oidc_env"
-"""
+FIXTURES = Path(__file__).parent / "fixtures"
+STAND_INS = {"container": "auth_container.sh", "gitea": "gitea.sh"}
 
 
 class Anything(dict):
@@ -72,7 +54,8 @@ def _run_task(path: Path, name_part: str, variables: dict, secret: str) -> dict:
         secret: the credential the task's stdin carries.
 
     Returns:
-        The recorded ``argv`` lines of gitea and the two secret env values.
+        The recorded ``argv`` lines of gitea and of the container command and the
+        two secret env values.
     """
     role_vars = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_VARS_MAIN)))
     env = _jinja()
@@ -92,10 +75,9 @@ def _run_task(path: Path, name_part: str, variables: dict, secret: str) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         bin_dir = Path(tmp) / "bin"
         bin_dir.mkdir()
-        for name, body in (("container", CONTAINER_STUB), ("gitea", GITEA_STUB)):
-            stub = bin_dir / name
-            stub.write_text(body)
-            stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
+        for name, fixture in STAND_INS.items():
+            shutil.copy(FIXTURES / fixture, bin_dir / name)
+            (bin_dir / name).chmod(0o755)
         result = subprocess.run(
             ["/bin/sh", "-c", command],
             input=secret + "\n",
@@ -111,6 +93,7 @@ def _run_task(path: Path, name_part: str, variables: dict, secret: str) -> dict:
             raise AssertionError(result.stderr)
         return {
             "argv": _recorded(tmp, "argv").splitlines(),
+            "container_argv": _recorded(tmp, "container_argv").splitlines(),
             "ldap_env": _recorded(tmp, "ldap_env").strip(),
             "oidc_env": _recorded(tmp, "oidc_env").strip(),
         }
@@ -119,7 +102,8 @@ def _run_task(path: Path, name_part: str, variables: dict, secret: str) -> dict:
 class TestAuthSecretsStayOffTheGiteaArgv(unittest.TestCase):
     def _assert_secret_in_env_only(self, run: dict, env_key: str) -> None:
         self.assertEqual(SECRET, run[env_key])
-        for arg in run["argv"]:
+        self.assertEqual("exec", run["container_argv"][0])
+        for arg in run["argv"] + run["container_argv"]:
             self.assertNotIn(SECRET, arg)
         self.assertNotIn("--bind-password", run["argv"])
         self.assertNotIn("--secret", run["argv"])

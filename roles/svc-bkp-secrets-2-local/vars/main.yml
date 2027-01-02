@@ -3,6 +3,7 @@ application_id: svc-bkp-secrets-2-local
 system_service_id: "{{ application_id }}"
 
 BKP_SECRETS_2_LOCAL_REPO_NAME: backup-secrets-to-local
+BKP_SECRETS_2_LOCAL_MARK: "{{ lookup('config', 'sys-ctl-cln-bkps', 'services.bkps.finished_marks.own') }}"
 
 BKP_SECRETS_2_LOCAL_SOURCES:
   - "secrets={{ DIR_SECRETS }}"

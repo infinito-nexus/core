@@ -35,6 +35,7 @@ class TestPipeline(TestCase):
             "workers",
             "mem_limit",
             "db_update",
+            "skipped_packages",
         )
         config = pipeline.pipeline().scan_config(
             {

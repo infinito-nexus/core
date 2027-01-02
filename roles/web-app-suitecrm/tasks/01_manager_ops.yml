@@ -110,6 +110,20 @@
     suitecrm_signin_log_hooks.rc != 0
     or suitecrm_signin_log_hooks.stdout is not search('\[(UN)?CHANGED\]')
 
+- name: "🧙 Let accounts start with a finished login wizard"
+  ansible.builtin.shell:
+    cmd: >-
+      container exec -i --user {{ SUITECRM_WEB_USER }} -e SUITECRM_DEFAULT_TIMEZONE
+      {{ SUITECRM_CONTAINER_ADDRESS }} php
+    stdin: "{{ lookup('file', 'php/user_defaults.php') }}"
+  environment:
+    SUITECRM_DEFAULT_TIMEZONE: "{{ HOST_TIMEZONE }}"
+  register: suitecrm_user_defaults
+  changed_when: suitecrm_user_defaults.stdout is search('\[CHANGED\]')
+  failed_when: >-
+    suitecrm_user_defaults.rc != 0
+    or suitecrm_user_defaults.stdout is not search('\[(UN)?CHANGED\]')
+
 - name: "🔎 List SuiteCRM log paths the web user cannot write"
   shell: >
     container exec --user {{ SUITECRM_WEB_USER }} {{ SUITECRM_CONTAINER_ADDRESS }}

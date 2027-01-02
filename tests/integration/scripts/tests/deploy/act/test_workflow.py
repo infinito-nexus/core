@@ -259,6 +259,44 @@ def container_options(argv: list[str]) -> str:
     return option(argv, "--container-options")[0]
 
 
+class TestRunnerLabels(unittest.TestCase):
+    def test_every_label_a_job_may_ask_for_runs_the_platform_image(self) -> None:
+        labels = {"amd64": "ubuntu-98.04", "arm64": "ubuntu-98.10-arm"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = root / "scripts" / "tests" / "deploy" / "act"
+            script.parent.mkdir(parents=True)
+            script.symlink_to(SCRIPT.parent)
+            table = root / "utils" / "github" / "variant" / "pools.py"
+            table.parent.mkdir(parents=True)
+            table.write_text(f"RUNNERS = {json.dumps(labels)}\n")
+            workflow = root / ".github" / "workflows" / "build.yml"
+            workflow.parent.mkdir(parents=True)
+            workflow.write_text("jobs:\n  build:\n    runs-on: ubuntu-99.04-arm\n")
+            image = upstream_ref()
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            for name in ("act", "docker"):
+                shutil.copy(FIXTURES / f"{name}.sh", bin_dir / name)
+            shutil.copy(PYTHON_STUB, bin_dir / "python-stub")
+            env = stub_env(bin_dir, "", None, "", frontend=True)
+            env[DB_ENV] = str(root / DB_PATH)
+            Path(env["EVENT_LOG"]).touch()
+            subprocess.run(
+                ["bash", str(script / SCRIPT.name)],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            argv = Path(env["STUB_LOG"]).read_text()  # nocheck: cache-read  stub log
+        self.assertEqual(
+            {f"{name}={image}" for name in (*labels.values(), "ubuntu-99.04-arm")}
+            | {f"ubuntu-latest={image}"},
+            set(option(argv.split("\0"), "-P")),
+        )
+
+
 class TestActSharedPipCache(unittest.TestCase):
     def test_the_job_containers_share_the_hosts_pip_cache(self) -> None:
         argv = act_argv("disable=css", shared_cache=SHARED_PATH)

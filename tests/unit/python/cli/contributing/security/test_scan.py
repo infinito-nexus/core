@@ -32,15 +32,33 @@ def _ref(role, service, name="library/php", version="8.4.26-cli"):
 
 
 class TestResolveDigests(TestCase):
-    def _resolve(self, refs, digests):
+    def _resolve_on(self, refs, digest_of):
         with mock.patch.object(
             scan_main,
             "mirror_image",
             side_effect=lambda image: f"ghcr.io/o/r/mirror/{image}",
         ):
-            return scan_main.resolve_digests(
-                refs, lambda image, tag: digests.get(f"{image}:{tag}"), 2
-            )
+            return scan_main.resolve_digests(refs, digest_of, 2)
+
+    def _resolve(self, refs, digests):
+        return self._resolve_on(
+            refs, lambda image, tag, _architecture: digests.get(f"{image}:{tag}")
+        )
+
+    def test_an_image_of_one_architecture_is_scanned_on_it(self):
+        served = {
+            ("8.4.26-arm64", "arm64"): "sha256:arm",
+            ("8.4.26-cli", "amd64"): "sha256:amd",
+            ("8.4.26-cli", "arm64"): "sha256:other",
+        }
+        arm = replace(
+            _ref("svc-ai-a", "a", version="8.4.26-arm64"), architecture="arm64"
+        )
+        grouped, _sources, errors = self._resolve_on(
+            [arm, _ref("web-app-b", "b")],
+            lambda _image, tag, architecture: served.get((tag, architecture)),
+        )
+        self.assertEqual((sorted(grouped), errors), (["sha256:amd", "sha256:arm"], []))
 
     def test_role_services_pinning_one_digest_share_a_target(self):
         refs = [_ref("web-app-a", "a"), _ref("web-app-b", "b")]
@@ -74,7 +92,7 @@ class TestResolveDigests(TestCase):
             self.assertRaises(SystemExit),
         ):
             scan_main.resolve_digests(
-                [_ref("web-app-a", "a")], lambda image, tag: None, 1
+                [_ref("web-app-a", "a")], lambda image, tag, architecture: None, 1
             )
 
 
@@ -403,6 +421,20 @@ class TestScanTree(TestCase):
         )
         self.assertEqual([c["name"] for c in written["components"]], ["wheel"])
 
+    def test_osv_scans_without_the_kernel_headers(self):
+        cyclonedx = {
+            "components": [
+                {"name": name, "purl": f"pkg:deb/debian/{name}@6.12?upstream=linux"}
+                for name in ("linux-libc-dev", "linux-image-amd64")
+            ]
+        }
+        _, written = self._scan_tree_with_osv_input(
+            cyclonedx, scan_main.scan_config(P, 1), {}
+        )
+        self.assertEqual(
+            [c["name"] for c in written["components"]], ["linux-image-amd64"]
+        )
+
     def test_a_cached_sbom_is_not_rebuilt(self):
         calls = self._scan_tree({"components": []}, scan_main.scan_config(P, 1))
         self.assertFalse(
@@ -424,6 +456,7 @@ class TestScanTree(TestCase):
                     {"name": "centos", "version": "10", "until": "9999-12-31"}
                 ],
                 "osv_db_max_age_hours": 6,
+                "skipped_packages": [],
             }
         )
         cyclonedx = {

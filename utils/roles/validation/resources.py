@@ -3,12 +3,13 @@ from __future__ import annotations
 import contextlib
 from typing import TYPE_CHECKING, Any
 
-from humanfriendly import parse_size
+from humanfriendly import InvalidSize, format_size, parse_size
 
 from utils.annotations.message import warning
 from utils.cache.yaml import load_yaml_any
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.roles.meta_lookup import get_role_min_storage
 
 from . import PROJECT_ROOT
 
@@ -36,10 +37,38 @@ def _load_yaml_file(path: Path) -> dict:
 
 
 def _parse_storage_to_gb(value: Any) -> float:
-    if isinstance(value, (int, float)):
-        return float(value)
-    size_bytes = parse_size(str(value))
-    return size_bytes / (1000**3)
+    return parse_size(str(value)) / (1000**3)
+
+
+def _readable(size: object) -> str:
+    try:
+        return format_size(parse_size(str(size)))
+    except InvalidSize:
+        return repr(size)
+
+
+def dropped_by_storage(
+    role_names: Iterable[str], required_storage: str
+) -> dict[str, str]:
+    """
+    Args:
+        role_names: role names a caller asks for.
+        required_storage: the storage one runner offers.
+
+    Returns:
+        role name -> declared ``min_storage`` of every role that
+        :func:`filter_roles_by_min_storage` drops for it, in the order given.
+    """
+    names = list(dict.fromkeys(role_names))
+    kept = filter_roles_by_min_storage(
+        role_names=names, required_storage=required_storage
+    )
+    declared = {
+        name: get_role_min_storage(_roles_root() / name, role_name=name)
+        for name in names
+        if name not in kept
+    }
+    return {name: _readable(size) for name, size in declared.items() if size}
 
 
 def filter_roles_by_min_storage(

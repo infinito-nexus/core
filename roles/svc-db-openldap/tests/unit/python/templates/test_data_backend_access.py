@@ -29,12 +29,13 @@ def rules() -> list[tuple[str, list[tuple[str, str]]]]:
     )
     parsed = []
     for line in rendered.splitlines():
-        match = re.match(r"olcAccess: \{\d+\}to (\S+) (.*)$", line)
+        match = re.match(r"olcAccess: \{(\d+)\}to (\S+) (.*)$", line)
         if not match:
             continue
-        grants = re.findall(r'by (\S+?(?:="[^"]*")?) (\w+)', match.group(2))
-        parsed.append((match.group(1), grants))
-    return parsed
+        grants = re.findall(r'by (\S+?(?:="[^"]*")?) (\w+)', match.group(3))
+        parsed.append((int(match.group(1)), match.group(2), grants))
+    in_order = sorted(parsed, key=lambda rule: rule[0])
+    return [(target, grants) for _, target, grants in in_order]
 
 
 def access(target: str, who: str) -> int:
@@ -44,7 +45,8 @@ def access(target: str, who: str) -> int:
         who: "anonymous", "users", "bind", "editor" or "self".
 
     Returns:
-        The RANK of the first matching clause of the first rule on target.
+        The RANK of the first matching clause of the first rule that covers
+        target. A rule for everything covers every target.
     """
     clauses = {
         "anonymous": {"anonymous", "*"},
@@ -54,11 +56,12 @@ def access(target: str, who: str) -> int:
         "self": {"self", "users", "*"},
     }[who]
     for rule_target, grants in rules():
-        if rule_target != target:
+        if rule_target not in (target, "*"):
             continue
         for clause, level in grants:
             if clause in clauses:
                 return RANK[level]
+        return 0
     return 0
 
 

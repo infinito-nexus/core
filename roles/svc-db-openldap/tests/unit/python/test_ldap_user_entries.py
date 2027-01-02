@@ -103,6 +103,36 @@ class TestLdapUserEntries(unittest.TestCase):
         )
         self.assertEqual(entries[1]["attributes"]["cn"], "Bob B.")
 
+    def test_every_two_users_with_one_name_are_found_once(self):
+        users = {
+            key: {**USERS["alice"], "username": username, "email": email}
+            for key, username, email in (
+                ("alice", "alice", "alice@example.org"),
+                ("bob", "Alice", "ALICE@example.org"),
+                ("carol", "alice@example.org", "carol@example.org"),
+                ("dave", "dave@example.org", "dave@example.org"),
+            )
+        }
+        self.assertEqual(
+            self.m.openldap_shared_identifiers(users),
+            [["alice", "bob"], ["alice", "carol"]],
+        )
+        self.assertEqual(self.m.openldap_shared_identifiers(USERS), [])
+
+    def test_two_users_without_an_address_share_no_name(self):
+        users = {
+            key: {**USERS["alice"], "username": key, "email": ""}
+            for key in ("alice", "bob")
+        }
+        self.assertEqual(self.m.openldap_shared_identifiers(users), [])
+
+    def test_a_record_with_gaps_is_named_before_the_names_are_compared(self):
+        users = {**USERS, "sld": {"password": "s3cret-value"}}
+        with self.assertRaises(AnsibleFilterError) as ctx:
+            self.m.openldap_shared_identifiers(users)
+        self.assertIn("user 'sld' lacks username", str(ctx.exception))
+        self.assertNotIn("s3cret-value", str(ctx.exception))
+
     def test_a_user_keyed_apart_from_its_username_gets_one_uid_named_dn(self):
         users = {
             "platform_administrator": {**USERS["alice"], "username": "platformadmin"}

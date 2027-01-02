@@ -8,6 +8,7 @@ const env = {
   adminEmail: decodeDotenvQuotedValue(process.env.ADMIN_EMAIL || ""),
   appBaseUrl: normalizeBaseUrl(process.env.APP_BASE_URL || ""),
   canonicalDomain: decodeDotenvQuotedValue(process.env.CANONICAL_DOMAIN || ""),
+  n8nConnected: decodeDotenvQuotedValue(process.env.NOD_N8N_CONNECTED || ""),
   oidcIssuerUrl: normalizeBaseUrl(process.env.OIDC_ISSUER_URL || ""),
   ownerUsername: decodeDotenvQuotedValue(process.env.NOD_OWNER_USERNAME || ""),
   platformDomain: decodeDotenvQuotedValue(process.env.PLATFORM_DOMAIN || ""),

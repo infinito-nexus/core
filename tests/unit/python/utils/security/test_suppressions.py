@@ -1,4 +1,4 @@
-# covers: utils/cache/yaml.py utils/security/suppressions.py
+# covers: utils/cache/yaml.py utils/docker/image/discovery.py utils/security/suppressions.py
 from __future__ import annotations
 
 import datetime as dt
@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import TestCase, main
 
 from utils.cache.yaml import load_yaml_str
+from utils.docker.image.discovery import image_blocks
 from utils.security.suppressions import (
     Suppression,
     SuppressionError,
@@ -192,6 +193,24 @@ class TestServiceSuppressions(TestCase):
             "db": {"image": "postgres"},
         }
         self.assertEqual(list(service_suppressions(services, "role")), ["app"])
+
+    def test_an_image_below_a_service_carries_its_own(self):
+        entry = {"id": "CVE-2026-1001", "until": "2026-12-31"}
+        services = {
+            "cache": {
+                "image": "registry",
+                "version": "3",
+                "proxy": {
+                    "image": "proxy",
+                    "version": "0.8.0",
+                    "security": {"suppressions": [entry]},
+                },
+            }
+        }
+        owners = [name for name, _ in image_blocks(services)]
+        found = service_suppressions(services, "role")
+        self.assertEqual(owners, ["cache", "cache.proxy"])
+        self.assertEqual(found, {"cache.proxy": parse_entries([entry], "role")})
 
     def test_security_without_suppressions_is_rejected(self):
         with self.assertRaisesRegex(

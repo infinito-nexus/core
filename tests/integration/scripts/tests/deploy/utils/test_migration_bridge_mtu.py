@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import importlib.util
-import subprocess
 import tempfile
 import unittest
 import unittest.mock
@@ -16,7 +15,14 @@ from utils.cache.yaml import load_yaml_str
 from utils.github.variant.baseline import BASELINE_FLOOR
 from utils.networks.render import BRIDGE_MTU_OPTION
 
-from ._migration_helpers import COMPAT, checkout_fixups, placed, reread, stages_here
+from ._migration_helpers import (
+    COMPAT,
+    checkout_fixups,
+    placed,
+    release_file,
+    reread,
+    stages_here,
+)
 
 NETWORKS = Path("plugins/lookup/compose_networks.py")
 CREATE = Path("roles/sys-svc-compose/tasks/utils/network/create.yml")
@@ -24,24 +30,6 @@ CREATE_BRIDGE = CREATE.parent / "create/bridge.yml"
 MTU = "com.docker.network.driver.mtu={{ SYS_DOCKER_DAEMONM_MTU | default(1500) }}"
 BRIDGE = "networks:\n  default:\n    name: openbao\n    driver: bridge\n"
 OVERLAY = "networks:\n  default:\n    name: openbao\n    driver: overlay\n"
-
-
-def _released(ref: str, path: Path = NETWORKS) -> str | None:
-    """Args:
-        ref: the release tag to read from.
-        path: the file to read.
-
-    Returns:
-        The file at that release, or None when the tag is not fetched.
-    """
-    shown = subprocess.run(
-        ["git", "show", f"{ref}:{path.as_posix()}"],
-        cwd=PROJECT_ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return shown.stdout if shown.returncode == 0 else None
 
 
 def _fixed(text: str, path: Path = NETWORKS) -> str:
@@ -106,15 +94,9 @@ def _default_network(source: str, rendered: str, mtu: int | None) -> dict:
 
 
 class TestBaselineBridgeMtu(unittest.TestCase):
-    def _baseline(self, ref: str) -> str:
-        text = _released(ref)
-        if text is None:
-            self.skipTest(f"{ref} is not fetched")
-        return text
-
     def test_the_baseline_network_carries_the_nested_daemons_mtu(self) -> None:
         for ref in (BASELINE_FLOOR, "v17.0.0"):
-            released = self._baseline(ref)
+            released = release_file(ref, NETWORKS)
             with self.subTest(ref=ref):
                 self.assertNotIn(
                     "driver_opts", _default_network(released, BRIDGE, 1450)
@@ -125,7 +107,7 @@ class TestBaselineBridgeMtu(unittest.TestCase):
                 )
 
     def test_a_bare_host_and_an_overlay_stay_as_released(self) -> None:
-        fixed = _fixed(self._baseline("v17.0.0"))
+        fixed = _fixed(release_file("v17.0.0", NETWORKS))
         for rendered, mtu in ((BRIDGE, None), (OVERLAY, 1450)):
             with self.subTest(rendered=rendered, mtu=mtu):
                 self.assertNotIn("driver_opts", _default_network(fixed, rendered, mtu))
@@ -136,9 +118,7 @@ class TestBaselineBridgeMtu(unittest.TestCase):
 
     def test_a_bridge_a_task_creates_carries_the_nested_daemons_mtu(self) -> None:
         for ref, path in ((BASELINE_FLOOR, CREATE), ("v17.0.0", CREATE_BRIDGE)):
-            released = _released(ref, path)
-            if released is None:
-                self.skipTest(f"{ref} is not fetched")
+            released = release_file(ref, path)
             with self.subTest(ref=ref):
                 before, after = _creates(released), _creates(_fixed(released, path))
                 *arguments, name = before.pop("bridge")

@@ -35,17 +35,22 @@
   ansible.builtin.shell:
     cmd: |
       set -euo pipefail
-      container exec -i \
+      IFS= read -r ZAMMAD_SSO_DIRECTORY_USERS && : "${ZAMMAD_SSO_DIRECTORY_USERS:?arrived empty on stdin}" && export ZAMMAD_SSO_DIRECTORY_USERS && container exec -i \
         -e ZAMMAD_SSO_DIRECTORY_USERS \
         {{ ZAMMAD_RAILS_CONTAINER_ADDRESS }} \
         bundle exec rails r -
-    stdin: "{{ lookup('file', 'ruby/apply/sso_authorizations.rb') }}"
-  environment:
-    ZAMMAD_SSO_DIRECTORY_USERS: "{{ keycloak_directory_users | to_json }}"
+    stdin: |-
+      {{ keycloak_directory_users[zammad_sso_first:zammad_sso_first + ZAMMAD_SSO_LINK_BATCH_SIZE] | to_json }}
+      {{ lookup('file', 'ruby/apply/sso_authorizations.rb') }}
+  loop: "{{ range(0, [keycloak_directory_users | length, 1] | max, ZAMMAD_SSO_LINK_BATCH_SIZE) | list }}"
+  loop_control:
+    loop_var: zammad_sso_first
   register: zammad_sso_authorizations
   changed_when: zammad_sso_authorizations.stdout_lines | last == 'changed'
 
 - name: "📋 Report the accounts left unbound"
   ansible.builtin.debug:
-    msg: "{{ zammad_sso_authorizations.stdout_lines | select('match', '^skipped ') | list }}"
-  when: zammad_sso_authorizations.stdout_lines | select('match', '^skipped ') | list | length > 0
+    msg: "{{ zammad_sso_unbound }}"
+  vars:
+    zammad_sso_unbound: "{{ zammad_sso_authorizations.results | map(attribute='stdout_lines') | flatten | select('match', '^skipped ') | list }}"
+  when: zammad_sso_unbound | length > 0

@@ -9,12 +9,16 @@
       got '{{ PIXELFED_CADDY_ACCESS_LOG_HOST }}'
     quiet: true
 
-- name: "🧹 Stage the Caddy access log filter that drops tokens and the Referer"
+- name: "🧹 Stage the Caddy access log filter and the start hook that links the media"
   ansible.builtin.include_tasks:
     file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
   vars:
     role_templates:
       - src: "{{ lookup('path_absolute', 'roles/web-app-pixelfed/files/caddy/access-log.caddyfile') }}"
         dest: "{{ PIXELFED_CADDY_ACCESS_LOG_HOST }}"
+        mode: "0644"
+        notify: []
+      - src: "{{ lookup('path_absolute', 'roles/web-app-pixelfed/files/shell/link_media.sh') }}"
+        dest: "{{ PIXELFED_LINK_MEDIA_HOST }}"
         mode: "0644"
         notify: []

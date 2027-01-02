@@ -7,8 +7,9 @@ const fs = require("node:fs");
  *
  * @param {string} file JSON file inside the broker's volume
  * @returns {{get: function(string): (object|null), set: function(string, object): void, delete: function(string): void, ownerOf: function(string): (string|null)}}
- *   get returns {handle, did, appPasswordEnc} or null; set and delete write
- *   the file through a rename; ownerOf names the username that holds a handle
+ *   get returns {handle, did, appPasswordEnc} or null, with a did of null while
+ *   the PDS has not confirmed the account; set and delete write the file through
+ *   a rename; ownerOf names the username that holds a handle
  */
 function openStore(file) {
   const entries = new Map(

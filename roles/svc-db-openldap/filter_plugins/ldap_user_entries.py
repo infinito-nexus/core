@@ -43,6 +43,29 @@ def _require_entry_fields(users):
             )
 
 
+def openldap_shared_identifiers(users):
+    """Args:
+        users: mapping of user key to user record, as directory_users.
+
+    Returns:
+        One sorted pair of user keys per two users of whom one username or
+        address, compared without case as the directory does, names both.
+
+    Raises:
+        AnsibleFilterError: a record lacks a field its entry is built from.
+    """
+    _require_entry_fields(users)
+    holders = {}
+    pairs = set()
+    for key, user in users.items():
+        names = (user.get(name) for name in ("username", "email"))
+        for identifier in {name.casefold() for name in names if name}:
+            holder = holders.setdefault(identifier, key)
+            if holder != key:
+                pairs.add(tuple(sorted((holder, key))))
+    return [list(pair) for pair in sorted(pairs)]
+
+
 def openldap_user_entries(users, id_attribute, users_dn, structural):
     """Return the ldap_entries entries that create the inventory users.
 
@@ -420,6 +443,7 @@ def ldap_dn_entries(dns, attributes):
 class FilterModule:
     def filters(self):
         return {
+            "openldap_shared_identifiers": openldap_shared_identifiers,
             "openldap_user_entries": openldap_user_entries,
             "openldap_user_class_entries": openldap_user_class_entries,
             "openldap_user_mail_entries": openldap_user_mail_entries,

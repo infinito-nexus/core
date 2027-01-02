@@ -403,6 +403,7 @@ def _config(**overrides):
         "db_update": True,
         "trivy_unmatched_os": [],
         "osv_db_max_age_hours": 6,
+        "skipped_packages": ["linux-libc-dev"],
     }
     raw.update(overrides)
     return SCRIPT.scan_config(raw)
@@ -639,6 +640,14 @@ class TestScanConfig(TestCase):
         with self.assertRaisesRegex(SCRIPT.ConfigError, "fixed_only"):
             _config(fixed_only="True")
 
+    def test_skipped_packages_that_are_no_list_of_names_are_rejected(self):
+        for packages in ("linux-libc-dev", [""], [1], None):
+            with (
+                self.subTest(packages=packages),
+                self.assertRaisesRegex(SCRIPT.ConfigError, "skipped_packages"),
+            ):
+                _config(skipped_packages=packages)
+
     def test_zero_workers_are_rejected(self):
         with self.assertRaisesRegex(SCRIPT.ConfigError, "workers"):
             _config(workers=0)
@@ -652,7 +661,7 @@ class TestScanConfig(TestCase):
                 _config(cpus=cpus)
 
     def test_a_missing_key_is_named_with_where_to_set_it(self):
-        for key in ("cpus", "mem_limit", "osv_db_max_age_hours"):
+        for key in ("cpus", "mem_limit", "osv_db_max_age_hours", "skipped_packages"):
             raw = {
                 "targets": ["host"],
                 "engines": ["grype"],
@@ -664,6 +673,7 @@ class TestScanConfig(TestCase):
                 "db_update": True,
                 "trivy_unmatched_os": [],
                 "osv_db_max_age_hours": 6,
+                "skipped_packages": [],
             }
             del raw[key]
             with (
@@ -1110,6 +1120,95 @@ class TestThreshold(TestCase):
     def test_an_unmapped_severity_is_below_the_threshold(self):
         self.assertIsNone(SCRIPT.threshold(_finding(severity="MEDIUM"), _config()))
 
+    def test_a_package_that_only_holds_headers_is_not_reported(self):
+        config = _config(skipped_packages=["linux-libc-dev"])
+        self.assertEqual(
+            [
+                SCRIPT.threshold(_finding(package=name), config)
+                for name in ("linux-libc-dev", "linux-image-amd64")
+            ],
+            [None, "warn"],
+        )
+
+
+class TestUnversionedProgram(TestCase):
+    IMAGE = "ghcr.io/o/r/mirror/quay.io/oauth2-proxy/oauth2-proxy:v7.15.6"
+
+    def _reported(self, image, **fields):
+        owner = ("keycloak", "sso_proxy")
+        target = SCRIPT.Target(
+            "img",
+            "container",
+            "sha256:img",
+            image,
+            (owner,),
+            ((owner, SCRIPT.image_tag(image)),),
+        )
+        finding = {
+            "package": "github.com/oauth2-proxy/oauth2-proxy/v7",
+            "installed": "UNKNOWN",
+            "fixed": "7.11.0",
+            **fields,
+        }
+        return bool(
+            SCRIPT.verdicts(
+                [_finding(target="img", **finding)],
+                {"img": target},
+                _config(),
+                _suppressions(),
+                TODAY,
+            )
+        )
+
+    def test_a_tag_past_every_fix_refutes_the_finding(self):
+        for fixed in ("7.11.0", "7.15.6", "6.9.2, 7.13.0", "7.2.3+incompatible"):
+            with self.subTest(fixed=fixed):
+                self.assertFalse(self._reported(self.IMAGE, fixed=fixed))
+
+    def test_a_tag_before_one_fix_keeps_the_finding(self):
+        for fixed in ("7.15.7", "7.11.0, 8.0.0"):
+            with self.subTest(fixed=fixed):
+                self.assertTrue(self._reported(self.IMAGE, fixed=fixed))
+
+    def test_a_security_build_of_the_same_release_keeps_the_finding(self):
+        for fixed, reported in (
+            ("7.15.6+security-01", True),
+            ("7.15.6-1", True),
+            ("7.15.5+security-01", False),
+            ("7.15.6+incompatible", False),
+        ):
+            with self.subTest(fixed=fixed):
+                self.assertEqual(reported, self._reported(self.IMAGE, fixed=fixed))
+
+    def test_a_fix_that_names_a_commit_keeps_the_finding(self):
+        self.assertTrue(
+            self._reported(self.IMAGE, fixed="1.9.2-0.20260616075434-82ef13993059"),
+        )
+
+    def test_another_program_of_the_image_keeps_its_finding(self):
+        self.assertTrue(self._reported(self.IMAGE, package="github.com/o/plugin"))
+
+    def test_a_program_with_a_version_keeps_its_finding(self):
+        self.assertTrue(self._reported(self.IMAGE, installed="7.10.0"))
+
+    def test_a_tag_that_names_no_release_keeps_the_finding(self):
+        for tag in (":latest", ":v7.15.6-rc.1", "@sha256:abc", ""):
+            with self.subTest(tag=tag):
+                self.assertTrue(
+                    self._reported(f"quay.io/oauth2-proxy/oauth2-proxy{tag}")
+                )
+
+    def test_the_host_keeps_the_finding(self):
+        finding = _finding(package="node", installed="UNKNOWN", fixed="1.0.0")
+        judged = SCRIPT.verdicts(
+            [finding],
+            {"host": SCRIPT.host_target("node")},
+            _config(),
+            _suppressions(),
+            TODAY,
+        )
+        self.assertEqual(len(judged), 1)
+
 
 class TestVerdict(TestCase):
     def _verdict(self, suppressed, action):
@@ -1523,6 +1622,15 @@ class TestScan(TestCase):
         findings, errors, _runner = self._scan(_config(targets=["host"]), reports)
         self.assertEqual(errors, [])
         self.assertEqual({f.engine for f in findings}, {"trivy", "grype", "osv"})
+
+    def test_osv_never_reads_a_skipped_package(self):
+        read = {}
+        for skipped in ("unrelated", "libc6"):
+            self._scan(_config(targets=["host"], skipped_packages=[skipped]), {})
+            with (self.layout.work / "host.osv.cdx.json").open(encoding="utf-8") as fh:
+                handed = json.load(fh)
+            read[skipped] = {part["name"] for part in handed["components"]}
+        self.assertEqual(read["unrelated"] - read["libc6"], {"libc6"})
 
     def test_the_parallel_runs_respect_the_worker_bound(self):
         _findings, _errors, runner = self._scan(
@@ -3461,6 +3569,7 @@ MAIN_SCAN = {
     "db_update": True,
     "trivy_unmatched_os": [],
     "osv_db_max_age_hours": 6,
+    "skipped_packages": [],
 }
 SHIPPED_SCAN = {
     **MAIN_SCAN,

@@ -160,11 +160,11 @@ class TestImageVolumesMounted(unittest.TestCase):
             if not found:
                 continue
             declaring += 1
-            if not is_deployed(ref.role, ref.service) or is_suppressed(
-                ref.role, ref.service
+            if not is_deployed(ref.role, ref.entity) or is_suppressed(
+                ref.role, ref.entity
             ):
                 continue
-            targets = declared_targets(ref.role, ref.service)
+            targets = declared_targets(ref.role, ref.entity)
             for declared in sorted(found):
                 path = declared.rstrip("/") or "/"
                 if path in targets:

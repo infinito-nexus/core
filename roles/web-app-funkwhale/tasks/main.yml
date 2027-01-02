@@ -1,15 +1,15 @@
 ---
-- name: "🧩 load docker, db and proxy for {{ application_id }}"
-  include_role:
-    name: svc-stack
-    tasks_from: consumer.yml
-
 - name: "🖼️ Publish the icons of {{ application_id }} on the CDN"
   stack_host_copy:
     src: "iconify/"
     dest: "{{ FUNKWHALE_ICONS_DIR }}/"
     mode: "0644"
     directory_mode: "0755"
+
+- name: "🧩 load docker, db and proxy for {{ application_id }}"
+  include_role:
+    name: svc-stack
+    tasks_from: consumer.yml
 
 - name: "🐍 Render the Django settings module of {{ application_id }}"
   ansible.builtin.include_tasks:

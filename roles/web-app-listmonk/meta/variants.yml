@@ -5,6 +5,8 @@
 # variant pinning every dynamic services.yml flag to true so the
 # matrix exercises the in-group_names branch of web-app-listmonk.
 - services:
+    container_backup:
+      enabled: true
     docs:
       enabled: false
       shared: false
@@ -57,6 +59,8 @@
         method:
           2fa:
             enforced: false
+    container_backup:
+      enabled: false
     docs:
       enabled: true
       shared: true

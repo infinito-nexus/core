@@ -100,7 +100,7 @@ exports.register = function (shared) {
     const { workspace } = await shared.apiAccount(page, headers, "mastodon");
     const target = await connectLinkedIn(page, shared, headers, workspace, member, label);
     await routeReview(page, shared, headers, target);
-    await postOnMastodon(page, shared, `LinkedIn review ${marker} #${REVIEW_TAG}`, label);
+    await postOnMastodon(page, shared, `LinkedIn review ${marker} #${REVIEW_TAG}`, label, { headers, workspace });
     const draft = await awaitCrosspostedDraft(page, shared, headers, workspace, marker, label);
 
     const text = await openDraftInDesk(page, shared, marker, label);

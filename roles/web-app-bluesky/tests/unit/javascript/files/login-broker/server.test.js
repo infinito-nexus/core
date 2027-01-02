@@ -21,6 +21,7 @@ const ROTATED_KEY = Buffer.alloc(32, 9);
 function startPds() {
   const accounts = new Map();
   const calls = { createAccount: 0, createAccountDelayMs: 0, adminUpdatePassword: [], invitesMinted: 0 };
+  const hooks = { beforeCreate: () => true, created: () => {}, passwordUpdated: () => {} };
   const reserved = new Set(["administrator", "admin"]);
   const invites = new Set();
   const server = http.createServer((req, res) => {
@@ -45,6 +46,7 @@ function startPds() {
       }
       if (url.pathname === "/xrpc/com.atproto.server.createAccount") {
         calls.createAccount += 1;
+        if (!hooks.beforeCreate()) return req.socket.destroy();
         if (!invites.has(body.inviteCode)) return fail("InvalidInviteCode", "No invite code provided");
         const front = body.handle.slice(0, -(DOMAIN.length + 1));
         if (front.length > 18) return fail("InvalidHandle", "Handle too long");
@@ -56,6 +58,7 @@ function startPds() {
         const did = `did:plc:${front}`;
         invites.delete(body.inviteCode);
         accounts.set(did, { handle: body.handle, email: body.email, password: body.password });
+        hooks.created();
         return setTimeout(() => send(200, { did, handle: body.handle }), calls.createAccountDelayMs);
       }
       if (url.pathname === "/xrpc/com.atproto.server.createSession") {
@@ -71,13 +74,14 @@ function startPds() {
         if (req.headers.authorization !== admin) return send(401, { error: "AuthMissing" });
         calls.adminUpdatePassword.push(body.did);
         if (accounts.has(body.did)) accounts.get(body.did).password = body.password;
+        hooks.passwordUpdated();
         return send(200, {});
       }
       return send(404, { error: "NotFound" });
     });
   });
   return new Promise((resolve) => {
-    server.listen(0, "127.0.0.1", () => resolve({ server, accounts, calls, port: server.address().port }));
+    server.listen(0, "127.0.0.1", () => resolve({ server, accounts, calls, hooks, port: server.address().port }));
   });
 }
 
@@ -353,6 +357,70 @@ test("the account the deploy made with the admin password is adopted", async () 
   assert.equal(res.status, 200);
   assert.match(res.body, /did:plc:native/);
   assert.notEqual(pds.accounts.get("did:plc:native").password, ADMIN_PASSWORD);
+});
+
+/**
+ * Stop the broker after the PDS did its part and before the broker can save the outcome.
+ *
+ * @param {string} step hook of the PDS stub that marks the finished part
+ * @param {function(): Promise<object>} visit the sign-in to interrupt
+ */
+async function interruptAfter(step, visit) {
+  const folder = path.dirname(storePath);
+  const away = `${folder}.away`;
+  const undisturbed = pds.hooks[step];
+  pds.hooks[step] = () => fs.renameSync(folder, away);
+  await visit();
+  pds.hooks[step] = undisturbed;
+  await stopBroker(broker);
+  fs.renameSync(away, folder);
+  broker = await startBroker(pds.port, storePath, KEY);
+}
+
+test("a first sign-in stopped between the answer of the PDS and the save is finished by the next one", async () => {
+  const identity = { user: "olivia", email: "olivia@example.test" };
+  await interruptAfter("created", () => request(broker, identity));
+  const created = pds.calls.createAccount;
+  const resets = pds.calls.adminUpdatePassword.length;
+
+  const next = await request(broker, identity);
+  assert.equal(next.status, 200, next.body);
+  assert.match(next.body, /did:plc:olivia/);
+  assert.equal(pds.calls.createAccount, created);
+  assert.equal(pds.calls.adminUpdatePassword.length, resets);
+});
+
+test("an interrupted choice of a handle is finished without the form", async () => {
+  const identity = { user: "oliver.with.a.long.name", email: "oliver@example.test" };
+  const fields = await handleForm(identity);
+  await interruptAfter("created", () => submitHandle(identity, ORIGIN, Object.assign(fields, { handle: "oliver-long" })));
+
+  const next = await request(broker, identity);
+  assert.equal(next.status, 200);
+  assert.match(next.body, /did:plc:oliver-long/);
+});
+
+test("an interrupted adoption of the account the deploy made is finished by the next sign-in", async () => {
+  pds.accounts.set("did:plc:seeded", { handle: `seeded.${DOMAIN}`, email: "seeded@example.test", password: ADMIN_PASSWORD });
+  const identity = { user: "seeded", email: "seeded@example.test" };
+  await interruptAfter("passwordUpdated", () => request(broker, identity));
+
+  const next = await request(broker, identity);
+  assert.equal(next.status, 200, next.body);
+  assert.match(next.body, /did:plc:seeded/);
+});
+
+test("an interrupted first sign-in never takes over the account somebody else made under the handle", async () => {
+  const identity = { user: "oscar", email: "oscar@example.test" };
+  pds.hooks.beforeCreate = () => false;
+  assert.equal((await request(broker, identity)).status, 500);
+  pds.hooks.beforeCreate = () => true;
+  pds.accounts.set("did:plc:squatter", { handle: `oscar.${DOMAIN}`, email: "squatter@example.test", password: "x" });
+
+  const next = await request(broker, identity);
+  assert.equal(next.status, 409);
+  assert.doesNotMatch(next.body, /did:plc:squatter/);
+  assert.equal(pds.accounts.get("did:plc:squatter").password, "x");
 });
 
 test("an e-mail address a legacy kc- account holds is reported, not retried", async () => {

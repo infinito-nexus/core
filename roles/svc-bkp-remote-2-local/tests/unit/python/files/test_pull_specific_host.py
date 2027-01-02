@@ -8,6 +8,8 @@ from utils.cache.files import read_text
 
 from . import PROJECT_ROOT
 
+MARKS = ["own-mark", "manifest.json"]
+
 
 def load_module():
     """
@@ -142,7 +144,7 @@ class PullSpecificHostTests(unittest.TestCase):
         mock_run.side_effect = self._run_side_effect_success
         mock_system.return_value = 0
 
-        self.mod.pull_backups(self.host, self.backups_dir)
+        self.mod.pull_backups(self.host, self.backups_dir, MARKS)
 
         self.assertTrue(mock_system.called, "rsync (os.system) should be called")
 
@@ -154,7 +156,7 @@ class PullSpecificHostTests(unittest.TestCase):
         mock_run.side_effect = self._run_side_effect_no_types
         mock_system.return_value = 0
 
-        self.mod.pull_backups(self.host, self.backups_dir)
+        self.mod.pull_backups(self.host, self.backups_dir, MARKS)
 
         self.assertFalse(
             mock_system.called, "rsync should not be called when no types found"
@@ -171,7 +173,7 @@ class PullSpecificHostTests(unittest.TestCase):
         mock_system.return_value = 0
 
         with self.assertRaises(subprocess.CalledProcessError):
-            self.mod.pull_backups(self.host, self.backups_dir)
+            self.mod.pull_backups(self.host, self.backups_dir, MARKS)
 
         self.assertFalse(
             mock_system.called, "rsync should not be called when find fails"
@@ -188,7 +190,7 @@ class PullSpecificHostTests(unittest.TestCase):
         mock_system.side_effect = [1] * 12
 
         with self.assertRaises(RuntimeError):
-            self.mod.pull_backups(self.host, self.backups_dir)
+            self.mod.pull_backups(self.host, self.backups_dir, MARKS)
 
         self.assertEqual(
             mock_system.call_count, 12, "rsync should have retried 12 times"
@@ -203,7 +205,7 @@ class PullSpecificHostTests(unittest.TestCase):
         mock_system.return_value = 0
 
         with self.assertRaises(RuntimeError) as cm:
-            self.mod.pull_backups(self.host, self.backups_dir)
+            self.mod.pull_backups(self.host, self.backups_dir, MARKS)
 
         self.assertIn("No remote backups found", str(cm.exception))
         self.assertFalse(
@@ -244,7 +246,7 @@ class PullSpecificHostTests(unittest.TestCase):
                 mock_run.reset_mock()
                 mock_run.side_effect = reply
                 with self.assertRaises(RuntimeError):
-                    self.mod.pull_backups(self.host, self.backups_dir)
+                    self.mod.pull_backups(self.host, self.backups_dir, MARKS)
                 self.assertTrue(mock_run.call_args.args[0].startswith(command))
         mock_system.assert_not_called()
         mock_mkdir.assert_not_called()

@@ -48,7 +48,7 @@ import sys
 from cli.administration.deploy.development.inventory.planner import (
     plan_dev_inventory_matrix,
 )
-from cli.meta.ci import beside, chunks, query, slots, stages
+from cli.meta.ci import beside, chunks, query, slots, stages, storage
 from utils.cache.applications import get_variants
 from utils.cache.files import PROJECT_ROOT
 from utils.github.variant import (
@@ -385,7 +385,8 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
         help=(
             "The whitelist as a person typed it, empty when the diff supplied "
             "it. A manual run aborts on a role that is named here or on the "
-            "priority line and that --lifecycles leaves out."
+            "priority line and that --lifecycles or the storage of a runner "
+            "leaves out."
         ),
     )
     parser.add_argument("--priority", default="")
@@ -413,6 +414,7 @@ def main(argv: list[str] | None = None) -> int:
     priority = codec.decode_list(args.priority)
     if stages.manual_run():
         stages.refuse(f"{priority} {args.named}", args.lifecycles)
+        storage.refuse(f"{priority} {args.named}")
     chosen = {
         "sweep": axes.resolve_sweep() if args.sweep is None else args.sweep,
         "network_input": network.resolve_network_input(args.network),
@@ -443,6 +445,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     plan = build_sweep(**run, offset=resolve_offset(args.offset))
     chunk = plan[args.index] if 0 <= args.index < len(plan) else []
+    above = storage.above(row["apps"] for row in chunk)
+    if above:
+        print(f"::warning::{storage.report(above)}", file=sys.stderr)
     print(json.dumps([{k: v for k, v in e.items() if k not in DROPPED} for e in chunk]))
     return 0
 

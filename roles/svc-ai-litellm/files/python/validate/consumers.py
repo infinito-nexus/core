@@ -1,11 +1,13 @@
 """Validate all consumer keys through the gateway's native inference endpoints.
 
 Inputs:
-    stdin: JSON containing consumers (alias/key), models, base_url, timeout,
+    stdin: JSON containing consumers (alias/key), models, remote_models (the
+        ones a provider outside the deployment serves), base_url, timeout,
         workers, max_output_tokens and
         retry_policy (retries, delay and max_delay in seconds).
 Outputs:
-    Sanitized JSON checks; exit 1 if any key or inference request fails.
+    Sanitized JSON checks; exit 1 if any key or inference request fails. A
+    rate limit or a used daily quota of a remote model is a warning.
 """
 
 from __future__ import annotations
@@ -144,19 +146,40 @@ def request_check(base, key, path, body, timeout):
         return {"ok": False, "reason": "invalid_response"}
 
 
-def request_with_retry(base, key, path, body, timeout, policy):
+def request_with_retry(base, key, path, body, timeout, policy, remote):
+    """
+    Args:
+        base: the URL of the gateway.
+        key: the key of the consumer.
+        path: the endpoint.
+        body: the request, or None.
+        timeout: seconds one request may take.
+        policy: retries, delay and max_delay.
+        remote: whether a provider outside the deployment answers, so that a
+            server error or an empty answer may pass by itself.
+    """
     waited = 0
     for attempt in range(policy["retries"] + 1):
         result = request_check(base, key, path, body, timeout)
         status = result.get("http_status")
         signals = result.get("error_signals") or []
-        limited = (
+        daily_quota = result.get("reason") == "provider_daily_quota_exhausted"
+        throttled = (
             status == 429
+            or daily_quota
             or (
                 status is not None
                 and status >= 500
                 and any(signal in signals for signal in ("rate limit", "cooldown"))
             )
+        )
+        passing = remote and (
+            result.get("reason") == "invalid_response"
+            or (status is not None and status >= 500)
+        )
+        limited = (
+            throttled
+            or passing
             or (status == 400 and LMSTUDIO_ENGINE_FETCH_FAILED in signals)
         )
         if any(
@@ -172,15 +195,11 @@ def request_with_retry(base, key, path, body, timeout, policy):
                 "insufficient",
             )
         ):
-            limited = False
+            limited = throttled = False
+        result["throttled"] = throttled
         result["attempts"] = attempt + 1
         result["retry_wait_seconds"] = waited
-        if (
-            result["ok"]
-            or result.get("reason") == "provider_daily_quota_exhausted"
-            or not limited
-            or attempt == policy["retries"]
-        ):
+        if result["ok"] or daily_quota or not limited or attempt == policy["retries"]:
             return result
         wait = result.get("retry_after_seconds")
         wait = max(policy["delay"], wait) if wait is not None else policy["delay"]
@@ -218,12 +237,19 @@ def validate(payload):
                 "reason": "missing_consumer_key",
             }
         result = request_with_retry(
-            payload["base_url"], key, "/v1/models", None, payload["timeout"], policy
+            payload["base_url"],
+            key,
+            "/v1/models",
+            None,
+            payload["timeout"],
+            policy,
+            False,
         )
         return dict(result, consumer=consumer["alias"], endpoint="/v1/models")
 
     def probe(job):
         consumer, model, endpoint = job
+        remote = model in payload["remote_models"]
         if endpoint == "/v1/responses":
             body = {
                 "model": model,
@@ -245,8 +271,12 @@ def validate(payload):
             body,
             payload["timeout"],
             policy,
+            remote,
         )
-        return dict(result, consumer=consumer["alias"], model=model, endpoint=endpoint)
+        check = dict(result, consumer=consumer["alias"], model=model, endpoint=endpoint)
+        if check["throttled"] and remote:
+            check["warning"] = True
+        return check
 
     with ThreadPoolExecutor(max_workers=payload["workers"]) as pool:
         checks = list(pool.map(authenticate, payload["consumers"]))
@@ -264,7 +294,7 @@ def validate(payload):
             )
         checks.extend(pool.map(probe, jobs))
     return {
-        "ok": all(check["ok"] for check in checks),
+        "ok": all(check["ok"] or "warning" in check for check in checks),
         "checks": checks,
         "inference_skipped": not bool(payload["models"]),
     }

@@ -310,6 +310,56 @@ class TestApplyMirrorOverrides(unittest.TestCase):
 
         self.assertNotIn("web-app-wordpress", out.get("applications", {}))
 
+    def _cache_after(self, declared: dict) -> dict:
+        role = "svc-registry-cache"
+        self._write_yaml(
+            self.host_vars, {"applications": {role: {"services": {"cache": declared}}}}
+        )
+        copy = {"image": "ghcr.io/acme/mirror/registry", "version": "3"}
+        proxy = {"image": "ghcr.io/acme/mirror/proxy", "version": "0.8.0"}
+        self._write_yaml(
+            self.mirrors,
+            {
+                "applications": {
+                    role: {"services": {"cache": {**copy, "multi_proxy": proxy}}}
+                }
+            },
+        )
+        apply_mirror_overrides(self.host_vars, self.mirrors)
+        out = self._read_yaml(self.host_vars)
+        return out["applications"][role]["services"]["cache"]
+
+    def test_an_image_below_a_service_is_redirected_there(self) -> None:
+        cache = self._cache_after({"multi_proxy": {"max_size": "40g"}})
+        self.assertEqual(cache["image"], "ghcr.io/acme/mirror/registry")
+        self.assertEqual(
+            cache["multi_proxy"],
+            {
+                "max_size": "40g",
+                "image": "ghcr.io/acme/mirror/proxy",
+                "version": "0.8.0",
+            },
+        )
+
+    def test_a_block_follows_the_policy_of_its_service_unless_it_has_its_own(
+        self,
+    ) -> None:
+        own = {"image": "acme/proxy", "version": "0.7.0"}
+        for service, block, version in (
+            ("skip", None, None),
+            ("force", None, "0.8.0"),
+            ("force", "skip", None),
+            ("skip", "force", "0.8.0"),
+        ):
+            with self.subTest(service=service, block=block):
+                declared = {**own, **({"mirror_policy": block} if block else {})}
+                cache = self._cache_after(
+                    {"mirror_policy": service, "multi_proxy": declared}
+                )
+                self.assertEqual(
+                    cache["multi_proxy"]["version"], version or own["version"]
+                )
+
     def test_noop_when_mirrors_has_no_applications(self) -> None:
         host_vars_data = {
             "applications": {"a": {"services": {"s": {"image": "i", "version": "v"}}}}

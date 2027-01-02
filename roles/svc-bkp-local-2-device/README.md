@@ -21,7 +21,7 @@ flowchart TD
     UNIT["svc-bkp-local-2-device.&lt;version&gt;.&lt;domain&gt;.service<br>(oneshot, Wants= the mount unit;<br>never started at deploy time: no device present)"] --> COND
     COND{"ConditionPathIsMountPoint<br>device currently mounted?"}
     COND -->|no| SKIP["unit skipped, no failure, no alarm"]
-    COND -->|yes| SCRIPT["ExecStart: script &lt;BACKUP_TO_USB_SOURCE&gt; &lt;BACKUP_TO_USB_DESTINATION&gt;"]
+    COND -->|yes| SCRIPT["ExecStart: script &lt;BACKUP_TO_USB_SOURCE&gt; &lt;BACKUP_TO_USB_DESTINATION&gt; &lt;BACKUP_TO_USB_MARK&gt;"]
     SCRIPT --> RSYNC["rsync snapshot of the local backup tree<br>--link-dest previous snapshot (hard links)"]
     RSYNC --> DEVICE["complete point-in-time copy<br>on the external device"]
     SCRIPT -->|failure| ALARM["OnFailure: alarm"]
@@ -31,6 +31,7 @@ flowchart TD
 
 - **Plug-triggered:** a systemd `.mount` unit fires the backup service the moment the device appears, so backups happen without an interactive command.
 - **Snapshot-aware:** rsync `--link-dest` against the previous snapshot keeps storage growth proportional to actual change.
+- **Finished mark:** the file `finished` beside `backup/` is written last. A copy without it was cut off, for example because the device was unplugged.
 - **Configuration-asserted:** missing mount/source/target values fail the deploy early, before any partial state lands.
 - **Idempotent:** repeated plug-ins re-use existing snapshots and only sync deltas.
 

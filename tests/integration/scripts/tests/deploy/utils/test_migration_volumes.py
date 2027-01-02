@@ -27,8 +27,7 @@ class TestBaselineStackVolumesKept(unittest.TestCase):
     ) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
-            if not stages_at(BASELINE_FLOOR, root):
-                self.skipTest(f"{BASELINE_FLOOR} is not fetched")
+            stages_at(BASELINE_FLOOR, root)
             before = read_text(str(root / TEARDOWN))
             result = checkout_fixups(root, COMPAT)
             after = reread(root / TEARDOWN)

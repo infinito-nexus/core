@@ -67,6 +67,21 @@ Per-role recover procedures live in each role's `## Recover` README
 section; `svc-bkp-remote-2-local` documents its one-way opt-out in
 `files/python/recover.py.nocheck`.
 
+## Finished versions
+
+A version that ran to its end holds a mark beside its data, written last.
+[baudolo](https://github.com/kevinveenbirkenbach/backup-docker-to-local)
+writes the stamp `directory_stemp.json`, and only when it saved at least one
+volume and none failed; its `manifest.json` also stands in a version that
+failed. Every other source writes the file `finished`. The names stand in
+`services.bkps.finished_marks` of
+[`sys-ctl-cln-bkps`](../../roles/sys-ctl-cln-bkps/meta/services.yml). A
+version without a mark failed, was cut off, is still being written, or is
+older than the marks. The pull of `svc-bkp-remote-2-local` reads the marks of the
+provider before the data and writes them after it, so a pull that was cut off
+leaves none. The clean-up keeps the last version, the newest one with a mark
+and every version in which a process holds a file open.
+
 ## Deploy-time trigger flow
 
 When the backup units actually run during a deploy, keyed on `BACKUP`

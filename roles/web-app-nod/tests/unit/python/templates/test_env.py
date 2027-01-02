@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import unittest
+from types import SimpleNamespace
 
 from ansible.plugins.filter.core import regex_replace, to_bool
 from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
@@ -84,6 +85,50 @@ class TestModel(unittest.TestCase):
 
     def test_without_the_gateway_the_owner_picks_a_model(self) -> None:
         self.assertEqual(set(MODEL_KEYS) & set(render(litellm=False)), set())
+
+
+class TestN8nConnection(unittest.TestCase):
+    def handed_over(self, *, n8n: bool, owner: str) -> str:
+        """Render the environment file of the browser tests.
+
+        Args:
+            n8n: whether the n8n of this host is enabled for Nod.
+            owner: the account Nod belongs to.
+
+        Returns:
+            What the browser tests are told about the n8n connection.
+        """
+        env = environment()
+        account = SimpleNamespace(email="a@b.test", password="p", username=owner)
+        env.globals["lookup"] = lambda *_terms: account
+        connected = env.from_string(VARS["NOD_N8N_CONNECTED_BY_DEPLOY"]).render(
+            NOD_N8N_ENABLED=n8n, NOD_OWNER=owner
+        )
+        text = env.from_string(
+            read_text(str(ROLE / "templates/playwright.env.j2"))
+        ).render(
+            application_id="web-app-nod",
+            DOMAIN_PRIMARY="example.test",
+            NOD_ACCESS_TOKEN="token",
+            NOD_N8N_CONNECTED_BY_DEPLOY=connected,
+            NOD_OWNER_USERNAME=owner,
+            NOD_PORT_INTERNAL=4310,
+            OIDC=SimpleNamespace(CLIENT=SimpleNamespace(ISSUER_URL="https://sso")),
+        )
+        return dict(
+            line.split("=", 1)
+            for line in text.splitlines()
+            if line and not line.startswith("#")
+        )["NOD_N8N_CONNECTED"]
+
+    def test_the_browser_tests_expect_what_the_deploy_does(self) -> None:
+        for n8n, owner, expected in (
+            (True, "platform_administrator", "true"),
+            (True, "biber", "false"),
+            (False, "platform_administrator", "false"),
+        ):
+            with self.subTest(n8n=n8n, owner=owner):
+                self.assertEqual(self.handed_over(n8n=n8n, owner=owner), expected)
 
 
 class TestVaultKey(unittest.TestCase):

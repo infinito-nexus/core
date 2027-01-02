@@ -29,6 +29,8 @@ ONION_PINS = ["host.docker.internal:host-gateway", f"{ONION_PROVIDER}:host-gatew
 TOR_PROXY_PIN = ["host.docker.internal:host-gateway"]
 TOR_SOCKS_PROXY = "socks5h://host.docker.internal:9050"
 PHP_RUNTIMES = ("nextcloud", "cron", "taskprocessing")
+SIGNALING = "talk_signaling"
+ONION_BACKEND = "next." + "c" * 56 + ".onion"
 HEALTHCHECK_TAIL = "      start_interval: 5s\n"
 DEPENDS_ON = "    {{ lookup('container_depends_on'"
 PIN = "    {{ lookup('container_extra_hosts') | indent(4) }}\n"
@@ -73,6 +75,7 @@ def _render(
     *,
     sso: bool,
     socks_proxy: str = "",
+    signaling_backends: str = "",
 ) -> str:
     """
     Args:
@@ -81,6 +84,8 @@ def _render(
         sso: whether the deployment enables SSO.
         socks_proxy: what ``NEXTCLOUD_NOTIFY_PUSH_SOCKS_PROXY`` renders to,
             empty unless Nextcloud's own domain is an onion.
+        signaling_backends: what ``NEXTCLOUD_HPB_SIGNALING_BACKEND_URLS`` renders
+            to, empty for a host without the signaling server.
 
     Returns:
         The compose document of a compose-mode node, rendered with the real
@@ -108,6 +113,7 @@ def _render(
     )
     env.filters["bool"] = _bool
     env.filters["to_json"] = json.dumps
+    env.filters["dirname"] = lambda path: f"<dirname {path}>"
     variables = {
         "application_id": APPLICATION_ID,
         "DEPLOYMENT_MODE": "compose",
@@ -118,6 +124,12 @@ def _render(
         "NEXTCLOUD_CRON_SERVICE": "cron",
         "NEXTCLOUD_TASKPROCESSING_SERVICE": "taskprocessing",
         "NEXTCLOUD_NOTIFY_PUSH_SOCKS_PROXY": socks_proxy,
+        "NEXTCLOUD_HPB_SERVICE": "talk",
+        "NEXTCLOUD_HPB_SIGNALING_ENABLED": bool(signaling_backends),
+        "NEXTCLOUD_HPB_SIGNALING_SERVICE": SIGNALING,
+        "NEXTCLOUD_HPB_SIGNALING_BACKEND_URLS": signaling_backends,
+        "NEXTCLOUD_HPB_JANUS_HOST_NETWORK": False,
+        "NEXTCLOUD_HPB_NATS_SERVICE": "talk_nats",
     }
 
     def lookup(name, *args, **kwargs):
@@ -223,6 +235,25 @@ class TestNotifyPushSelfTestProxyHost(unittest.TestCase):
             pre_fix, CLEARNET_PROVIDER, sso=False, socks_proxy=TOR_SOCKS_PROXY
         )
         self.assertEqual(_extra_hosts(rendered, "nextcloud"), [])
+
+
+class TestSignalingReachesItsBackends(unittest.TestCase):
+    def _signaling_hosts(self, backends: str) -> list[str]:
+        rendered = _render(
+            TEMPLATE, CLEARNET_PROVIDER, sso=False, signaling_backends=backends
+        )
+        return _extra_hosts(rendered, SIGNALING)
+
+    def test_the_onion_address_of_nextcloud_resolves_to_the_proxy(self):
+        self.assertEqual(
+            self._signaling_hosts(
+                f"https://next.infinito.example,http://{ONION_BACKEND}"
+            ),
+            [f"{ONION_BACKEND}:host-gateway"],
+        )
+
+    def test_a_clearnet_address_is_left_to_dns(self):
+        self.assertEqual(self._signaling_hosts("https://next.infinito.example"), [])
 
 
 if __name__ == "__main__":

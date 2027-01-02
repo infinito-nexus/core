@@ -23,6 +23,7 @@
   delegate_to: "{{ LITELLM_HOST_NODE }}"
   when:
     - LITELLM_CHAT_MODEL_SERVED | bool
+    - LITELLM_CHAT_MODEL not in AI_REMOTE_ALIASES
     - LITELLM_VALIDATION_ENABLED | bool
 
 - name: "✅ Validate every consumer's actual gateway access"

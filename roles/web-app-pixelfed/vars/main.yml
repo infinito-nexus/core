@@ -25,7 +25,7 @@ PIXELFED_CADDY_LOG_FORMAT: "{{ lookup('volume', application_id, 'caddy_access_lo
 PIXELFED_STORAGE_DIR: "{{ lookup('volume', application_id, 'data').target }}"
 PIXELFED_APP_DIR: "{{ PIXELFED_STORAGE_DIR | dirname }}"
 PIXELFED_PUBLIC_STORAGE_SOURCE: "{{ [PIXELFED_STORAGE_DIR, 'app', 'public'] | path_join }}"
-PIXELFED_PUBLIC_STORAGE_LINK: "{{ [PIXELFED_STORAGE_DIR | dirname, 'public', 'storage'] | path_join }}"
+PIXELFED_LINK_MEDIA_HOST: "{{ [lookup('container', application_id, 'directories.instance'), 'link-media.sh'] | path_join }}"
 PIXELFED_DEFAULT_PICTURES: "{{ lookup('config', application_id, 'services.pixelfed.default_pictures') }}"
 PIXELFED_DEFAULT_PICTURES_STAGE: "{{ [lookup('container', application_id, 'directories.instance'), 'default-pictures'] | path_join }}"
 PIXELFED_INIT_MARKER: "{{ [PIXELFED_STORAGE_DIR, '.docker.init'] | path_join }}"

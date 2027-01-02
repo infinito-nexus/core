@@ -62,19 +62,21 @@ function deferred() {
 /**
  * Args:
  *   held: paths of the groups biber is in, changed by every join and leave.
+ *   audit: `events`, the impersonations the realm recorded, newest first, and `off`, whether it records no further one.
  *
  * Returns:
  *   The realm as a function from a request, as `<method> <path>`, and its options to the response. Biber's token opens what his groups grant, every other token opens all. A leave drops every group of the same name, as Keycloak 26.8.2 does for LDAP role groups.
  */
-function realm(held) {
+function realm(held, audit) {
   const grant = (token, groups) => {
     const allowed = token !== "Bearer biber" || groups.some((group) => held.has(group));
     return allowed ? response({ redirect: "/realms/main/account" }) : response(null, 403);
   };
-  const impersonations = [];
   const impersonate = (token) => {
     const answer = grant(token, [IMPERSONATOR]);
-    if (answer.ok()) impersonations.unshift({ details: { impersonator: token.replace("Bearer ", "") } });
+    if (answer.ok() && !audit.off) {
+      audit.events.unshift({ time: audit.events.length + 1, details: { impersonator: token.replace("Bearer ", "") } });
+    }
     return answer;
   };
   const join = (token, group) => {
@@ -92,7 +94,7 @@ function realm(held) {
     [/^GET \/group-by-path(\/.+)$/, (token, group) => response({ id: group })],
     [/^GET \/users\?username=([^&]+)/, (token, name) => response([{ id: name, username: name }])],
     [/^GET \/users\?max=/, (token) => grant(token, [USER_MANAGER, AUDITOR, IMPERSONATOR])],
-    [/^GET \/events\?type=IMPERSONATE&user=administrator&/, () => response(impersonations)],
+    [/^GET \/events\?type=IMPERSONATE&user=administrator&/, () => response(audit.events)],
     [/^GET \/events\?/, (token) => grant(token, [AUDITOR])],
     [/^POST \/users$/, (token) => grant(token, [USER_MANAGER])],
     [/^POST \/users\/administrator\/impersonation$/, impersonate],
@@ -110,13 +112,14 @@ function realm(held) {
  *   transport: called per request, as `<method> <path>`, with "send" before the realm sees it and with "answer" once the realm processed it; a throw loses the request or its answer, a promise holds it up.
  *
  * Returns:
- *   `browser`, whose contexts reach the realm; `held`, the paths of biber's groups; and `seen`, every request the realm processed.
+ *   `browser`, whose contexts reach the realm; `held`, the paths of biber's groups; `seen`, every request the realm processed; and `audit`, what the realm records of impersonations.
  */
 function platform(members, transport = () => {}) {
   const held = new Set(members);
   const seen = [];
   const open = new Set();
-  const answerTo = realm(held);
+  const audit = { events: [], off: false };
+  const answerTo = realm(held, audit);
   const send = async (context, url, { method, ...opts }) => {
     const request = `${method} ${url.replace(`${BASE}/admin/realms/main`, "").replace(BASE, "")}`;
     await transport(request, "send");
@@ -140,7 +143,7 @@ function platform(members, transport = () => {}) {
     open.add(context);
     return context;
   };
-  return { browser: { newContext, contexts: () => [...open] }, held, seen };
+  return { browser: { newContext, contexts: () => [...open] }, held, seen, audit };
 }
 
 const lose = () => {
@@ -186,6 +189,7 @@ function worker(browser) {
   const expect = (value, message) => ({
     toBe: (wanted) => assert.equal(value, wanted, message),
     toBeTruthy: () => assert.ok(value, message),
+    toBeGreaterThan: (floor) => assert.ok(value > floor, message),
     toContain: (wanted) => assert.ok(value.includes(wanted), message),
   });
   const globals = { console: { warn: (line) => warnings.push(line) }, setTimeout, clearTimeout };
@@ -245,6 +249,14 @@ test("every console check passes although Tor loses every other request", async 
   const { run } = worker(browser);
   for (const title of [FIRST_TEST, "user-manager", "auditor", "impersonator"]) await run(title);
   assert.deepEqual([...held], []);
+});
+
+test("an impersonation of an earlier run never stands in for one the realm did not record", async () => {
+  const { browser, audit } = platform([]);
+  await worker(browser).run("impersonator");
+  await worker(browser).run("impersonator");
+  audit.off = true;
+  await assert.rejects(worker(browser).run("impersonator"), /the realm must record this impersonation, not only an earlier one/);
 });
 
 test("a group the cleanup could not leave is left in afterAll, so the retry finds biber as the deployment made him", async () => {

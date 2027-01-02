@@ -35,6 +35,9 @@
     - name: 🔀 Merge variables
       ansible.builtin.include_tasks: tasks/utils/constructor/variables.yml
 
+    - name: "🔎 Ask the kernel for IPv6 before any listener is rendered"
+      ansible.builtin.include_tasks: tasks/utils/constructor/kernel_ipv6.yml
+
     - name: "📍 Place the shared services and the proxy on their hosts"
       ansible.builtin.include_tasks: tasks/utils/constructor/placement.yml
       when: sync_scope in ['role', 'task']

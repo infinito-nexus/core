@@ -1,0 +1,9 @@
+let refused = null;
+try {
+{% include 'roles/web-app-funkwhale/templates/javascript.js.j2' %}
+} catch (error) {
+  refused = error;
+}
+if (!(refused instanceof ReferenceError)) {
+  throw new Error("this browser must refuse the icon style sheet");
+}

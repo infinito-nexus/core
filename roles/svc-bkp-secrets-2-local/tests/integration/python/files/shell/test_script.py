@@ -1,4 +1,4 @@
-"""A copy in the secrets backup carries the rights of its source, not those of the backup folder."""
+"""A copy in the secrets backup carries the rights of its source, and only a finished backup carries the mark."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.utils.rsync import standin_rsync
 from utils.cache.files import PROJECT_ROOT
 from utils.recovery.base import stores_acls
 
@@ -16,6 +17,7 @@ SCRIPT = (
     PROJECT_ROOT / "roles" / "svc-bkp-secrets-2-local" / "files" / "shell" / "script.sh"
 )
 STUB = Path(__file__).parent / "fixtures" / "args.sh"
+MARK = "mark-of-the-test"
 ACL_VERSION = 2
 OWNER, USER, GROUP, MASK, OTHER = 0x01, 0x02, 0x04, 0x10, 0x20
 NO_ID = 0xFFFFFFFF
@@ -60,7 +62,7 @@ class TestSecretsSnapshot(unittest.TestCase):
                 backups, "system.posix_acl_default", backup_folder_acl(os.getuid())
             )
             done = subprocess.run(
-                ["bash", str(SCRIPT), str(backups), "secrets", f"ca={source}"],
+                ["bash", str(SCRIPT), str(backups), "secrets", MARK, f"ca={source}"],
                 env={"PATH": f"{bin_dir}:{os.environ['PATH']}"},
                 capture_output=True,
                 text=True,
@@ -70,6 +72,32 @@ class TestSecretsSnapshot(unittest.TestCase):
             (copy,) = backups.glob(f"etc/machine-id/secrets/*/files/ca/{bundle.name}")
             self.assertEqual(copy.stat().st_mode & 0o777, 0o644)
             self.assertNotIn("system.posix_acl_access", os.listxattr(copy))
+
+    def test_only_a_finished_generation_carries_the_mark(self) -> None:
+        for ends, finished in (((0, 0), True), ((0, 23), False)):
+            with self.subTest(rsync=ends), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                sources = [root / "ca", root / "tokens"]
+                backups, bin_dir = root / "backups", root / "bin"
+                for folder in (*sources, backups, bin_dir):
+                    folder.mkdir()
+                (bin_dir / "cp").symlink_to(STUB)
+                env = standin_rsync(root, ends)
+                env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
+                done = subprocess.run(
+                    ["bash", str(SCRIPT), str(backups), "secrets", MARK]
+                    + [f"{source.name}={source}" for source in sources],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(done.returncode == 0, finished, done.stderr)
+                (generation,) = backups.glob("*/secrets/*")
+                self.assertEqual(
+                    sorted(entry.name for entry in generation.iterdir()),
+                    ["files", MARK] if finished else ["files"],
+                )
 
 
 if __name__ == "__main__":

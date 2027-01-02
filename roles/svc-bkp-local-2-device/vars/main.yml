@@ -6,6 +6,7 @@ system_service_id: "{{ application_id }}"
 BACKUP_TO_USB_DESTINATION: "{{ BACKUP_TO_USB_MOUNT}}{{ BACKUP_TO_USB_TARGET }}"
 BACKUPS_SERVICE_MNT_NAME: "{{ BACKUP_TO_USB_MOUNT | trim('/') | replace('/','-') }}.mount"
 
+BACKUP_TO_USB_MARK: "{{ lookup('config', 'sys-ctl-cln-bkps', 'services.bkps.finished_marks.own') }}"
 BACKUP_TO_USB_MOUNT: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.mount') }}"
 BACKUP_TO_USB_TARGET: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.target') }}"
 BACKUP_TO_USB_SOURCE: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.source') }}"

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from utils.docker.image.discovery import iter_role_images
+from utils.docker.image.discovery import iter_declared_images, iter_role_images
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.roles.meta_lookup import services_lifecycle
 
@@ -37,6 +37,13 @@ demo:
   lifecycle: deprecated
 """
 
+UNFINISHED = """---
+demo:
+  image: libretranslate/libretranslate
+  version: v1.9.6
+  lifecycle: pre-alpha
+"""
+
 UNSTAGED = """---
 demo:
   image: libretranslate/libretranslate
@@ -45,22 +52,32 @@ demo:
 
 
 class TestImageDiscoveryLifecycle(unittest.TestCase):
-    def _images(self, services_yaml: str, *, relative: bool = False) -> set[str]:
+    def _images(
+        self, services_yaml: str, *, relative: bool = False, declared: bool = False
+    ) -> set[str]:
         """Discover the images of one role written into a temporary repository.
 
         Args:
             services_yaml: the role's ``meta/services.yml``.
             relative: pass the repository root relative to the working directory.
+            declared: read the images of roles that are not scanned as well.
         """
         with tempfile.TemporaryDirectory() as tmp:
             services = Path(tmp) / "roles" / "web-app-demo" / ROLE_FILE_META_SERVICES
             services.parent.mkdir(parents=True)
             services.write_text(services_yaml, encoding="utf-8")
             root = Path(os.path.relpath(tmp)) if relative else Path(tmp)
-            return {ref.service for ref in iter_role_images(root)}
+            images = iter_declared_images if declared else iter_role_images
+            return {ref.service for ref in images(root)}
 
     def test_a_supported_role_yields_every_service(self) -> None:
         self.assertEqual({"demo", "helper"}, self._images(SUPPORTED))
+
+    def test_a_pre_alpha_role_yields_its_images(self) -> None:
+        self.assertEqual({"demo"}, self._images(UNFINISHED))
+
+    def test_the_declared_images_hold_those_of_a_retired_role(self) -> None:
+        self.assertEqual({"demo", "client"}, self._images(RETIRED, declared=True))
 
     def test_a_retired_role_yields_none_of_its_services(self) -> None:
         """Its upstream may withdraw the images; no deploy can reach them."""

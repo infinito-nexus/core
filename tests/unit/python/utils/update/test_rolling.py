@@ -202,6 +202,19 @@ class TestInventory(unittest.TestCase):
             ],
         )
 
+    def test_the_images_of_a_role_nobody_maintains_are_left_out(self) -> None:
+        image = "app:\n  image: acme/app\n  version: 1.0.0\n  lifecycle: {}\n"
+        for lifecycle, found in (("beta", ["1.0.0"]), ("deprecated", [])):
+            with (
+                self.subTest(lifecycle=lifecycle),
+                tempfile.TemporaryDirectory() as tmpdir,
+            ):
+                root = Path(tmpdir)
+                config = root / "roles" / "web-app-app" / ROLE_FILE_META_SERVICES
+                config.parent.mkdir(parents=True)
+                config.write_text(image.format(lifecycle), encoding="utf-8")
+                self.assertEqual(found, [pin.value for pin in iter_pins(root, [])])
+
     def _commit_pin_tags(self, contains: bool) -> list[str]:
         sha = "9776c1d021696e5bfdb8857093b8434063bc6ae1"
         with tempfile.TemporaryDirectory() as tmpdir:

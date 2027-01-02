@@ -97,6 +97,21 @@ class TestKvm(unittest.TestCase):
             showroom.kvm_errors({"karakalpak": {**KARAKALPAK, "flavor": "lxc"}}, True)
 
 
+class TestFields(unittest.TestCase):
+    def test_a_misspelled_field_stops_the_first_check_of_a_deploy(self):
+        entry = {**LAB, "ssh_authorized_key": ["ssh-ed25519 AAAAkey operator"]}
+        with self.assertRaises(AnsibleFilterError) as refused:
+            showroom.budget_errors({"lab": entry}, "16GiB")
+        self.assertIn(
+            "projects.lab holds unknown fields: ssh_authorized_key.",
+            str(refused.exception),
+        )
+
+    def test_a_project_may_have_any_name(self):
+        names = [item["name"] for item in showroom.instances({"disks": LAB}, "p", "b")]
+        self.assertEqual(["disks"], names)
+
+
 class AnsibleLazyDictStandIn(dict):
     pass
 

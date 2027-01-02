@@ -713,6 +713,13 @@ class TestSafeNextUrl(unittest.TestCase):
         self.assertEqual(self._safe("/\t/evil.example/steal"), "/")
         self.assertEqual(self._safe("/\r\n//evil.example/steal"), "/evil.example/steal")
 
+    def test_the_answer_starts_with_exactly_one_slash(self):
+        for breaks in ("\t", "\r\n", "\n\t\r"):
+            for slashes in range(1, 6):
+                with self.subTest(breaks=breaks, slashes=slashes):
+                    answer = self._safe(f"/{breaks}{'/' * slashes}database/42")
+                    self.assertRegex(answer, r"^/(?!/)")
+
 
 class TestViews(unittest.TestCase):
     def setUp(self):

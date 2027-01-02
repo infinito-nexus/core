@@ -85,7 +85,7 @@ taiga:
         enabled: "{{ lookup('login_method', 'web-app-taiga', 'registration') }}"
 async:
   healthcheck:
-    test: ["CMD-SHELL", "tr '\\0' ' ' </proc/1/cmdline | grep -qi celery"]
+    test: ["CMD-SHELL", "cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | grep -qE ': [0-9A-F]+:[0-9A-F]+ [0-9A-F]+:{{ '%04X' | format(lookup('config', 'svc-db-rabbitmq', 'services.rabbitmq.ports.internal.rabbitmq')) }} 01 '"]
     retries: 5
   cpus: "1.0"
   mem_reservation: 1g

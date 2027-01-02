@@ -44,7 +44,106 @@ class TestValidateConsumers(unittest.TestCase):
                 {"alias": "web-app-openwebui", "key": "other-consumer-key"},
             ],
             "models": ["lmstudio/qwen3-coder", "anthropic/claude-opus-5-5"],
+            "remote_models": ["anthropic/claude-opus-5-5"],
         }
+
+    def refused(self, model, **refusal):
+        """
+        Args:
+            model: the model the gateway refuses, all others answer.
+            refusal: the result of each request to it.
+
+        Returns:
+            The result of the validation, made without a real pause.
+        """
+
+        def check(base, key, endpoint, body, timeout):
+            if body is not None and body["model"] == model:
+                return {"ok": False, **refusal}
+            return {"ok": True, "http_status": 200}
+
+        with (
+            patch.object(validation, "request_check", side_effect=check),
+            patch.object(validation.time, "sleep"),
+        ):
+            return validation.validate(self.payload)
+
+    def test_a_rate_limited_remote_model_is_a_warning(self):
+        limits = (
+            {"http_status": 429},
+            {"http_status": 429, "retry_after_seconds": 3600},
+            {"http_status": 500, "error_signals": ["cooldown"]},
+            {"http_status": 403, "reason": "provider_daily_quota_exhausted"},
+        )
+        for limit in limits:
+            with self.subTest(limit=limit):
+                result = self.refused("anthropic/claude-opus-5-5", **limit)
+                self.assertTrue(result["ok"])
+                self.assertEqual(
+                    {c["model"] for c in result["checks"] if "warning" in c},
+                    {"anthropic/claude-opus-5-5"},
+                )
+
+    def test_a_refusal_no_provider_limit_explains_still_fails(self):
+        remote, local = "anthropic/claude-opus-5-5", "lmstudio/qwen3-coder"
+        for model, refusal in (
+            (local, {"http_status": 429}),
+            (remote, {"http_status": 401}),
+            (remote, {"http_status": 500}),
+            (remote, {"http_status": 429, "error_signals": ["budget"]}),
+        ):
+            with self.subTest(model=model, refusal=refusal):
+                self.assertFalse(self.refused(model, **refusal)["ok"])
+
+    def passed(self, model, **fault):
+        """
+        Args:
+            model: the model whose first request of each consumer and endpoint
+                fails, every other one is answered.
+            fault: the result of that first request.
+
+        Returns:
+            The result of the validation, made without a real pause.
+        """
+        asked = []
+
+        def check(base, key, endpoint, body, timeout):
+            request = (key, endpoint, body and body["model"])
+            asked.append(request)
+            if request[-1] == model and asked.count(request) == 1:
+                return {"ok": False, **fault}
+            return {"ok": True, "http_status": 200}
+
+        with (
+            patch.object(validation, "request_check", side_effect=check),
+            patch.object(validation.time, "sleep"),
+        ):
+            return validation.validate(self.payload)
+
+    def test_only_a_remote_model_gets_a_second_try_after_a_passing_fault(self):
+        for fault in (
+            {"http_status": 500},
+            {"http_status": 503},
+            {"http_status": 200, "reason": "invalid_response"},
+        ):
+            with self.subTest(fault=fault):
+                self.assertTrue(self.passed("anthropic/claude-opus-5-5", **fault)["ok"])
+                local = self.passed("lmstudio/qwen3-coder", **fault)
+                self.assertFalse(local["ok"])
+                self.assertEqual(
+                    {c["attempts"] for c in local["checks"] if not c["ok"]}, {1}
+                )
+
+    def test_a_rate_limited_key_check_still_fails(self):
+        with (
+            patch.object(
+                validation,
+                "request_check",
+                side_effect=lambda *args: {"ok": False, "http_status": 429},
+            ),
+            patch.object(validation.time, "sleep"),
+        ):
+            self.assertFalse(validation.validate(self.payload)["ok"])
 
     def test_every_key_tests_every_model_through_both_native_apis(self):
         with patch.object(
@@ -228,6 +327,7 @@ class TestValidateConsumers(unittest.TestCase):
             {},
             self.payload["timeout"],
             self.payload["retry_policy"],
+            False,
         )
 
     def test_rate_limit_waits_for_retry_after_then_requires_a_successful_response(self):
@@ -468,6 +568,7 @@ class TestValidateConsumers(unittest.TestCase):
         )
         payload = json.loads(rendered)
         self.assertEqual(payload["models"], ["local", "cloud", "mock"])
+        self.assertEqual(payload["remote_models"], ["cloud", "mock"])
         self.assertEqual(payload["consumers"], self.payload["consumers"])
         self.assertEqual(payload["base_url"], "http://127.0.0.1:4000")
         self.assertEqual(payload["retry_policy"], self.payload["retry_policy"])

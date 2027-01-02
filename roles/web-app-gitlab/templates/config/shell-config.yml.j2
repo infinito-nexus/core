@@ -7,7 +7,7 @@ log_file: "/dev/stdout"
 log_level: {{ GITLAB_LOG_LEVEL | upper }}
 audit_usernames: false
 sshd:
-  listen: "[::]:{{ GITLAB_SSHD_PORT }}"
+  listen: "{{ '[::]' if NETWORK_KERNEL_IPV6 | bool else '0.0.0.0' }}:{{ GITLAB_SSHD_PORT }}"
   web_listen: "0.0.0.0:{{ GITLAB_SHELL_METRICS_PORT }}"
   concurrent_sessions_limit: 100
   host_key_files:

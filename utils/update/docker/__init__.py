@@ -152,7 +152,7 @@ def collect_entries(repo_root: Path) -> list[DockerImageVersionEntry]:
     entries: list[DockerImageVersionEntry] = []
 
     for ref in iter_role_images(repo_root):
-        if ref.derived:
+        if ref.derived or ref.service != ref.entity:
             continue
         if ref.source_file != ROLE_FILE_META_SERVICES:
             continue

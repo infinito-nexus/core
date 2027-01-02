@@ -26,6 +26,14 @@ caddy_access_log:
     - service: pixelfed
       target: /etc/frankenphp/log-format/infinito.caddyfile
 
+link_media:
+  type: config
+  source: "{{ [lookup('container', 'web-app-pixelfed', 'directories.instance'), 'link-media.sh'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: pixelfed
+      target: /etc/entrypoint.d/60-link-media.sh
+
 php_hardening:
   type: config
   source: "{{ FILE_PHP_HARDENING_INI }}"

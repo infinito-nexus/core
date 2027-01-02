@@ -10,6 +10,16 @@
       web-app-keycloak in the same inventory first.
     quiet: true
 
+- name: "🛑 Refuse to serve {{ application_id }} without HTTPS"
+  ansible.builtin.assert:
+    that:
+      - NOD_TLS_ENABLED | bool
+    fail_msg: >-
+      Nod needs HTTPS: its server accepts only an https:// address as its
+      public address and stops at the start with {{ NOD_PUBLIC_URL }}. Switch
+      TLS on for {{ application_id }}, or take it out of the inventory.
+    quiet: true
+
 - name: "🛑 Refuse to serve {{ application_id }} on a host that lists no address"
   ansible.builtin.assert:
     that:

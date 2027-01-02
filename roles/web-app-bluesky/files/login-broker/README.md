@@ -15,9 +15,10 @@ OIDC-authenticated visit, the broker:
    `[a-z0-9-]` that contains a hyphen and never contains `i8-`.
 2. Provisions a Bluesky PDS account via
    `com.atproto.server.createAccount` if `BROKER_STORE_PATH` holds no
-   entry for the username yet, encrypts the synthesised app-password
-   with **AES-256-GCM**, and records the handle, the DID and the
-   ciphertext there, keyed by the Keycloak username.
+   entry for the username yet. Before it asks the PDS, it encrypts the
+   synthesised app-password with **AES-256-GCM** and records the handle
+   and the ciphertext there, keyed by the Keycloak username; it adds
+   the DID once the PDS has answered.
 3. Decrypts the stored app-password in-process and exchanges it for
    a PDS session via `com.atproto.server.createSession`.
 4. Renders an HTML handoff page that drops the resulting session
@@ -111,6 +112,11 @@ On every handoff the broker reads `OIDC_NAME_CLAIM` from `X-Forwarded-Access-Tok
   createSession failure and the user sees an HTML error page on the
   handoff route. Re-trying the visit after PDS recovery completes
   the handoff.
+- **Broker stopped during a first sign-in:** the entry in
+  `BROKER_STORE_PATH` has no DID yet. The next sign-in finishes it when
+  the recorded app-password opens the account under the recorded handle.
+  An account that password does not open belongs to somebody else and
+  stays as it is.
 - **Stored app-password does not decrypt:** `BLUESKY_BRIDGE_ENCRYPTION_KEY`
   changed since the entry in `BROKER_STORE_PATH` was written. The
   broker resets the password of the stored DID through the PDS admin

@@ -343,9 +343,12 @@ class TestLabels(unittest.TestCase):
 
     def test_negative_control_the_mirror_sync_does_close_its_own_issue(self):
         gh = FakeGh([self.mirror_issue()])
-        issues_main.sync(
-            {"findings": [], "errors": [], "pinned": []}, "o/r", gh, issues_main.MIRROR
-        )
+        clean = {
+            "findings": [],
+            "errors": [],
+            "pinned": [NGINX_TITLE.removeprefix(issues_main.MARK)],
+        }
+        issues_main.sync(clean, "o/r", gh, issues_main.MIRROR)
         self.assertEqual([call[1] for call in gh.touched(1)], ["close"])
 
     def test_a_mirror_sync_never_touches_a_runtime_issue(self):

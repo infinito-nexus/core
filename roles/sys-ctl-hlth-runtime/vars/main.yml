@@ -15,6 +15,7 @@ HEALTH_RUNTIME_SCAN:
   db_update: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.db_update') | bool }}"
   trivy_unmatched_os: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.trivy.unmatched_os') }}"
   osv_db_max_age_hours: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.osv.db_max_age_hours') | float }}"
+  skipped_packages: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.runtime.skipped_packages') }}"
 HEALTH_RUNTIME_IMAGES:
   trivy: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.trivy.image') }}:{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.trivy.version') }}"
   grype: "{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.grype.image') }}:{{ lookup('config', 'sys-ctl-hlth-runtime', 'services.grype.version') }}"

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from utils.cache.yaml import load_yaml_any
 from utils.docker.image.custom import custom_image_name
 from utils.docker.image.discovery import (
+    image_blocks,
     image_source,
     is_mirrorable_image,
     source_name,
@@ -64,9 +65,7 @@ def pins(roles: Path) -> Pins:
         if not isinstance(services, dict):
             continue
         role = path.parent.parent.name
-        for service in services.values():
-            if not isinstance(service, dict):
-                continue
+        for _path, service in image_blocks(services):
             image = str(service.get("image") or "").strip()
             version = resolve_role_version(
                 str(service.get("version") or "").strip(), roles

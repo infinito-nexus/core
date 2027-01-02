@@ -10,8 +10,10 @@ eating the whole job budget.
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -83,7 +85,94 @@ def run_command(
         raise
 
 
-def pull_backups(hostname: str, backups_dir: str) -> None:
+def rsync_with_retries(rsync_command: str, meaning: str) -> None:
+    """
+    Args:
+        rsync_command: the whole command line.
+        meaning: what the command pulls, for the messages.
+    """
+    print(f"executing:                {rsync_command}")
+
+    retry_count = 0
+    max_retries = 12
+    retry_delay = 300
+    last_retry_start = 0
+    max_retry_duration = 43200
+
+    rsync_exit_code = 1
+    while retry_count < max_retries:
+        print(f"Retry attempt: {retry_count + 1}")
+
+        if retry_count > 0:
+            current_time = int(time.time())
+            last_retry_duration = current_time - last_retry_start
+            if last_retry_duration >= max_retry_duration:
+                print(
+                    "Last retry took more than 12 hours, increasing max retries to 12."
+                )
+                max_retries = 12
+
+        last_retry_start = int(time.time())
+        rsync_status = os.system(rsync_command)  # noqa: S605
+        rsync_exit_code = os.waitstatus_to_exitcode(rsync_status)
+
+        if rsync_exit_code == 0:
+            return
+
+        print(
+            f"rsync exit {rsync_exit_code} on attempt "
+            f"{retry_count + 1}/{max_retries} for {meaning}",
+            file=sys.stderr,
+        )
+        retry_count += 1
+        if retry_count < max_retries:
+            time.sleep(retry_delay)
+
+    raise RuntimeError(
+        f"rsync exit {rsync_exit_code} after {max_retries} attempts for {meaning}"
+    )
+
+
+def pull_generation(
+    remote_source_path: str,
+    destination: str,
+    previous: str,
+    finished_marks: list[str],
+    meaning: str,
+) -> None:
+    """
+    Args:
+        remote_source_path: the generation on the provider, with a trailing slash.
+        destination: the folder it is pulled into.
+        previous: the generation unchanged files are hard-linked to.
+        finished_marks: names of the files of which a finished generation holds
+            one. They are read before the data, because the provider may finish
+            its generation meanwhile, and written after it.
+        meaning: what is pulled, for the messages.
+    """
+    transport = (
+        f'--numeric-ids --timeout=300 -e "ssh {SSH_OPTS}" --rsync-path="sudo rsync"'
+    )
+    includes = " ".join(f'--include="/{mark}"' for mark in finished_marks)
+    excludes = " ".join(f'--exclude="/{mark}"' for mark in finished_marks)
+    with tempfile.TemporaryDirectory() as marks_dir:
+        rsync_with_retries(
+            f'rsync -rpt {transport} {includes} --exclude="*" '
+            f'"{remote_source_path}" "{marks_dir}/"',
+            f"the marks of {meaning}",
+        )
+        rsync_with_retries(
+            f"rsync -aHAX --partial --info=stats2 {transport} "
+            f"--delete --delete-excluded {excludes} "
+            f'--link-dest="{previous}" '
+            f'"{remote_source_path}" "{destination}"',
+            meaning,
+        )
+        for mark in Path(marks_dir).iterdir():
+            shutil.copy2(mark, destination)
+
+
+def pull_backups(hostname: str, backups_dir: str, finished_marks: list[str]) -> None:
     backups_dir = backups_dir.rstrip("/")
     print(f"pulling backups from: {hostname}")
 
@@ -157,58 +246,14 @@ def pull_backups(hostname: str, backups_dir: str) -> None:
         print("creating local backup destination folder...")
         Path(local_backup_destination_path).mkdir(parents=True, exist_ok=True)
 
-        rsync_command = (
-            f"rsync -aHAX --partial --info=stats2 "
-            f"--numeric-ids --delete --delete-excluded --timeout=300 "
-            f'-e "ssh {SSH_OPTS}" '
-            f'--rsync-path="sudo rsync" '
-            f'--link-dest="{local_previous_version_dir}" '
-            f'"{remote_source_path}" "{local_backup_destination_path}"'
-        )
-
         print("starting backup...")
-        print(f"executing:                {rsync_command}")
-
-        retry_count = 0
-        max_retries = 12
-        retry_delay = 300
-        last_retry_start = 0
-        max_retry_duration = 43200
-
-        rsync_exit_code = 1
-        while retry_count < max_retries:
-            print(f"Retry attempt: {retry_count + 1}")
-
-            if retry_count > 0:
-                current_time = int(time.time())
-                last_retry_duration = current_time - last_retry_start
-                if last_retry_duration >= max_retry_duration:
-                    print(
-                        "Last retry took more than 12 hours, increasing max retries to 12."
-                    )
-                    max_retries = 12
-
-            last_retry_start = int(time.time())
-            rsync_status = os.system(rsync_command)  # noqa: S605
-            rsync_exit_code = os.waitstatus_to_exitcode(rsync_status)
-
-            if rsync_exit_code == 0:
-                break
-
-            print(
-                f"rsync exit {rsync_exit_code} on attempt "
-                f"{retry_count + 1}/{max_retries} for {hostname}:{backup_type}",
-                file=sys.stderr,
-            )
-            retry_count += 1
-            if retry_count < max_retries:
-                time.sleep(retry_delay)
-
-        if rsync_exit_code != 0:
-            raise RuntimeError(
-                f"rsync exit {rsync_exit_code} after {max_retries} attempts "
-                f"for {hostname}:{backup_type}"
-            )
+        pull_generation(
+            remote_source_path,
+            local_backup_destination_path,
+            local_previous_version_dir,
+            finished_marks,
+            f"{hostname}:{backup_type}",
+        )
 
 
 def main() -> None:
@@ -224,10 +269,16 @@ def main() -> None:
         required=True,
         help="Remote and local backup root directory",
     )
+    parser.add_argument(
+        "--finished-marks",
+        nargs="+",
+        required=True,
+        help="Names of the files of which a finished generation holds one",
+    )
     args = parser.parse_args()
 
     try:
-        pull_backups(args.hostname, args.folder)
+        pull_backups(args.hostname, args.folder, args.finished_marks)
         sys.exit(0)
     except Exception as e:
         print(

@@ -14,6 +14,8 @@ if TYPE_CHECKING:
 
     from ruamel.yaml.comments import CommentedMap
 
+IMAGE_KEYS = ("image", "version")
+
 
 def _is_blank(val: object) -> bool:
     if val is None:
@@ -23,21 +25,60 @@ def _is_blank(val: object) -> bool:
     return False
 
 
-def _get_policy(svc_doc: CommentedMap) -> str:
+def _get_policy(svc_doc: CommentedMap, inherited: str) -> str:
     """
     Read mirror policy from existing host_vars service node.
     Allowed: force | skip | if_missing
-    Default: if_missing
+    Without one: *inherited*, the policy of the block around the node
     """
     raw = svc_doc.get("mirror_policy")
     if raw is None:
-        return "if_missing"
+        return inherited
     if not isinstance(raw, str):
-        return "if_missing"
+        return inherited
     policy = raw.strip().lower()
     if policy in {"force", "skip", "if_missing"}:
         return policy
-    return "if_missing"
+    return inherited
+
+
+def _names_an_image(block: dict) -> bool:
+    return all(
+        isinstance(block.get(key), str) and not _is_blank(block[key])
+        for key in IMAGE_KEYS
+    )
+
+
+def _apply_blocks(parent_doc: CommentedMap, blocks: dict, inherited: str) -> bool:
+    """
+    Args:
+        parent_doc: the host_vars node the blocks stand under.
+        blocks: the mirror copies by service, a service's nested blocks below
+            it.
+        inherited: the mirror policy of the node around them.
+
+    Returns:
+        Whether the host_vars changed.
+    """
+    changed = False
+    for name, block in blocks.items():
+        if not isinstance(block, dict):
+            continue
+        nested = {key: val for key, val in block.items() if isinstance(val, dict)}
+        if not nested and not _names_an_image(block):
+            continue
+
+        svc_doc = ensure_map(parent_doc, str(name))
+        policy = _get_policy(svc_doc, inherited)
+        if policy != "skip" and _names_an_image(block):
+            for key in IMAGE_KEYS:
+                value = block[key].strip()
+                current = svc_doc.get(key)
+                if current != value and (policy == "force" or _is_blank(current)):
+                    svc_doc[key] = value
+                    changed = True
+        changed |= _apply_blocks(svc_doc, nested, policy)
+    return changed
 
 
 def apply_mirror_overrides(host_vars_file: Path, mirrors_file: Path) -> None:
@@ -68,55 +109,19 @@ def apply_mirror_overrides(host_vars_file: Path, mirrors_file: Path) -> None:
     doc = load_document(host_vars_file)
     changed = False
 
-    if has_applications:
-        apps_doc = ensure_map(doc, "applications")
-        for app_id, app_block in mirrors_apps.items():
-            if not isinstance(app_block, dict):
-                continue
+    apps_doc = ensure_map(doc, "applications")
+    for app_id, app_block in mirrors_apps.items():
+        if not isinstance(app_block, dict):
+            continue
 
-            services = app_block.get("services") or {}
-            if not isinstance(services, dict):
-                continue
+        services = app_block.get("services") or {}
+        if not isinstance(services, dict):
+            continue
 
-            app_doc = ensure_map(apps_doc, str(app_id))
-            services_doc = ensure_map(app_doc, "services")
-
-            for svc_name, svc_block in services.items():
-                if not isinstance(svc_block, dict):
-                    continue
-
-                image = svc_block.get("image")
-                version = svc_block.get("version")
-
-                if not isinstance(image, str) or _is_blank(image):
-                    continue
-                if not isinstance(version, str) or _is_blank(version):
-                    continue
-
-                image = image.strip()
-                version = version.strip()
-
-                svc_doc = ensure_map(services_doc, str(svc_name))
-                policy = _get_policy(svc_doc)
-
-                if policy == "skip":
-                    continue
-
-                if policy == "force":
-                    if svc_doc.get("image") != image:
-                        svc_doc["image"] = image
-                        changed = True
-                    if svc_doc.get("version") != version:
-                        svc_doc["version"] = version
-                        changed = True
-                    continue
-
-                if _is_blank(svc_doc.get("image")):
-                    svc_doc["image"] = image
-                    changed = True
-                if _is_blank(svc_doc.get("version")):
-                    svc_doc["version"] = version
-                    changed = True
+        app_doc = ensure_map(apps_doc, str(app_id))
+        changed |= _apply_blocks(
+            ensure_map(app_doc, "services"), services, "if_missing"
+        )
 
     if not changed:
         return

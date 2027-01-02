@@ -11,7 +11,7 @@ kind rules the live copy out.
 Usage:
     baudolo-snapshot --mode {auto,never,btrfs,zfs} --state-file NAME
         --maintenance-bin BIN --maintenance-file FILE --maintenance-seconds N
-        [--stopping APPLICATION ...] -- baudolo [ARG ...]
+        [--stopping APPLICATION ...] [--live-container NAME ...] -- baudolo [ARG ...]
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from hard_restart import without_hard_restart, without_paused_projects
+from live_images import with_running_images
 
 MOUNTINFO = Path("/proc/self/mountinfo")
 BTRFS_SUBVOLUME_INODE = 256
@@ -434,6 +435,12 @@ def main() -> None:
         default=[],
         help="id of an application a live copy stops; repeat per application",
     )
+    parser.add_argument(
+        "--live-container",
+        action="append",
+        default=[],
+        help="name of a container a live copy keeps running; repeat per container",
+    )
     argv = sys.argv[1:]
     if "--" not in argv:
         parser.error("the baudolo command must follow a '--' separator")
@@ -443,6 +450,7 @@ def main() -> None:
     if not command:
         parser.error("no baudolo command was given after '--'")
     command = without_paused_projects(command, args.state_file)
+    command = with_running_images(command, args.live_container, run)
     flags = [] if args.mode == "never" else guarded_flags(args.mode)
     if flags:
         command = without_hard_restart(command) + flags

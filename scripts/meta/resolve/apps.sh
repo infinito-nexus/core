@@ -88,14 +88,6 @@ if [[ -n "${GITHUB_ACTIONS:-}" && -z "${ACT:-}" ]]; then
 
 	mapfile -t roles < <(printf '%s\n' "${matrix_json}" | jq -r '.[].apps' | sort -u)
 	if [[ "${#roles[@]}" -gt 0 ]]; then
-		run_meta_cli \
-			-m cli.meta.roles.applications.sufficient_storage \
-			--roles "${roles[@]}" \
-			--required-storage "${required_storage}" \
-			--warnings \
-			--format json \
-			>/dev/null || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
-
 		kept_roles="$(
 			run_meta_cli \
 				-m cli.meta.roles.applications.sufficient_storage \

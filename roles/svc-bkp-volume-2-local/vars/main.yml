@@ -3,6 +3,7 @@
 #
 # - BKP_VOLUME_2_LOCAL_DB_ROUTINE:       Service names where backup.database_routine is set (for --database-containers)
 # - BKP_VOLUME_2_LOCAL_NO_STOP_REQUIRED: Exact deployed image refs where backup.stop_required is false (for --images-no-stop-required)
+# - BKP_VOLUME_2_LOCAL_LIVE:             Container names whose service declares backup.stop_required false; the launcher adds the image each runs at the start of a run (for --live-container)
 # - BKP_VOLUME_2_LOCAL_DISABLED:         Exact deployed image refs where backup.disabled is true (for --images-no-backup-required)
 # - BKP_VOLUME_2_LOCAL_HARD_RESTART:     Compose project (entity) names where backup.project_hard_restart is set (for --hard-restart-projects)
 # - BKP_VOLUME_2_LOCAL_SNAPSHOT_BIN:     Launcher that appends --snapshot/--snapshot-subject per run when the mode allows it
@@ -27,6 +28,7 @@ BKP_VOLUME_2_LOCAL_SNAPSHOT_DIR: "{{ [ DIR_SCRIPTS_ROOT, 'baudolo-snapshot' ] | 
 BKP_VOLUME_2_LOCAL_SNAPSHOT_MODULES:
   snapshot.py: "0755"
   hard_restart.py: "0644"
+  live_images.py: "0644"
 BKP_VOLUME_2_LOCAL_SUBVOLUME_BIN: "{{ [ DIR_BIN, 'baudolo-subject-subvolume' ] | path_join }}"
 BKP_VOLUME_2_LOCAL_MAINTENANCE_BIN: "{{ [ DIR_BIN, 'baudolo-maintenance' ] | path_join }}"
 BKP_VOLUME_2_LOCAL_MAINTENANCE_TMPFILES: /etc/tmpfiles.d/infinito-maintenance.conf
@@ -62,10 +64,16 @@ BKP_VOLUME_2_LOCAL_DB_ENABLED: >-
   }}
 
 BKP_VOLUME_2_LOCAL_DB_ROUTINE: >-
-  {{ lookup('backup_database_containers') }}
+  {{ lookup('backup_containers', 'database_routine', true) }}
 
 BKP_VOLUME_2_LOCAL_NO_STOP_REQUIRED: >-
   {{ lookup('backup_image', 'stop_required', false) }}
+
+BKP_VOLUME_2_LOCAL_LIVE: >-
+  {{ lookup('backup_containers', 'stop_required', false) }}
+
+BKP_VOLUME_2_LOCAL_LIVE_CLI: >-
+  {{ BKP_VOLUME_2_LOCAL_LIVE | map('regex_replace', '^', '--live-container ') | join(' ') }}
 
 BKP_VOLUME_2_LOCAL_DISABLED: >-
   {{ lookup('backup_image', 'disabled', true) }}
@@ -125,6 +133,7 @@ BKP_VOLUME_2_LOCAL_EXEC: >-
   --maintenance-file {{ FILE_MAINTENANCE_BACKUP }}
   --maintenance-seconds {{ SYS_TIMEOUT_BACKUP_SERVICES_SECONDS }}
   {{ BKP_VOLUME_2_LOCAL_STOPPING_CLI }}
+  {{ BKP_VOLUME_2_LOCAL_LIVE_CLI }}
   --
   {{ BKP_VOLUME_2_LOCAL_BAUDOLO_BIN }}
   --compose-dir {{ DIR_COMPOSITIONS }}

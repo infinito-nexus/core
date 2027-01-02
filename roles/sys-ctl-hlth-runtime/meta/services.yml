@@ -20,6 +20,7 @@ runtime:
   sbom_dir: "/var/cache/{{ SOFTWARE_DOMAIN }}/vulnerability/sbom"
   database_dir: "/var/cache/{{ SOFTWARE_DOMAIN }}/vulnerability/db"
   host_excludes: []
+  skipped_packages: [linux-libc-dev]
 # nocheck: image-healthcheck  scanner run as a one-shot, no long-running process
 trivy:
   image: ghcr.io/aquasecurity/trivy

@@ -100,12 +100,17 @@ def issue_token(n8n, email, password):
         f"{n8n}/rest/login", {}, {"emailOrLdapLoginId": email, "password": password}
     )
     expect("signing in to n8n", status)
-    session = next(
+    sessions = [
         cookie.split(";", 1)[0]
         for cookie in cookies
         if cookie.startswith(SESSION_COOKIE)
+    ]
+    if not sessions:
+        print("FAILED signing in to n8n: no session cookie", file=sys.stderr)
+        sys.exit(1)
+    status, body, _ = call(
+        f"{n8n}/rest/mcp/api-key/rotate", {"Cookie": sessions[0]}, {}
     )
-    status, body, _ = call(f"{n8n}/rest/mcp/api-key/rotate", {"Cookie": session}, {})
     expect("issuing an MCP access token in n8n", status)
     return body["data"]["apiKey"]
 

@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from utils.cache.yaml import load_yaml_any
+from utils.docker.image.discovery import image_blocks
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 if TYPE_CHECKING:
@@ -132,7 +133,8 @@ def service_suppressions(services: Any, role: str) -> dict[str, list[Suppression
 
     Returns:
         ``{service: [Suppression, ...]}`` for each service that declares
-        ``security.suppressions``.
+        ``security.suppressions``. An image below a service has the dotted
+        path :func:`image_blocks` gives it, the owner the scan names.
 
     Raises:
         SuppressionError: a declared list is malformed.
@@ -140,17 +142,13 @@ def service_suppressions(services: Any, role: str) -> dict[str, list[Suppression
     if not isinstance(services, Mapping):
         return {}
     found: dict[str, list[Suppression]] = {}
-    for service, spec in services.items():
-        if not isinstance(spec, Mapping):
-            continue
+    for service, spec in image_blocks(services):
         security = spec.get("security")
         if security is None:
             continue
         if not isinstance(security, Mapping) or "suppressions" not in security:
             raise SuppressionError(f"{role}:{service}: security must hold suppressions")
-        found[str(service)] = parse_entries(
-            security["suppressions"], f"{role}:{service}"
-        )
+        found[service] = parse_entries(security["suppressions"], f"{role}:{service}")
     return found
 
 

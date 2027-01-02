@@ -1,7 +1,6 @@
 import json
 import os
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -31,75 +30,13 @@ KEYCLOAK_IMAGE_TOOLS = (
 PASSWORD_ID = "33333333-3333-3333-3333-333333333333"
 OTP_ID = "44444444-4444-4444-4444-444444444444"
 
-STUB = f"""#!{sys.executable}
-import json, os, sys
-
-state_path = os.environ["STUB_STATE"]
-state = json.load(open(state_path))
-args = sys.argv[1:]
-state["calls"].append(args)
-fields = dict(a.split("=", 1) for a in args if "=" in a)
-if os.environ.get("STUB_FAIL_QUERY") and args[:2] == ["get", "users"] and "q" in fields:
-    json.dump(state, open(state_path, "w"))
-    sys.exit(1)
-if os.environ.get("STUB_FAIL_LINKS") and args[0] == "get" and args[1].endswith(
-    "/federated-identity"
-):
-    json.dump(state, open(state_path, "w"))
-    sys.exit(1)
-if os.environ.get("STUB_FAIL_RESET") and args[1].endswith("/reset-password"):
-    json.dump(state, open(state_path, "w"))
-    sys.exit(1)
-marks = {{k.split(".", 1)[1]: v for k, v in fields.items() if k.startswith("attributes.")}}
-path = args[1].split("/")
-owner = next((u for u in state["users"] if len(path) > 2 and u["id"] == path[1]), None)
-if os.environ.get("STUB_NOISE") and args[0] == "get":
-    print("[0.001s][warning][os,thread] Failed to start the native thread")
-if args[0] == "get" and path[0] == "realms":
-    print(os.environ.get("STUB_REGISTRATION", "false"))
-elif owner is not None and path[2] == "logout":
-    owner["sessions"] = 0
-elif owner is not None and path[2] == "credentials" and args[0] == "get":
-    for factor in owner.get("credentials", []):
-        print(",".join([factor["id"], factor["type"]]))
-elif owner is not None and path[2] == "credentials" and args[0] == "delete":
-    owner["credentials"].remove(next(c for c in owner["credentials"] if c["id"] == path[3]))
-elif owner is not None and path[2] == "federated-identity" and args[0] == "get":
-    print("\\n".join(owner.get("links", [])))
-elif owner is not None and path[2] == "federated-identity" and args[0] == "delete":
-    owner["links"].remove(path[3])
-elif args[:2] == ["get", "users"]:
-    exact = "exact=true" in args
-    name = fields["username"]
-    wanted = dict([fields["q"].split(":", 1)]) if "q" in fields else {{}}
-    for user in state["users"]:
-        held = user.get("attributes", {{}})
-        if all(held.get(k) == v for k, v in wanted.items()) and (
-            (user["username"] == name) if exact else (name in user["username"])
-        ):
-            verified = str(user.get("emailVerified", False)).lower()
-            print(",".join([user["id"], user["username"], user["email"], verified]))
-elif args[:2] == ["create", "users"]:
-    state["users"].append(
-        {{"id": "{NEW_ID}", "username": fields["username"], "email": fields["email"],
-          "attributes": marks}}
-    )
-elif args[0] == "update" and len(path) == 2:
-    for user in state["users"]:
-        if user["id"] == path[1]:
-            user.setdefault("attributes", {{}}).update(marks)
-            if "enabled" in fields:
-                user["enabled"] = fields["enabled"]
-json.dump(state, open(state_path, "w"))
-"""
+NEW_PASSWORD_ID = "55555555-5555-5555-5555-555555555555"
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 class TestEnsureRealmUserLookup(unittest.TestCase):
     def _run(self, users: list, **extra: str):
         with tempfile.TemporaryDirectory() as tmp:
-            stub = Path(tmp) / "kcadm"
-            stub.write_text(STUB)
-            stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
             state = Path(tmp) / "state.json"
             state.write_text(json.dumps({"users": users, "calls": []}))
             tools = Path(tmp) / "bin"
@@ -108,20 +45,15 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
                 (tools / tool).symlink_to(
                     shutil.which("bash" if tool == "sh" else tool)
                 )
-            container = Path(tmp) / "container"
-            container.write_text(
-                f"#!{shutil.which('bash')}\n"
-                f"PATH={tools}\n"
-                "export PATH\n"
-                "shift 2\n"
-                'exec sh -c "$@"\n'
-            )
-            container.chmod(container.stat().st_mode | stat.S_IXUSR)
             env = {
                 **os.environ,
                 "STUB_STATE": str(state),
-                "KEYCLOAK_EXEC_CONTAINER": str(container),
-                "KEYCLOAK_KCADM": str(stub),
+                "STUB_TOOLS": str(tools),
+                "STUB_NEW_ID": NEW_ID,
+                "STUB_NEW_PASSWORD_ID": NEW_PASSWORD_ID,
+                "STUB_REGISTRATION": "false",
+                "KEYCLOAK_EXEC_CONTAINER": f"bash {FIXTURES / 'container_tools.sh'}",
+                "KEYCLOAK_KCADM": f"{sys.executable} {FIXTURES / '_kcadm_realm.py'}",
                 "KEYCLOAK_REALM": "r",
                 "KEYCLOAK_USERNAME": "biber",
                 "KEYCLOAK_EMAIL": "b@x.org",
@@ -314,6 +246,16 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
         self.assertEqual(
             self.users[0]["credentials"], [{"id": PASSWORD_ID, "type": "password"}]
         )
+        self.assertEqual(self.users[0]["password"], "pw")
+
+    def test_an_account_adopted_without_a_password_keeps_the_new_one(self) -> None:
+        users = [{"id": BIBER_ID, "username": "biber", "email": "b@x.org"}]
+        result, _ = self._run(users)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.users[0]["credentials"], [{"id": NEW_PASSWORD_ID, "type": "password"}]
+        )
+        self.assertEqual(self.users[0]["password"], "pw")
 
     def test_kcadm_noise_does_not_block_adoption_in_a_closed_realm(self) -> None:
         users = [
@@ -328,7 +270,9 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
         result, _ = self._run(users, STUB_NOISE="1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.users[0]["links"], [])
-        self.assertEqual(self.users[0]["credentials"], [])
+        self.assertEqual(
+            self.users[0]["credentials"], [{"id": NEW_PASSWORD_ID, "type": "password"}]
+        )
         self.assertTrue(self._marked(BIBER_ID))
 
     def test_an_unverified_account_is_refused_while_registration_is_open(

@@ -11,9 +11,16 @@
 #   or apply the mailbox layout when no Keycloak realm owns the email policy
 # ##############################################################################
 
-# ##############################################################################
-# 0) Ensure base tree exists (suffix + OUs)
-# ##############################################################################
+- name: 🛑 Refuse a username or an address that names two users
+  ansible.builtin.assert:
+    that: OPENLDAP_USERS | openldap_shared_identifiers | length == 0
+    fail_msg: >-
+      A username or an email of the inventory names two users, so an application
+      that looks a person up by either refuses the sign-in of both. Whatever its
+      case, give each user of these pairs an own one:
+      {{ OPENLDAP_USERS | openldap_shared_identifiers | map('join', ' and ') | join(', ') }}.
+    quiet: true
+
 - name: ✅ Ensure LDAP root (suffix) entry exists
   community.general.ldap_entry:
     dn: "{{ LDAP.DN.ROOT }}"

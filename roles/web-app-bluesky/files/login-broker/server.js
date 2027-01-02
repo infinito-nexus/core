@@ -263,26 +263,36 @@ function accountEmail(kcUsername, kcEmail) {
 
 async function createAccountWithLabel({ label, kcUsername, kcEmail, password, recoverTaken }) {
   const handle = `${label}.${CONFIG.pdsHandleDomain}`;
+  const intent = { handle, did: null, appPasswordEnc: encrypt(password) };
+  store.set(kcUsername, intent);
   try {
-    const created = await pdsCreateAccount({ handle, email: accountEmail(kcUsername, kcEmail), password });
-    return { handle, did: created.did };
+    const { did } = await pdsCreateAccount({ handle, email: accountEmail(kcUsername, kcEmail), password });
+    return recordAccount(kcUsername, intent, did);
   } catch (err) {
+    if (err.pdsStatus >= 400 && err.pdsStatus < 500) store.delete(kcUsername);
     if (!recoverTaken || !pdsMessageIncludes(err, "Handle already taken")) throw err;
-    const did = await deployedAccount(handle);
+    const did = store.ownerOf(handle) ? null : await openedAccount(handle, CONFIG.pdsAdminPassword);
     if (did === null) throw new HandleHeldByAnother(`the PDS account ${handle} belongs to somebody else`);
+    const adopted = recordAccount(kcUsername, intent, did);
     await pdsAdminUpdatePassword(did, password);
-    return { handle, did };
+    return adopted;
   }
 }
 
+function recordAccount(kcUsername, intent, did) {
+  const entry = Object.assign({}, intent, { did });
+  store.set(kcUsername, entry);
+  return entry;
+}
+
 /**
- * @param {string} handle handle of an account that already exists
- * @returns {Promise<string|null>} its DID, null for an account the deploy did not make
+ * @param {string} handle handle an account may hold
+ * @param {string} password password that proves whose account it is
+ * @returns {Promise<string|null>} its DID, null when the password opens no account under the handle
  */
-async function deployedAccount(handle) {
-  if (store.ownerOf(handle)) return null;
+async function openedAccount(handle, password) {
   try {
-    const { did } = await pdsCreateSession({ identifier: handle, password: CONFIG.pdsAdminPassword });
+    const { did } = await pdsCreateSession({ identifier: handle, password });
     return did;
   } catch (err) {
     if (!pdsMessageIncludes(err, "Invalid identifier or password")) throw err;
@@ -290,27 +300,36 @@ async function deployedAccount(handle) {
   }
 }
 
+/**
+ * @param {string} kcUsername Keycloak username
+ * @returns {Promise<object|null>} the entry of an account the PDS made before the broker could record it
+ */
+async function interruptedAccount(kcUsername) {
+  const intent = store.get(kcUsername);
+  const password = intent ? storedPassword(intent) : null;
+  if (password === null) return null;
+  const did = await openedAccount(intent.handle, password);
+  return did === null ? null : recordAccount(kcUsername, intent, did);
+}
+
 async function provisionAccount({ kcUsername, kcEmail, chosenLabel }) {
+  const interrupted = await interruptedAccount(kcUsername);
+  if (interrupted) return interrupted;
   const password = crypto.randomBytes(18).toString("base64url");
   const request = { kcUsername, kcEmail, password };
-  let account;
   if (chosenLabel) {
-    account = await createAccountWithLabel(Object.assign({ label: chosenLabel, recoverTaken: false }, request));
-  } else {
-    const label = deriveLabel(kcUsername);
-    if (!fitsPds(label)) throw new HandleChoiceRequired();
-    try {
-      account = await createAccountWithLabel(Object.assign({ label, recoverTaken: true }, request));
-    } catch (err) {
-      if (!pdsMessageIncludes(err, "Reserved handle")) throw err;
-      const reservedLabel = prefixedLabel(label);
-      if (!fitsPds(reservedLabel)) throw new HandleChoiceRequired();
-      account = await createAccountWithLabel(Object.assign({ label: reservedLabel, recoverTaken: true }, request));
-    }
+    return createAccountWithLabel(Object.assign({ label: chosenLabel, recoverTaken: false }, request));
   }
-  const entry = { handle: account.handle, did: account.did, appPasswordEnc: encrypt(password) };
-  store.set(kcUsername, entry);
-  return entry;
+  const label = deriveLabel(kcUsername);
+  if (!fitsPds(label)) throw new HandleChoiceRequired();
+  try {
+    return await createAccountWithLabel(Object.assign({ label, recoverTaken: true }, request));
+  } catch (err) {
+    if (!pdsMessageIncludes(err, "Reserved handle")) throw err;
+    const reservedLabel = prefixedLabel(label);
+    if (!fitsPds(reservedLabel)) throw new HandleChoiceRequired();
+    return createAccountWithLabel(Object.assign({ label: reservedLabel, recoverTaken: true }, request));
+  }
 }
 
 const provisioning = new Map();
@@ -361,9 +380,8 @@ async function storedSession(kcUsername, entry) {
 }
 
 async function ensurePdsSession({ kcUsername, kcEmail, chosenLabel }) {
-  const stored = store.get(kcUsername);
-  let session = stored ? await storedSession(kcUsername, stored) : null;
-  let entry = stored;
+  let entry = provisioning.has(kcUsername) ? null : store.get(kcUsername);
+  let session = entry && entry.did ? await storedSession(kcUsername, entry) : null;
   if (!session) {
     entry = await provisionOnce({ kcUsername, kcEmail, chosenLabel });
     session = await sessionFor(entry);
