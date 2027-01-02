@@ -57,6 +57,32 @@ class TestFormFaultsLookup(unittest.TestCase):
             1, len(self._run([["web-app-a"]], {"web-app-a": application})[0])
         )
 
+    def test_record_ids_the_locks_refuse_are_a_fault_without_their_text(self):
+        for ids, faults in (
+            (["web.base.url"], 0),
+            ("web.base.url", 1),
+            (None, 1),
+            (["{{ web.base.url }}"], 1),
+        ):
+            with self.subTest(ids=ids):
+                application = _application("Shop")
+                application["services"]["app"]["ids"] = ids
+                application["forms"]["site"]["record"] = {
+                    "selector": "#key",
+                    "source": "services.app.ids",
+                }
+                found = self._run([["web-app-a"]], {"web-app-a": application})[0]
+                self.assertEqual(faults, len(found))
+                self.assertNotIn("web.base.url", " ".join(found))
+
+    def test_record_ids_no_shared_lock_reads_are_no_fault(self):
+        application = _application("Shop")
+        application["services"]["app"]["ids"] = "web.base.url"
+        site = application["forms"]["site"]
+        site["record"] = {"selector": "#key", "source": "services.app.ids"}
+        site["native"] = True
+        self.assertEqual([], self._run([["web-app-a"]], {"web-app-a": application})[0])
+
     def test_a_closure_error_becomes_an_ansible_error(self):
         with self.assertRaises(AnsibleError):
             self._run([[]], {}, side_effect=TypeError("x"))

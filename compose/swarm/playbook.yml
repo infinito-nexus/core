@@ -206,6 +206,7 @@
       unarchive:
         src: "{{ lab_runner_temp }}/infinito-src.tar"
         dest: "{{ lab_node_src }}"
+        exclude: "{{ ['./locale'] if inventory_hostname in [lab_nfs, lab_backup] else omit }}"
       timeout: 900
 
     - name: sample what the resolver answers, not just whether it listens

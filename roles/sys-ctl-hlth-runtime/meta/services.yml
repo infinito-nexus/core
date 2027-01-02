@@ -32,7 +32,7 @@ grype:
 # nocheck: image-healthcheck  scanner run as a one-shot, no long-running process
 osv:
   image: ghcr.io/google/osv-scanner
-  version: v2.7.0
+  version: v2.8.1
   db_max_age_hours: 6
   ecosystems:
     - AlmaLinux

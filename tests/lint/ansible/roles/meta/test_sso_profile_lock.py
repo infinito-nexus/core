@@ -54,7 +54,7 @@ from utils.cache.yaml import load_yaml
 from utils.i18n.keyed import keyed_catalogue
 from utils.i18n.languages import SOURCE_LANGUAGE, domain_languages, load_languages
 from utils.roles.applications import rbac_fields, sso_fields
-from utils.roles.applications.services.sso import is_potentially_enabled
+from utils.roles.applications.services.registry import is_potentially_enabled
 from utils.roles.mapping import (
     ROLE_FILE_META_FORMS,
     ROLE_FILE_META_SERVICES,

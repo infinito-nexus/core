@@ -416,6 +416,8 @@ def _record(block: Mapping, application: Mapping, users: Mapping) -> dict[str, A
     ids = resolve(record["source"], application, users)
     if not (isinstance(ids, list) and all(isinstance(entry, str) for entry in ids)):
         raise SourceError("the record source holds no list of record ids")
+    if _holds_template(ids):
+        raise SourceError("the record source still holds template text")
     return {"record": {"selector": record["selector"], "values": list(ids)}}
 
 
@@ -457,8 +459,8 @@ def locks(
     Raises:
         SourceError: when a ``when``, the ``source`` of an ``optional`` field
             or a record ``source`` names nothing in the inventory, a ``when``
-            value still holds template text, or the record ids are no list of
-            strings.
+            value or a record id still holds template text, or the record ids
+            are no list of strings.
     """
     enforced = [
         (form, forms[form]["path"], field, spec)

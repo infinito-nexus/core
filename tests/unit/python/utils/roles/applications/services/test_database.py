@@ -53,6 +53,18 @@ class TestHasSingleDatabaseService(unittest.TestCase):
         }
         self.assertFalse(has_single_database_service(apps, "svc-bkp-foo"))
 
+    def test_an_unrendered_flag_may_be_the_one_database(self) -> None:
+        for flags in (
+            {"mariadb": "{{ OWN_DATABASE }}"},
+            {"mariadb": "{{ OWN_DATABASE }}", "postgres": False},
+            {"mariadb": "{{ OWN_DATABASE }}", "postgres": True},
+            {"mariadb": "{{ OWN_DATABASE }}", "postgres": "{{ not OWN_DATABASE }}"},
+        ):
+            with self.subTest(flags=flags):
+                services = {key: {"enabled": flag} for key, flag in flags.items()}
+                apps = {"web-app-foo": {"services": services}}
+                self.assertTrue(has_single_database_service(apps, "web-app-foo"))
+
     def test_false_when_application_missing(self) -> None:
         self.assertFalse(has_single_database_service({}, "missing"))
 

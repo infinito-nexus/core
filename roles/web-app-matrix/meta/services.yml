@@ -216,6 +216,11 @@ matrix:
     base_version: 3.13-slim
     docker_cli_image: docker
     docker_cli_version: 28.0.4-cli
+    collections:
+      - ansible.posix
+      - community.docker
+      - community.general
+      - community.library_inventory_filtering_v1
   playbook_tags: setup-all,ensure-matrix-users-created,start
   server_name: "{{ DOMAIN_PRIMARY }}"
   plugins:

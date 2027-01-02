@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import copy
 import dataclasses
 import datetime as dt
 import fcntl
@@ -839,6 +840,15 @@ class TestParsers(TestCase):
     def test_osv_takes_fixed_from_the_ranges_of_the_same_package(self):
         lodash = SCRIPT.parse_osv(OSV_HOST, lambda _path: "host")[0]
         self.assertEqual(lodash.fixed, "4.17.19")
+
+    def test_osv_takes_fixed_from_an_image_that_names_no_lts(self):
+        report = copy.deepcopy(OSV_HOST)
+        for entry in report["results"][0]["packages"]:
+            entry["package"]["ecosystem"] = entry["package"]["ecosystem"].removesuffix(
+                ":LTS"
+            )
+        openssl = SCRIPT.parse_osv(report, lambda _path: "image")[1]
+        self.assertEqual(openssl.fixed, "3.0.2-0ubuntu1.1")
 
     def test_osv_without_a_fixed_event_has_no_fix(self):
         php = SCRIPT.parse_osv(OSV_HOST, lambda _path: "host")[2]

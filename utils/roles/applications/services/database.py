@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from utils.roles.applications.services.registry import is_potentially_enabled
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -66,10 +68,18 @@ def has_single_database_service(
     applications: Mapping[str, Any],
     application_id: str,
 ) -> bool:
+    """
+    Args:
+        applications: the application payloads by id, rendered or not.
+        application_id: the application to judge.
+
+    Returns:
+        Whether the application may run on exactly one database service.
+    """
     services = get_compose_services(applications, application_id)
-    enabled_count = sum(
-        1
+    flags = [
+        _as_mapping(services.get(service_key)).get("enabled")
         for service_key in RDBMS_SERVICE_KEYS
-        if _as_mapping(services.get(service_key)).get("enabled") is True
-    )
-    return enabled_count == 1
+    ]
+    certain = sum(flag is True for flag in flags)
+    return certain < 2 and any(is_potentially_enabled(flag) for flag in flags)

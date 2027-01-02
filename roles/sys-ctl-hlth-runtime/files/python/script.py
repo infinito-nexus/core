@@ -71,6 +71,7 @@ OSV_NO_DATABASE = "no OSV database for"
 OSV_DOWNLOAD = "--download-offline-databases"
 SUCCESS = frozenset({0})
 OSV_ACCEPTED_EXIT_CODES = frozenset({0, 1, 128})
+OSV_LTS = ":LTS"
 OSV_SOURCE_PURL_TYPES = ("deb", "apk")
 OS_PACKAGE_TYPES = frozenset({"deb", "rpm", "apk"})
 OWNERSHIP_RELATION = "ownership-by-file-overlap"
@@ -970,12 +971,19 @@ def parse_grype(report: Mapping, target: str) -> list[Finding]:
 
 
 def _osv_fixed(vulns: Iterable[Mapping], package: Mapping) -> str:
+    """
+    Args:
+        vulns: the OSV records of the package.
+        package: the scanned package; an image scan names the ecosystem of
+            an Ubuntu LTS release without the :data:`OSV_LTS` of the records.
+    """
+    ecosystems = (package["ecosystem"], package["ecosystem"] + OSV_LTS)
     fixed = {
         event["fixed"]
         for vuln in vulns
         for affected in vuln.get("affected") or []
         if affected["package"]["name"] == package["name"]
-        and affected["package"]["ecosystem"] == package["ecosystem"]
+        and affected["package"]["ecosystem"] in ecosystems
         for version_range in affected.get("ranges") or []
         for event in version_range.get("events") or []
         if "fixed" in event

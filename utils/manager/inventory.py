@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
+from plugins.filter.merge.with_defaults import merge_with_defaults
 from utils.cache.applications import get_variants
 from utils.handler.vault import VaultHandler, VaultScalar
 from utils.handler.yaml import YamlHandler
@@ -12,7 +14,7 @@ from utils.manager.value_generator import ValueGenerator
 from utils.roles.applications.services.database import has_single_database_service
 from utils.roles.applications.services.registry import (
     build_service_registry_from_roles_dir,
-    is_explicit_truth,
+    is_potentially_enabled,
     resolve_service_dependency_roles_from_config,
 )
 from utils.roles.mapping import ROLE_FILE_META_SECRETS, ROLE_FILE_VARS_MAIN
@@ -33,6 +35,14 @@ _SCHEMA_TYPES: dict[str, type | tuple[type, ...]] = {
     "string": str,
     "integer": int,
     "boolean": bool,
+}
+
+_SERVICE_CREDENTIALS: dict[str, tuple[str, str]] = {
+    "sso": ("sso_proxy_cookie_secret", "random_hex_16"),
+    "seaweedfs": ("objstore_secret_key", "alphanumeric"),
+    "rabbitmq": ("rabbitmq_password", "alphanumeric"),
+    "elasticsearch": ("elasticsearch_password", "alphanumeric"),
+    "typesense": ("typesense_password", "alphanumeric"),
 }
 
 _UNRENDERED_TEMPLATE = re.compile(r"\{\{|\{%")
@@ -114,6 +124,28 @@ def _meta_role_config(role_path: Path) -> dict[str, Any]:
         if isinstance(topic_data, dict) and topic_data:
             config[topic] = topic_data
     return config
+
+
+def service_credentials(app_id: str, config: Mapping[str, Any]) -> dict[str, str]:
+    """
+    Args:
+        app_id: the application the config belongs to.
+        config: its config with the ``services`` map, rendered or not.
+
+    Returns:
+        The generator kind of every credential the enabled services of the
+        application need beside its ``meta/secrets.yml``, by credential key.
+    """
+    services = config.get("services")
+    if not isinstance(services, Mapping):
+        return {}
+    single_database = has_single_database_service({app_id: config}, app_id)
+    generated = {"database_password": "alphanumeric"} if single_database else {}
+    for service, (key, algorithm) in _SERVICE_CREDENTIALS.items():
+        entry = services.get(service)
+        if isinstance(entry, Mapping) and is_potentially_enabled(entry.get("enabled")):
+            generated[key] = algorithm
+    return generated
 
 
 class InventoryManager:
@@ -238,48 +270,22 @@ class InventoryManager:
 
     def _apply_one_role_special_rules(self, role_path: Path) -> None:
         """
-        Apply special credential rules based on role config flags.
+        Apply special credential rules based on role config flags, as the
+        inventory overrides them.
         """
         app_id = self.load_application_id(role_path)
-        cfg = self.load_role_config_by_path(role_path)
-
-        services = cfg.get("services") or {}
-        sso = services.get("sso") if isinstance(services, dict) else None
-        sso = sso if isinstance(sso, dict) else {}
-        if has_single_database_service({app_id: cfg}, app_id):
-            apps = self.inventory.setdefault("applications", {})
-            target = apps.setdefault(app_id, {})
-            target.setdefault("secrets", {}).setdefault("credentials", {})[
-                "database_password"
-            ] = self.value_generator.generate_value("alphanumeric")
-
-        if is_explicit_truth(sso.get("enabled")):
-            apps = self.inventory.setdefault("applications", {})
-            target = apps.setdefault(app_id, {})
-            target.setdefault("secrets", {}).setdefault("credentials", {})[
-                "sso_proxy_cookie_secret"
-            ] = self.value_generator.generate_value("random_hex_16")
-
-        seaweedfs = services.get("seaweedfs") if isinstance(services, dict) else None
-        if isinstance(seaweedfs, dict) and is_explicit_truth(seaweedfs.get("enabled")):
-            apps = self.inventory.setdefault("applications", {})
-            target = apps.setdefault(app_id, {})
-            target.setdefault("secrets", {}).setdefault("credentials", {})[
-                "objstore_secret_key"
-            ] = self.value_generator.generate_value("alphanumeric")
-
-        for engine_name in ("rabbitmq", "elasticsearch", "typesense"):
-            engine_cfg = (
-                services.get(engine_name) if isinstance(services, dict) else None
-            )
-            if isinstance(engine_cfg, dict) and is_explicit_truth(
-                engine_cfg.get("enabled")
-            ):
-                apps = self.inventory.setdefault("applications", {})
-                target = apps.setdefault(app_id, {})
-                target.setdefault("secrets", {}).setdefault("credentials", {})[
-                    f"{engine_name}_password"
-                ] = self.value_generator.generate_value("alphanumeric")
+        config = merge_with_defaults(
+            {app_id: self.load_role_config_by_path(role_path)},
+            {app_id: (self.inventory.get("applications") or {}).get(app_id)},
+        )[app_id]
+        generated = service_credentials(app_id, config)
+        if not generated:
+            return
+        apps = self.inventory.setdefault("applications", {})
+        target = apps.setdefault(app_id, {})
+        credentials = target.setdefault("secrets", {}).setdefault("credentials", {})
+        for key, algorithm in generated.items():
+            credentials[key] = self.value_generator.generate_value(algorithm)
 
     def apply_schema(self) -> dict:
         """

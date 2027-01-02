@@ -1,5 +1,6 @@
 # covers: ansible.cfg meta/distros.yml roles/svc-ai-litellm/meta/secrets.yml
 import base64
+import json
 import tempfile
 from pathlib import Path
 from typing import ClassVar
@@ -384,8 +385,17 @@ class TestInventoryManager(TestCase):
                 self.assertNotIn("sso_proxy_cookie_secret", creds)
 
     def test_only_an_application_with_object_storage_gets_its_key(self):
-        for enabled in (True, False):
-            with self.subTest(enabled=enabled), tempfile.TemporaryDirectory() as tmpdir:
+        for default, held, enabled in (
+            (True, None, True),
+            (False, None, False),
+            (False, True, True),
+            (True, False, False),
+            (False, "{{ OWN_STORAGE }}", True),
+        ):
+            with (
+                self.subTest(default=default, held=held),
+                tempfile.TemporaryDirectory() as tmpdir,
+            ):
                 role_path = Path(tmpdir) / "role"
                 (role_path / "meta").mkdir(parents=True)
                 (role_path / "vars").mkdir()
@@ -393,11 +403,24 @@ class TestInventoryManager(TestCase):
                     "application_id: app_test\n", encoding="utf-8"
                 )
                 (role_path / ROLE_FILE_META_SERVICES).write_text(
-                    f"seaweedfs:\n  enabled: {str(enabled).lower()}\n  shared: false\n",
+                    f"seaweedfs:\n  enabled: {str(default).lower()}\n  shared: false\n",
                     encoding="utf-8",
                 )
                 inventory_path = Path(tmpdir) / "inventory.yml"
-                inventory_path.write_text("{}", encoding="utf-8")
+                inventory_path.write_text(
+                    json.dumps(
+                        {}
+                        if held is None
+                        else {
+                            "applications": {
+                                "app_test": {
+                                    "services": {"seaweedfs": {"enabled": held}}
+                                }
+                            }
+                        }
+                    ),
+                    encoding="utf-8",
+                )
                 inventory = InventoryManager(
                     role_path=role_path,
                     inventory_path=inventory_path,

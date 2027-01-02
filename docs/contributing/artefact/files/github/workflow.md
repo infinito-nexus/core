@@ -76,6 +76,8 @@ Deploy test workflows use the `jlumbroso/free-disk-space` action to reclaim runn
 | `docker-images` | `true` | Matrix jobs don't share a Docker layer cache; each runner pulls its own `infinito` image |
 | `swap-storage` | `true` | Default swap file is replaced by `pierotofy/set-swap-space` (see below) |
 
+The action leaves further toolchains behind, such as Swift, Julia, Miniconda and PowerShell. [drop_toolchains.sh](../../../../../scripts/github/runner/disk/drop_toolchains.sh) removes them right before the spare disk step. It removes nothing on a runner that is not GitHub-hosted and refuses under act.
+
 Set an option back to `false` only when a new host-side step in the same workflow genuinely needs the removed payload.
 
 ## Spare disk 💽

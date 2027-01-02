@@ -2,4 +2,9 @@
 playwright:
   parallel: [1, 2, 1]
 swarm:
-  two_jobs: [2]
+  two_jobs: [1, 2]
+  third_job: [1]
+  browser_jobs:
+    1:
+      - after: second
+        suites: [docs]
