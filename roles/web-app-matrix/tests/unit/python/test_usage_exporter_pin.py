@@ -57,7 +57,8 @@ def handed_over() -> dict[str, str]:
 
 class TestUsageExporterPin(unittest.TestCase):
     def test_the_exporter_is_built_from_a_commit_and_not_from_a_branch(self) -> None:
-        self.assertRegex(handed_over().get(CHECKOUT, "a branch"), COMMIT)
+        ref = handed_over().get(CHECKOUT, "a branch")
+        self.assertTrue(COMMIT.fullmatch(ref), ref)
 
     def test_the_commit_belongs_to_the_repository_the_playbook_clones(self) -> None:
         config = load_yaml(str(ROLE / "meta/addons/synapse-usage-exporter.yml"))[

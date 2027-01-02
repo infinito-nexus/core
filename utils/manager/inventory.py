@@ -269,10 +269,6 @@ class InventoryManager:
         self.recurse_credentials(schema, target.setdefault("secrets", {}))
 
     def _apply_one_role_special_rules(self, role_path: Path) -> None:
-        """
-        Apply special credential rules based on role config flags, as the
-        inventory overrides them.
-        """
         app_id = self.load_application_id(role_path)
         config = merge_with_defaults(
             {app_id: self.load_role_config_by_path(role_path)},

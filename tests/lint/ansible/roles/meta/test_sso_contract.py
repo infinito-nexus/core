@@ -36,13 +36,6 @@ def _load_services(role_dir: Path):
 
 
 def _potentially_enabled(sso_block) -> bool:
-    """Treat sso as potentially enabled unless `enabled` is literal false.
-
-    Thin wrapper over the shared
-    ``utils.roles.applications.services.registry.is_potentially_enabled``
-    helper that adds the dict-shape guard required by this static
-    YAML-tree scan.
-    """
     if not isinstance(sso_block, dict):
         return False
     return is_potentially_enabled(sso_block.get("enabled"))

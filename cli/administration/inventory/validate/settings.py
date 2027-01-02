@@ -135,7 +135,9 @@ def validate_settings(
                 roles_dir,
             )
             found.extend(
-                f"{role} lacks the credentials {', '.join(keys)}; add them with: "
+                f"{role} lacks the credentials {', '.join(keys)}; a service that only "
+                "group_vars switches on needs its switch in host_vars first; add "
+                "them with: "
                 + provision_command(
                     inv_dir, host.name, [role], variables["inventory_file"]
                 )
