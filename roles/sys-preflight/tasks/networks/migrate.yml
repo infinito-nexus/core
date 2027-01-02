@@ -3,11 +3,11 @@
 - name: "🔍 Probe the docker networks before the migration"
   ansible.builtin.include_tasks: networks/probe.yml
 
-- name: "🧮 Pick the networks of the deploy that left their subnet"
+- name: "🧮 Pick the networks that left their subnet"
   ansible.builtin.set_fact:
-    preflight_migrate_networks: "{{ lookup('network_ownership', preflight_networks, group_names).relocatable }}"
+    preflight_migrate_ownership: "{{ lookup('network_ownership', preflight_networks, group_names) }}"
 
-- name: "🔍 List the containers on each network the migration moves"
+- name: "🔍 List the containers on each network that left its subnet"
   ansible.builtin.command:
     argv:
       - container
@@ -19,7 +19,7 @@
       - "{{ '{{.Names}}\t{{.Label \"com.docker.compose.project.working_dir\"}}' }}"
   register: preflight_migrate_containers
   changed_when: false
-  loop: "{{ preflight_migrate_networks }}"
+  loop: "{{ preflight_migrate_ownership.relocatable | combine(preflight_migrate_ownership.borrowed) | list }}"
   loop_control:
     loop_var: preflight_migrate_network
 
@@ -32,10 +32,20 @@
   register: preflight_migrate_compositions
   changed_when: false
 
+- name: "🧮 Leave the networks alone that only other stacks need"
+  ansible.builtin.set_fact:
+    preflight_migrate_kept: >-
+      {{ preflight_migrate_containers.results
+         | preflight_kept_networks(preflight_migrate_compositions.stdout,
+                                   lookup('deploy_entities', group_names),
+                                   preflight_migrate_ownership.borrowed | list) }}
+
 - name: "🧮 Plan the compose stacks the migration stops"
   ansible.builtin.set_fact:
     preflight_migrate_plan: >-
       {{ preflight_migrate_containers.results
+         | rejectattr('preflight_migrate_network', 'in', preflight_migrate_kept)
+         | list
          | preflight_migration_stacks(preflight_migrate_compositions.stdout,
                                       lookup('deploy_entities', group_names)) }}
 
@@ -54,48 +64,57 @@
     quiet: true
     fail_msg: >-
       Pre-flight: --migrate would stop {{ preflight_migrate_plan.stranded | join(', ') }},
-      which this deploy does not start again. Add their applications to --id,
+      which this deploy does not update. Add their applications to --id,
       deploy without --id, or remove those stacks, then deploy with --migrate again.
 
-- name: "🛑 Stop the compose stacks on the moved networks and keep their volumes"
-  ansible.builtin.command:
-    argv:
-      - "{{ BIN_COMPOSE }}"
-      - --chdir
-      - "{{ preflight_migrate_stack }}"
-      - down
-      - --remove-orphans
-    removes: "{{ [preflight_migrate_stack, 'compose.yml'] | path_join }}"
-  timeout: "{{ lookup('timeout', 600) | int }}"
-  loop: "{{ preflight_migrate_plan.stacks }}"
-  loop_control:
-    loop_var: preflight_migrate_stack
-
-- name: "🛑 Fail when a stopped stack left a container on a moved network"
+- name: "🔍 List the running containers of every compose stack"
   ansible.builtin.command:
     argv:
       - container
       - ps
-      - --all
-      - --quiet
+      - --no-trunc
       - --filter
-      - "network={{ preflight_migrate_network }}"
-  register: preflight_migrate_leftovers
-  changed_when: false
-  failed_when: preflight_migrate_leftovers.rc != 0 or (preflight_migrate_leftovers.stdout | length > 0)
-  loop: "{{ preflight_migrate_networks }}"
-  loop_control:
-    loop_var: preflight_migrate_network
-
-- name: "🔍 List the docker networks the stopped stacks left"
-  ansible.builtin.command:
-    argv: [container, network, ls, --format, "{{ '{{.Name}}' }}"]
-  register: preflight_migrate_remaining
+      - label=com.docker.compose.oneoff=False
+      - --format
+      - "{{ '{{.ID}}\t{{.Label \"com.docker.compose.project.working_dir\"}}' }}"
+  register: preflight_migrate_running
   changed_when: false
 
-- name: "🗑️ Remove the moved networks so the deploy recreates them on their subnet"
-  ansible.builtin.command:
-    argv: [container, network, rm, "{{ preflight_migrate_network }}"]
-  loop: "{{ preflight_migrate_networks | intersect(preflight_migrate_remaining.stdout_lines) }}"
-  loop_control:
-    loop_var: preflight_migrate_network
+- name: "🧮 Pick the containers the migration stops and starts again"
+  ansible.builtin.set_fact:
+    preflight_migrate_restarts: >-
+      {{ preflight_migrate_running.stdout_lines
+         | preflight_stack_containers(preflight_migrate_plan.stacks) }}
+
+- name: "🚚 Move the networks while their stacks stand still"
+  block:
+    - name: "⏸️ Stop the containers of the stacks on the moved networks"
+      ansible.builtin.command:
+        argv: "{{ ['container', 'stop'] + preflight_migrate_restarts }}"
+      timeout: "{{ lookup('timeout', 1200) | int }}"
+      changed_when: true
+      when: preflight_migrate_restarts | length > 0
+
+    - name: "🚚 Move each network and its containers to the declared subnet"
+      ansible.builtin.script:
+        cmd: >-
+          {{ lookup('path_absolute', 'roles/sys-svc-compose/files/python/network_rekey.py') }}
+          --network {{ preflight_migrate_move.key | quote }}
+          --subnet {{ preflight_migrate_move.value | join(' --subnet ') }}
+      changed_when: true
+      loop: >-
+        {{ preflight_migrate_ownership.relocatable
+           | combine(preflight_migrate_ownership.borrowed)
+           | dict2items
+           | rejectattr('key', 'in', preflight_migrate_kept)
+           | list }}
+      loop_control:
+        loop_var: preflight_migrate_move
+        label: "{{ preflight_migrate_move.key }}"
+  always:
+    - name: "▶️ Start the stopped containers again"
+      ansible.builtin.command:
+        argv: "{{ ['container', 'start'] + preflight_migrate_restarts }}"
+      timeout: "{{ lookup('timeout', 1200) | int }}"
+      changed_when: true
+      when: preflight_migrate_restarts | length > 0
