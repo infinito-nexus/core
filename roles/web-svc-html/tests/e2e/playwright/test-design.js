@@ -25,6 +25,8 @@ const MISSING_PAGE = "/design-missing-page";
 const ICON = "link[rel~='icon']";
 const HEADING = "h1";
 const TEXT = [HEADING, "h2", "p", "strong"];
+const BLOCK_TEXT = ":is(h1, h2, p, li):not(#infinito-consent *, #infinito-ai-notice *)";
+const LANGUAGES = ["en", "de"];
 const PAGE_TEXT = ":is(h1, h2, p, a):not(#infinito-consent *, #infinito-ai-notice *)";
 const MAIL_LINK = "a[href^='mailto:']";
 const WEB_LINK = "a[href^='http']";
@@ -42,6 +44,10 @@ function base() {
 
 function imprintUrl() {
   return decodeDotenvQuotedValue(process.env.IMPRINT_URL || "");
+}
+
+function legalPageUrls() {
+  return decodeDotenvQuotedValue(process.env.LEGAL_PAGE_URLS || "").split(",").filter(Boolean);
 }
 
 function imprintTitle() {
@@ -331,6 +337,23 @@ exports.register = function () {
         Math.abs(wide.left - (wide.client - wide.right)),
         "html imprint 1440: the text column must sit in the middle of the page",
       ).toBeLessThanOrEqual(1);
+    });
+
+    test("design: no word of a legal page leaves its block at 390 px, in English and in German", async ({ page }) => {
+      skipUnlessServiceEnabled("design");
+      skipWithoutImprint();
+      await page.setViewportSize(MOBILE);
+      for (const url of legalPageUrls()) {
+        for (const lang of LANGUAGES) {
+          await open(page, `${url}?lang=${lang}`);
+          const spilled = await page
+            .locator(`body ${BLOCK_TEXT}`)
+            .evaluateAll((blocks) =>
+              blocks.filter((block) => block.scrollWidth > block.clientWidth).map((block) => block.textContent.trim()),
+            );
+          expect(spilled, `${url} ${lang} 390: every word must fit its block`).toEqual([]);
+        }
+      }
     });
 
     test("design: the imprint keeps its heading and carries the title of the vhost and the corporate favicon", async ({ page }) => {

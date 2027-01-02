@@ -78,6 +78,34 @@ def _dispute(instance: dict[str, Any]) -> list[dict[str, Any]]:
     return []
 
 
+def _optional_parts(instance: dict[str, Any]) -> list[dict[str, Any]]:
+    parts = []
+    for key, block, arg in _OPTIONAL_IMPRINT:
+        value = text(instance, f"legal.{key}")
+        if value:
+            body = (
+                lines(value.splitlines())
+                if arg is None
+                else para(block, **{arg: value})
+            )
+            parts.append(section(key, f"{block}_heading", [body]))
+    return parts
+
+
+def _reporting(instance: dict[str, Any]) -> dict[str, Any]:
+    contact = text(instance, "legal.dsa_contact") or text(instance, "contact.email")
+    if not contact:
+        raise ValueError(
+            "service_provider.legal.dsa_contact or service_provider.contact.email "
+            "is required while a deployed role publishes content of its users"
+        )
+    return section(
+        "dsa",
+        "dsa_heading",
+        [para("dsa_contact_point"), _mail(contact), para("dsa_report")],
+    )
+
+
 def imprint(instance: dict[str, Any], publishes: bool) -> dict[str, Any]:
     """
     Args:
@@ -96,16 +124,8 @@ def imprint(instance: dict[str, Any], publishes: bool) -> dict[str, Any]:
     sections = [
         section("provider", "imprint_provider", provider),
         section("contact", "contact", _contact(instance)),
+        *_optional_parts(instance),
     ]
-    for key, block, arg in _OPTIONAL_IMPRINT:
-        value = text(instance, f"legal.{key}")
-        if value:
-            body = (
-                lines(value.splitlines())
-                if arg is None
-                else para(block, **{arg: value})
-            )
-            sections.append(section(key, f"{block}_heading", [body]))
     dispute = _dispute(instance)
     if dispute:
         sections.append(section("dispute", "imprint_dispute_heading", dispute))
@@ -119,24 +139,16 @@ def imprint(instance: dict[str, Any], publishes: bool) -> dict[str, Any]:
             )
         )
     if publishes:
-        contact = text(instance, "legal.dsa_contact") or text(instance, "contact.email")
-        if not contact:
-            raise ValueError(
-                "service_provider.legal.dsa_contact or service_provider.contact.email "
-                "is required while a deployed role publishes content of its users"
-            )
-        sections.append(
-            section(
-                "dsa",
-                "dsa_heading",
-                [
-                    para("dsa_contact_point"),
-                    _mail(contact),
-                    para("dsa_report"),
-                ],
-            )
-        )
-    return {"name": "imprint", "title": "imprint_title", "sections": sections}
+        sections.append(_reporting(instance))
+    short = [para("imprint_short_who")]
+    if publishes:
+        short.append(para("imprint_short_report"))
+    return {
+        "name": "imprint",
+        "title": "imprint_title",
+        "short": short,
+        "sections": sections,
+    }
 
 
 def _processor_rows(instance: dict[str, Any]) -> list[list[Any]]:
@@ -206,6 +218,13 @@ def _onward_rows(roles: dict[str, dict[str, Any]]) -> list[list[Any]]:
     ]
 
 
+def _transfer_rows(
+    instance: dict[str, Any], roles: dict[str, dict[str, Any]], eea: frozenset[str]
+) -> list[list[Any]]:
+    outside = [row for row in _recipient_rows(instance, roles) if row[2] not in eea]
+    return outside + _onward_rows(roles)
+
+
 def _listed(
     head: list[str], rows: list[list[Any]], some: str, none: str
 ) -> list[dict[str, Any]]:
@@ -225,7 +244,7 @@ def _summary(
         "column_source",
     ]
     rows = _recipient_rows(instance, roles)
-    transfers = [row for row in rows if row[2] not in eea] + _onward_rows(roles)
+    transfers = _transfer_rows(instance, roles, eea)
     return [
         *_listed(head, rows, "privacy_recipients", "privacy_no_recipients"),
         *_listed(head, transfers, "privacy_transfers", "privacy_no_transfers"),
@@ -379,4 +398,14 @@ def privacy(
         section("rights", "privacy_rights", [items([para(key) for key in RIGHTS])]),
         *_authority(instance),
     ]
-    return {"name": "privacy", "title": "privacy_title", "sections": sections}
+    abroad = _transfer_rows(instance, facts["roles"], eea)
+    return {
+        "name": "privacy",
+        "title": "privacy_title",
+        "short": [
+            para("privacy_short_sites"),
+            para("privacy_transfers_some" if abroad else "privacy_no_transfers"),
+            para("privacy_short_rights"),
+        ],
+        "sections": sections,
+    }

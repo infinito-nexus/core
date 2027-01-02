@@ -501,11 +501,6 @@ msgid "Licence"
 msgstr "Lizenz"
 
 # translated-by: claude
-msgctxt "legal:column_url"
-msgid "Licence text"
-msgstr "Lizenztext"
-
-# translated-by: claude
 msgctxt "legal:licences_title"
 msgid "Licences"
 msgstr "Lizenzen"
@@ -1062,3 +1057,82 @@ msgctxt "legal:level_none"
 msgid "off"
 msgstr "aus"
 
+# translated-by: claude
+msgctxt "legal:contents_label"
+msgid "On this page"
+msgstr "Auf dieser Seite"
+
+# translated-by: claude
+msgctxt "legal:link_new_tab"
+msgid "opens in a new tab"
+msgstr "öffnet in einem neuen Tab"
+
+# translated-by: claude
+msgctxt "legal:short_heading"
+msgid "In short"
+msgstr "Kurz gesagt"
+
+# translated-by: claude
+msgctxt "legal:short_note"
+msgid "This short version only helps you find your way. The text below applies."
+msgstr "Diese Kurzfassung hilft nur bei der Orientierung. Es gilt der Text darunter."
+
+# translated-by: claude
+msgctxt "legal:imprint_short_who"
+msgid "Here you see who runs this platform and how you reach them."
+msgstr "Hier stehen die Betreiber dieser Plattform und die Wege, sie zu erreichen."
+
+# translated-by: claude
+msgctxt "legal:imprint_short_report"
+msgid "You found content you consider illegal? The section on the Digital Services Act tells you where to report it."
+msgstr "Sie halten einen Inhalt für rechtswidrig? Der Abschnitt zum Digital Services Act nennt die Meldeadresse."
+
+# translated-by: claude
+msgctxt "legal:privacy_short_sites"
+msgid "For every site you see which data it uses, what for and for how long."
+msgstr "Für jede Website steht hier, welche Daten sie nutzt, wofür und wie lange."
+
+# translated-by: claude
+msgctxt "legal:privacy_transfers_some"
+msgid "Through some recipients, personal data can reach a country outside the European Union and the European Economic Area. A table names each of them."
+msgstr "Über einige Empfänger können personenbezogene Daten in ein Land außerhalb der Europäischen Union und des Europäischen Wirtschaftsraums gelangen. Eine Tabelle nennt jeden davon."
+
+# translated-by: claude
+msgctxt "legal:privacy_short_rights"
+msgid "You may ask what is stored about you, and have it corrected or erased."
+msgstr "Sie dürfen erfragen, was über Sie gespeichert ist, und es berichtigen oder löschen lassen."
+
+# translated-by: claude
+msgctxt "legal:cookies_short_consent"
+msgid "What a site needs in order to work is set without asking. You allow or decline statistics and comfort settings."
+msgstr "Was eine Website zum Funktionieren braucht, wird ohne Nachfrage gesetzt. Statistik und Komfort-Einstellungen erlauben Sie oder lehnen sie ab."
+
+# translated-by: claude
+msgctxt "legal:cookies_short_measured"
+msgid "Statistics already run before you decide, at the level named below. You switch them off in the cookie settings."
+msgstr "Die Statistik läuft schon vor Ihrer Entscheidung, in der unten genannten Stufe. Sie schalten sie in den Cookie-Einstellungen ab."
+
+# translated-by: claude
+msgctxt "legal:cookies_short_statistics"
+msgid "An application can also set statistics entries of its own without asking. Once you decline statistics, every page you open deletes those it can reach."
+msgstr "Eine Anwendung kann auch ohne Nachfrage eigene Einträge für die Statistik setzen. Sobald Sie die Statistik ablehnen, löscht jede Seite, die Sie öffnen, alle, die sie erreichen kann."
+
+# translated-by: claude
+msgctxt "legal:cookies_short_change"
+msgid "You change your choice in the cookie settings at any time."
+msgstr "Ihre Wahl ändern Sie jederzeit in den Cookie-Einstellungen."
+
+# translated-by: claude
+msgctxt "legal:ai_short_where"
+msgid "Some sites answer or create content with the help of an AI system. The table names each of them."
+msgstr "Einige Websites antworten mit Hilfe eines KI-Systems oder erstellen damit Inhalte. Die Tabelle nennt jede davon."
+
+# translated-by: claude
+msgctxt "legal:ai_short_check"
+msgid "An AI system makes mistakes. Check an answer before you rely on it."
+msgstr "Ein KI-System macht Fehler. Prüfen Sie eine Antwort, bevor Sie sich darauf verlassen."
+
+# translated-by: claude
+msgctxt "legal:licences_short"
+msgid "The software of this platform comes from many projects, each with its own licence. Each entry links to the source of this statement."
+msgstr "Die Software dieser Plattform stammt aus vielen Projekten mit je eigener Lizenz. Jeder Eintrag verweist auf die Quelle dieser Angabe."

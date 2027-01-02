@@ -3,7 +3,15 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-CHROME = frozenset({"draft_notice", "nav_label", "language_label"})
+CHROME = frozenset(
+    {
+        "draft_notice",
+        "nav_label",
+        "language_label",
+        "contents_label",
+        "link_new_tab",
+    }
+)
 
 
 def digest(wording: str) -> str:
