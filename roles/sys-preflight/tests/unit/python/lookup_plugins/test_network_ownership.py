@@ -85,7 +85,31 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
                         "network 'matomo' holds 192.168.40.0/24, but web-app-matomo declares 192.168.31.0/24"
                     ],
                     "recreatable": [],
-                    "relocatable": ["matomo"],
+                    "relocatable": {"matomo": ["192.168.31.0/24"]},
+                    "borrowed": {},
+                }
+            ],
+        )
+
+    def test_a_network_of_a_role_outside_the_deploy_is_borrowed(self):
+        probe = self._probe(
+            {
+                "Name": "matomo",
+                "Labels": {"com.docker.compose.project": "matomo"},
+                "IPAM": {"Config": [{"Subnet": "192.168.40.0/24"}]},
+            }
+        )
+        result, _closure = self._run(
+            [probe, ["web-app-gitea"]], closure={"web-app-gitea"}
+        )
+        self.assertEqual(
+            result,
+            [
+                {
+                    "errors": [],
+                    "recreatable": [],
+                    "relocatable": {},
+                    "borrowed": {"matomo": ["192.168.31.0/24"]},
                 }
             ],
         )
@@ -111,7 +135,8 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
                             "owners": ["matomo", "piwik", "web-app-matomo"],
                         }
                     ],
-                    "relocatable": ["matomo"],
+                    "relocatable": {"matomo": ["192.168.31.0/24"]},
+                    "borrowed": {},
                 }
             ],
         )
@@ -160,7 +185,10 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
             }
         )
         result, _closure = self._run([probe, ["web-app-matomo"]])
-        self.assertEqual(result, [{"errors": [], "recreatable": [], "relocatable": []}])
+        self.assertEqual(
+            result,
+            [{"errors": [], "recreatable": [], "relocatable": {}, "borrowed": {}}],
+        )
 
     def test_an_ipv4_only_network_of_a_dual_stack_role_is_relocatable(self):
         probe = self._probe(
@@ -176,7 +204,9 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
                 role, ""
             ),
         )
-        self.assertEqual(result[0]["relocatable"], ["matomo"])
+        self.assertEqual(
+            result[0]["relocatable"], {"matomo": ["192.168.31.0/24", "fd00:1f::/64"]}
+        )
 
     def test_the_ipv6_block_follows_the_deployment_mode(self):
         modes = []
@@ -203,7 +233,7 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
         )
         result, _closure = self._run([probe, ["web-app-matomo"]])
         self.assertEqual(len(result[0]["errors"]), 2)
-        self.assertEqual(result[0]["relocatable"], [])
+        self.assertEqual(result[0]["relocatable"], {})
 
     def test_the_host_groups_seed_the_closure(self):
         _result, closure = self._run([self._probe(), ["web-app-matomo", "servers"]])
