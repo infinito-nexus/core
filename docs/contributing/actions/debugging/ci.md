@@ -46,6 +46,7 @@ Prefer the manual workflow in [entry-manual-steer.yml](../../../../.github/workf
 - Select your branch.
 - Use `debian` unless you have a clear reason to use a different distro.
 - Limit the run to the affected app when possible.
+- Choose the part `deploy` when another run covers the same commit, for example its pull request. It skips the security scan, lint, code tests and install test and installs as soon as its images are built.
 
 This gives faster feedback and protects shared CI runners.
 

@@ -17,7 +17,7 @@ from utils.update import mirrors as module
 ARCHIVE = "http://archive.invalid/ubuntu/"
 PORTS = "http://ports.invalid/ubuntu-ports/"
 NOW = 1_800_000_000
-DAY = 24 * 60 * 60
+STALE = 2 * module.STALE_AFTER.total_seconds()
 
 
 def _entry(url: str, country: str, **changed: object) -> dict:
@@ -42,7 +42,7 @@ class _Net:
         if mirror is None:
             raise OSError("no answer")
         if headers is None:
-            published = formatdate(NOW - 2 * DAY * (mirror in self.stale))
+            published = formatdate(NOW - STALE * (mirror in self.stale))
             return f"Origin: Ubuntu\nDate: {published}\n".encode()
         self.now += 1000 / self.speeds[mirror]
         return b"x" * 1000

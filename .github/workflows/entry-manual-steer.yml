@@ -125,6 +125,15 @@ on:
           - "rotate"
           - "compose"
           - "swarm"
+      part:
+        description: "🧩 Part of the pipeline. 'deploy' skips lint, tests, scan and install test"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - "all"
+          - "fast"
+          - "deploy"
 permissions:
   contents: read
 
@@ -157,4 +166,5 @@ jobs:
       vpn: ${{ inputs.vpn }}
       migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
+      part: ${{ inputs.part }}
     secrets: inherit

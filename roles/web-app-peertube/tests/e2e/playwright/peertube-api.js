@@ -106,6 +106,7 @@ module.exports = {
   VIDEO_STATE_PUBLISHED,
   fixture,
   openOutsideRateLimit,
+  outsideRateLimit,
   passwordAccessToken,
   peertubeAccountOf,
   requestPasswordToken,

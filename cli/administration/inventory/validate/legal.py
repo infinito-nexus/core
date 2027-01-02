@@ -1,78 +1,23 @@
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
 
 from ansible.errors import AnsibleError
-from ansible.inventory.manager import InventoryManager
-from ansible.parsing.dataloader import DataLoader
-from ansible.parsing.vault import EncryptedString
-from ansible.plugins.loader import filter_loader, lookup_loader
-from ansible.template import Templar, trust_as_template
-from ansible.vars.manager import VariableManager
+from ansible.template import trust_as_template
 
 from plugins.lookup.menu_entries import MENU_APPLICATION
 from utils import PROJECT_ROOT
-from utils.env.runtime import mem_total_mb
 from utils.legal.facts import declarations
 from utils.legal.providers import named_by_hand, refused
 from utils.legal.vocabulary import LEGAL_ROLE, load_vocabulary
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
-from .loaders import load_yaml_file
+from .rendering import VAULTED, host_templar, inventory_sources, read_inventory
 
-VAULTED = "vaulted"
-
-
-def _inventory_sources(root: Path, inventory_file: str | None) -> list[str]:
-    if inventory_file:
-        return [str(inventory_file)]
-    loaded = ((path, load_yaml_file(path)) for path in sorted(root.glob("*.yml")))
-    return [
-        str(path)
-        for path, data in loaded
-        if isinstance(data, dict) and isinstance(data.get("all"), dict)
-    ]
-
-
-def _without_vault(value: Any) -> Any:
-    if isinstance(value, EncryptedString):
-        return VAULTED
-    if isinstance(value, dict):
-        return {key: _without_vault(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_without_vault(item) for item in value]
-    return value
-
-
-def _templar(
-    loader: DataLoader,
-    variables: dict[str, Any],
-    role_vars: dict[str, Any],
-    applications: list[str],
-) -> Templar:
-    """
-    Args:
-        loader: the loader the inventory was read with.
-        variables: the variables Ansible resolves for one host.
-        role_vars: the ``vars/main.yml`` of the legal role.
-        applications: the applications the deploy is limited to, empty for a
-            deploy of the whole server.
-    """
-    declared = _without_vault(variables)
-    scope = {
-        **declared,
-        **role_vars,
-        "APPLICATIONS_WHITELIST": applications,
-        "service_provider": declared.get("service_provider") or {},
-        "ansible_facts": {
-            "processor_vcpus": os.cpu_count(),
-            "memtotal_mb": mem_total_mb(),
-        },
-    }
-    return Templar(loader=loader, variables=scope)
+if TYPE_CHECKING:
+    from ansible.template import Templar
 
 
 def _runs_the_role(templar: Templar) -> bool:
@@ -164,24 +109,18 @@ def validate_legal_pages(
         variables do not resolve outside a deploy.
     """
     role_vars_file = Path(roles_dir) / LEGAL_ROLE / ROLE_FILE_VARS_MAIN
-    sources = _inventory_sources(Path(inv_dir), inventory_file)
+    sources = inventory_sources(Path(inv_dir), inventory_file)
     if not role_vars_file.is_file() or not sources:
         return []
-    lookup_loader.add_directory(str(PROJECT_ROOT / "plugins" / "lookup"))
-    filter_loader.add_directory(str(PROJECT_ROOT / "plugins" / "filter"))
-    loader = DataLoader()
-    loader.set_basedir(str(PROJECT_ROOT))
-    inventory = InventoryManager(loader=loader, sources=sources)
-    manager = VariableManager(loader=loader, inventory=inventory)
+    loader, inventory, manager = read_inventory(sources, limit)
     role_vars = loader.load_from_file(str(role_vars_file), trusted_as_template=True)
     errs: list[str] = []
     if LEGAL_ROLE not in inventory.groups:
         return errs
-    inventory.subset(limit)
     for host in inventory.get_hosts(LEGAL_ROLE):
         try:
             variables = manager.get_vars(host=host)
-            templar = _templar(loader, variables, role_vars, list(applications))
+            templar = host_templar(loader, variables, role_vars, list(applications))
             unlinked = _named(templar, "LEGAL_UNLINKED_SITES")
             wrong = _refused(templar, variables["group_names"])
             undeclared = [] if wrong else _named(templar, "LEGAL_UNDECLARED_PROVIDERS")

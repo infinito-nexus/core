@@ -133,4 +133,5 @@ publishes_user_content: false
 native_entry:
   route: selector
   selector: ".pf-v5-c-login__main-body > .pf-v5-c-login__main-footer"
+  per_network: false
   reason: "The start page leads an anonymous visitor to the server-rendered sign-in page, whose frame holds this footer on every page (https://github.com/keycloak/keycloak/blob/26.8.4/themes/src/main/resources/theme/keycloak.v2/login/template.ftl#L268)."
