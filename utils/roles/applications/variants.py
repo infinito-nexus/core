@@ -25,6 +25,7 @@ from utils.roles.applications.variant.services import (
     collect_provider_overrides,
     overrides_for_assignment,
     primary_only,
+    with_nested_service_maps,
 )
 
 if TYPE_CHECKING:
@@ -135,6 +136,40 @@ def _resolve_round_include(
     return tuple(out)
 
 
+def _settle_nested_service_maps(
+    assigned: dict[str, dict], *, roles_dir: str, primary_apps: Sequence[str]
+) -> tuple[dict[str, dict], tuple[str, ...]]:
+    """Return the services maps and the include of a round that agree.
+
+    A role dictates the services of a provider only while the round deploys
+    it, and what it dictates can pull in further roles. A role that dictated
+    once keeps doing so, which is what ends the search.
+
+    Args:
+        assigned: ``{role: services map}`` under the round's variants.
+        roles_dir: roles directory the service registry is built from.
+        primary_apps: the round's primary apps, in the order the include
+            resolves them.
+    """
+    overrides = assigned
+    demanding: set[str] = set()
+    while True:
+        include = tuple(
+            _resolve_round_include(
+                primary_apps=primary_apps, services_overrides=overrides
+            )
+        )
+        if demanding.issuperset(include):
+            return overrides, include
+        demanding.update(include)
+        settled = with_nested_service_maps(
+            assigned, roles_dir=roles_dir, demanding=demanding
+        )
+        if settled == overrides:
+            return overrides, include
+        overrides = settled
+
+
 def round_under(
     active_index: Mapping[str, int],
     *,
@@ -158,17 +193,16 @@ def round_under(
         The round under ``active_index``, and ``{role: index}`` for every
         non-primary role a pin in force moves.
     """
-    overrides = overrides_for_assignment(
+    assigned = overrides_for_assignment(
         active_index,
         roles_dir=roles_dir,
         primary_app_variants=primary_app_variants,
         variants_per_app=variants_per_app,
     )
-    include = tuple(
-        _resolve_round_include(
-            primary_apps=list(primary_app_variants),
-            services_overrides=overrides,
-        )
+    overrides, include = _settle_nested_service_maps(
+        assigned,
+        roles_dir=roles_dir,
+        primary_apps=list(primary_app_variants),
     )
     pinned = resolve_pins(
         {role: active_index[role] for role in include if role in active_index},

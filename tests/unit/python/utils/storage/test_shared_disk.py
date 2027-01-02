@@ -55,6 +55,7 @@ class TestModelStoreBytes(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.n8n_0 = model_store_bytes([_N8N], round_variants(_N8N, 0))
         cls.n8n_1 = model_store_bytes([_N8N], round_variants(_N8N, 1))
+        cls.n8n_2 = model_store_bytes([_N8N], round_variants(_N8N, 2))
         cls.ollama = model_store_bytes(["svc-ai-ollama"], None)
         cls.store_role = model_store_bytes([STORE_ROLE], None)
 
@@ -62,8 +63,11 @@ class TestModelStoreBytes(unittest.TestCase):
         self.assertEqual(self.n8n_0, self.ollama)
         self.assertGreater(self.ollama, 0)
 
-    def test_n8n_1_reads_no_store(self) -> None:
-        self.assertEqual(self.n8n_1, 0)
+    def test_n8n_1_seeds_the_store_of_the_chat_apps(self) -> None:
+        self.assertEqual(self.n8n_1, self.ollama)
+
+    def test_n8n_2_reads_no_store(self) -> None:
+        self.assertEqual(self.n8n_2, 0)
 
     def test_a_walked_store_role_is_not_counted_twice(self) -> None:
         self.assertEqual(self.store_role, 0)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -113,24 +113,34 @@ def collect_provider_overrides(
     return demanded
 
 
-def _apply_nested_service_maps(overrides: dict[str, dict], *, roles_dir: str) -> None:
-    """Replace a pulled-in provider's services map with what the round demands.
+def with_nested_service_maps(
+    overrides: Mapping[str, dict], *, roles_dir: str, demanding: Collection[str]
+) -> dict[str, dict]:
+    """Return ``overrides`` with every provider's map as the round demands it.
 
     Only the ``services`` topic reaches this path: the closure walks service
     edges, so the other config topics a variant may override are the inventory
     bake's business.
 
     Args:
-        overrides: ``{role: services map}``, mutated in place.
+        overrides: ``{role: services map}`` before any role dictates another's.
         roles_dir: roles directory the service registry is built from.
+        demanding: the roles the round deploys. A variant of any other role
+            dictates nothing, like in the inventory bake.
     """
-    payloads = {role: {"services": services} for role, services in overrides.items()}
+    settled = dict(overrides)
+    payloads = {
+        role: {"services": services}
+        for role, services in overrides.items()
+        if role in demanding
+    }
     for provider, topics in collect_provider_overrides(
         payloads, roles_dir=roles_dir
     ).items():
         if "services" not in topics:
             continue
-        overrides[provider] = apply_topic(overrides.get(provider), topics["services"])
+        settled[provider] = apply_topic(overrides.get(provider), topics["services"])
+    return settled
 
 
 def _merged_services(services_path: Path, index: int, variant: Mapping) -> Any:
@@ -210,5 +220,4 @@ def overrides_for_assignment(
             overrides[role_name] = primary_only(
                 merged, primary=role_name in primary_app_variants
             )
-    _apply_nested_service_maps(overrides, roles_dir=roles_dir)
     return overrides
