@@ -10,7 +10,10 @@ from ansible.errors import AnsibleFilterError
 from utils.preflight.families import family_errors
 from utils.preflight.host import disk_usage_errors
 from utils.preflight.migration import (
+    kept_networks,
     migration_stacks,
+    stack_containers,
+    swarm_borrowed_networks,
     swarm_gateway_plan,
     swarm_migration_stacks,
     swarm_networks,
@@ -180,6 +183,53 @@ def preflight_plan_agreement(
     return plan_disagreements(settings)
 
 
+def _listings(results: Sequence[Mapping[str, Any]], caller: str) -> dict[str, Any]:
+    try:
+        return {
+            str(result[result["ansible_loop_var"]]): list(result["stdout_lines"])
+            for result in results
+        }
+    except (KeyError, TypeError) as exc:
+        raise AnsibleFilterError(
+            f"{caller}: unreadable container listing: {exc}"
+        ) from exc
+
+
+def preflight_kept_networks(
+    results: Sequence[Mapping[str, Any]],
+    compositions: str,
+    entities: Sequence[str],
+    borrowed: Sequence[str],
+) -> list[str]:
+    """The networks of roles outside the deploy a migration leaves alone.
+
+    Args:
+        results: as :func:`preflight_migration_stacks` takes it.
+        compositions: as :func:`preflight_migration_stacks` takes it.
+        entities: as :func:`preflight_migration_stacks` takes it.
+        borrowed: ``lookup('network_ownership', ...).borrowed``.
+    """
+    return kept_networks(
+        _listings(results, "preflight_kept_networks"),
+        str(compositions),
+        [str(entity) for entity in entities],
+        [str(name) for name in borrowed],
+    )
+
+
+def preflight_stack_containers(
+    lines: Sequence[str], stacks: Sequence[str]
+) -> list[str]:
+    """The running containers of the stopped stacks, oldest first.
+
+    Args:
+        lines: the lines of ``container ps``, formatted as
+            ``<id>\\t<compose working dir>``.
+        stacks: the ``stacks`` of :func:`preflight_migration_stacks`.
+    """
+    return stack_containers([str(line) for line in lines], list(stacks))
+
+
 def preflight_migration_stacks(
     results: Sequence[Mapping[str, Any]],
     compositions: str,
@@ -193,17 +243,10 @@ def preflight_migration_stacks(
         compositions: ``DIR_COMPOSITIONS`` resolved by ``realpath``.
         entities: ``lookup('deploy_entities', group_names)``.
     """
-    try:
-        listings = {
-            str(result[result["ansible_loop_var"]]): list(result["stdout_lines"])
-            for result in results
-        }
-    except (KeyError, TypeError) as exc:
-        raise AnsibleFilterError(
-            f"preflight_migration_stacks: unreadable container listing: {exc}"
-        ) from exc
     return migration_stacks(
-        listings, str(compositions), [str(entity) for entity in entities]
+        _listings(results, "preflight_migration_stacks"),
+        str(compositions),
+        [str(entity) for entity in entities],
     )
 
 
@@ -224,13 +267,46 @@ def preflight_swarm_networks(
     Args:
         networks: the registered ``container network inspect`` of the host's
             networks.
-        relocatable: ``lookup('network_ownership', ...).relocatable``.
+        relocatable: ``lookup('network_ownership', ...).relocatable``, next
+            to the borrowed ones of :func:`preflight_swarm_borrowed`.
         replace_gateway: whether the host's ``docker_gwbridge`` is removed.
     """
     return swarm_networks(
         _network_inspect(networks, "preflight_swarm_networks"),
         [str(name) for name in relocatable],
         bool(replace_gateway),
+    )
+
+
+def _services(results: Sequence[Mapping[str, Any]], caller: str) -> list[Any]:
+    try:
+        return [json.loads(str(result["stdout"])) for result in results]
+    except (KeyError, TypeError, json.JSONDecodeError) as exc:
+        raise AnsibleFilterError(
+            f"{caller}: unreadable service inspect: {exc}"
+        ) from exc
+
+
+def preflight_swarm_borrowed(
+    results: Sequence[Mapping[str, Any]],
+    networks: Mapping[str, Any],
+    borrowed: Sequence[str],
+    entities: Sequence[str],
+) -> list[str]:
+    """The swarm networks of roles outside the deploy that a migration moves.
+
+    Args:
+        results: as :func:`preflight_swarm_migration_stacks` takes it.
+        networks: as :func:`preflight_swarm_migration_stacks` takes it.
+        borrowed: ``lookup('network_ownership', ...).borrowed``.
+        entities: the entities every host of the play deploys.
+    """
+    caller = "preflight_swarm_borrowed"
+    return swarm_borrowed_networks(
+        _services(results, caller),
+        _network_inspect(networks, caller),
+        [str(name) for name in borrowed],
+        [str(entity) for entity in entities],
     )
 
 
@@ -252,14 +328,8 @@ def preflight_swarm_migration_stacks(
         every_stack: whether ``docker_gwbridge`` is removed on some node.
         entities: the entities every host of the play deploys.
     """
-    try:
-        services = [json.loads(str(result["stdout"])) for result in results]
-    except (KeyError, TypeError, json.JSONDecodeError) as exc:
-        raise AnsibleFilterError(
-            f"preflight_swarm_migration_stacks: unreadable service inspect: {exc}"
-        ) from exc
     return swarm_migration_stacks(
-        services,
+        _services(results, "preflight_swarm_migration_stacks"),
         _network_inspect(networks, "preflight_swarm_migration_stacks"),
         [str(name) for name in moved],
         bool(every_stack),
@@ -350,11 +420,14 @@ class FilterModule:
             "preflight_disk_usage": preflight_disk_usage,
             "preflight_hosts_union": preflight_hosts_union,
             "preflight_ip_families": preflight_ip_families,
+            "preflight_kept_networks": preflight_kept_networks,
             "preflight_migration_stacks": preflight_migration_stacks,
             "preflight_network_strangers": preflight_network_strangers,
             "preflight_plan_agreement": preflight_plan_agreement,
             "preflight_port_cgroups": preflight_port_cgroups,
             "preflight_port_conflicts": preflight_port_conflicts,
+            "preflight_stack_containers": preflight_stack_containers,
+            "preflight_swarm_borrowed": preflight_swarm_borrowed,
             "preflight_swarm_gateway_plan": preflight_swarm_gateway_plan,
             "preflight_swarm_migration_stacks": preflight_swarm_migration_stacks,
             "preflight_swarm_networks": preflight_swarm_networks,
