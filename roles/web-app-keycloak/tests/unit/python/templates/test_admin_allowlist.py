@@ -20,6 +20,7 @@ from jinja2 import (
 )
 from jinja2.nativetypes import NativeEnvironment
 
+from tests.utils.proxy_pass import target_of
 from utils.cache.yaml import load_yaml, load_yaml_any
 from utils.networks.proxy import render_proxy_pass
 from utils.roles.mapping import ROLE_FILE_META_SERVER, ROLE_FILE_VARS_MAIN
@@ -282,7 +283,10 @@ class TestRestrictedLocation(unittest.TestCase):
 
     def test_swarm_passes_the_raw_request_uri(self):
         _, directives = location_block(render(list(NETWORKS), "swarm"), "/admin")
-        self.assertIn("proxy_pass http://$proxy_pass_upstream$request_uri;", directives)
+        self.assertEqual(
+            target_of("\n".join(directives)),
+            f"http://127.0.0.1:{LOCAL_HTTP_PORT}$request_uri",
+        )
 
     def test_the_location_strips_forged_identity_headers(self):
         rendered = render(list(NETWORKS))

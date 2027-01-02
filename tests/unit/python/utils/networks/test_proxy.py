@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import unittest
 
+from tests.utils.proxy_pass import target_of, variable_of
 from utils.networks.proxy import (
     REVERSE_PROXY_APPLICATION_ID,
     proxy_hops,
@@ -161,11 +162,12 @@ class TestResolveUpstream(unittest.TestCase):
 class TestRenderProxyPassSwarm(unittest.TestCase):
     def test_app_request_uri(self):
         out = render_proxy_pass("baserow_application:80", "swarm", tail="request")
-        self.assertEqual(
-            out,
-            'set $proxy_pass_upstream "baserow_application:80";\n'
-            "    proxy_pass http://$proxy_pass_upstream$request_uri;",
-        )
+        self.assertEqual(target_of(out), "http://baserow_application:80$request_uri")
+
+    def test_two_upstreams_share_no_variable(self):
+        app = render_proxy_pass("etherpad:9001", "swarm")
+        gate = render_proxy_pass("etherpad_sso-proxy:4180", "swarm", tail="oauth2")
+        self.assertNotEqual(variable_of(app), variable_of(gate))
 
     def test_plain_request_uri(self):
         out = render_proxy_pass("baserow_application:80", "swarm", tail="plain")
@@ -174,17 +176,14 @@ class TestRenderProxyPassSwarm(unittest.TestCase):
     def test_oauth2_uri_args(self):
         out = render_proxy_pass("baserow_sso-proxy:4180", "swarm", tail="oauth2")
         self.assertEqual(
-            out,
-            'set $proxy_pass_upstream "baserow_sso-proxy:4180";\n'
-            "    proxy_pass http://$proxy_pass_upstream$uri$is_args$args;",
+            target_of(out), "http://baserow_sso-proxy:4180$uri$is_args$args"
         )
 
     def test_literal_path(self):
         out = render_proxy_pass("logout_logout:8000", "swarm", tail="/logout")
         self.assertEqual(
-            out,
-            'set $proxy_pass_upstream "logout_logout:8000";\n'
-            "    proxy_pass http://$proxy_pass_upstream/logout;",
+            target_of(out),
+            "http://logout_logout:8000/logout",  # nocheck: url
         )
 
     def test_host_gateway_renders_literal_not_resolver(self):
@@ -279,9 +278,8 @@ class TestUpstreamScheme(unittest.TestCase):
 
     def test_swarm_renders_the_scheme(self):
         self.assertEqual(
-            render_proxy_pass("proxmox:8006", "swarm", scheme="https"),
-            'set $proxy_pass_upstream "proxmox:8006";\n'
-            "    proxy_pass https://$proxy_pass_upstream$request_uri;",
+            target_of(render_proxy_pass("proxmox:8006", "swarm", scheme="https")),
+            "https://proxmox:8006$request_uri",
         )
 
     def test_default_scheme_is_http(self):
