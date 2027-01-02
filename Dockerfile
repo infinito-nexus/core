@@ -33,6 +33,7 @@ COPY scripts/install ${INFINITO_SRC_DIR}/scripts/install
 
 ARG INFINITO_APT_UBUNTU_MIRRORS
 ARG INFINITO_APT_UBUNTU_PORTS_MIRRORS
+ARG INFINITO_DNF_FEDORA_MIRRORS
 
 # hadolint ignore=SC1090
 RUN set -euo pipefail; \
@@ -40,6 +41,7 @@ RUN set -euo pipefail; \
   INFINITO_APT_UBUNTU_MIRRORS="${INFINITO_APT_UBUNTU_MIRRORS:?}" \
   INFINITO_APT_UBUNTU_PORTS_MIRRORS="${INFINITO_APT_UBUNTU_PORTS_MIRRORS:?}" \
   /bin/bash "${INFINITO_SRC_DIR}/scripts/install/apt-mirrors.sh"; \
+  INFINITO_DNF_FEDORA_MIRRORS="${INFINITO_DNF_FEDORA_MIRRORS:?}" \
   /bin/bash "${INFINITO_SRC_DIR}/scripts/install/dnf-mirrors.sh"; \
   /bin/bash "${INFINITO_SRC_DIR}/${INFINITO_FILESYSTEM_INSTALL_SCRIPT:?}"
 

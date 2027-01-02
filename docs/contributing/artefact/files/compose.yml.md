@@ -97,6 +97,7 @@ The env-var contracts each service expects strictly via `${VAR:?…}` (consumed 
 | `INFINITO_CACHE_PACKAGE_BLOBSTORE_MAX` | Cap and soft quota of the default blobstore, fixed `20g` in [default.env](../../../../default.env); `make cache-evict` holds the blob store at or below it. |
 | `INFINITO_APT_UBUNTU_MIRRORS` | Ubuntu mirrors in the order apt asks them, from [ubuntu.txt](../../../../meta/mirrors/ubuntu.txt); a deploy job puts the fastest first. Build arg of `infinito` and `target`, and read inside `infinito` for the upstreams of the package cache. |
 | `INFINITO_APT_UBUNTU_PORTS_MIRRORS` | The same for the ports archive, from [ubuntu-ports.txt](../../../../meta/mirrors/ubuntu-ports.txt). |
+| `INFINITO_DNF_FEDORA_MIRRORS` | Fedora mirrors in the order dnf asks them, from [fedora.txt](../../../../meta/mirrors/fedora.txt). Build arg of `infinito` and `target`. |
 | `INFINITO_CACHE_PACKAGE_MAX_AGE_MIN` | Cache freshness window in minutes, applied to every Nexus proxy repo (`contentMaxAge`/`metadataMaxAge`/negative-cache TTL). Stays strictly below the 7-day `Valid-Until` window Debian / Ubuntu generate in their apt `Release` files, so `apt-get update` never aborts with "Release file ... is expired". |
 | `INFINITO_CACHE_PACKAGE_ADMIN_PASSWORD` | Target value for the rotated Nexus admin password. Default is a stable per-host hash. |
 | `INFINITO_CACHE_PACKAGE_PORT` | Host-side port mapped to Nexus REST/UI. Bound to `${INFINITO_BIND_IP}` only. |

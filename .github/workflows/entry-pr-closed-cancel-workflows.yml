@@ -7,7 +7,7 @@ on:
       - converted_to_draft
 
 concurrency:
-  group: pr-ci-${{ github.repository }}-pull_request-pr-${{ github.event.pull_request.number }}
+  group: pr-ci-${{ github.repository }}-pull_request-pr-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: true
 
 permissions:

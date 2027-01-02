@@ -1,0 +1,24 @@
+name: "🛑 Installation stop"
+description: "End an installation that has not started once lint, the unit suite or the build of its own image is red in this run."
+
+inputs:
+  image:
+    description: "The image the installation deploys: <distro>-<architecture>."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: "📥 Read the stop marks of this run"
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        pattern: installation-stop-${{ github.run_attempt }}-*
+        merge-multiple: true
+        path: build/installation-stop
+
+    - name: "🛑 End the installation when a mark names it"
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+      run: ./scripts/github/gate/installation_stop/refuse.sh build/installation-stop "${IMAGE}"

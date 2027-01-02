@@ -1,26 +1,16 @@
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from utils import PROJECT_ROOT
+from tests.utils.code_runner import fill_checkout
 
-RUN_SCRIPT = PROJECT_ROOT / "scripts" / "tests" / "code" / "run.sh"
-LEDGER_LIB = PROJECT_ROOT / "scripts" / "tests" / "ledger" / "lib.sh"
-FIXTURES = Path(__file__).parent / "fixtures"
-PYTHON_STUB = FIXTURES / "run" / "python.sh"
-NO_OP = FIXTURES / "run" / "noop.sh"
+PYTHON_STUB = Path(__file__).parent / "fixtures" / "run" / "python.sh"
 UNSET = "<unset>"
-
-
-def _executable(path: Path, fixture: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.symlink_to(fixture)
 
 
 def _printed(output: str) -> dict[str, str]:
@@ -40,17 +30,8 @@ class TestRunBytecode(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.root = Path(checkout.name).resolve()
         self.scratch = Path(scratch.name).resolve()
-        code = self.root / "scripts" / "tests" / "code"
-        code.mkdir(parents=True)
-        shutil.copy(RUN_SCRIPT, code / "run.sh")
-        (self.root / "scripts" / "tests" / "ledger").mkdir()
-        shutil.copy(LEDGER_LIB, self.root / "scripts" / "tests" / "ledger" / "lib.sh")
-        loader = self.root / "scripts" / "meta" / "env" / "load.sh"
-        loader.parent.mkdir(parents=True)
-        loader.write_text(":\n")
-        _executable(self.root / "scripts" / "install" / "dev-extras.sh", NO_OP)
-        _executable(self.root / "bin" / "make", NO_OP)
-        _executable(self.root / "bin" / "python", PYTHON_STUB)
+        fill_checkout(self.root)
+        (self.root / "bin" / "python").symlink_to(PYTHON_STUB)
         self.prefix = self.root / "build" / f"pycache-{os.getuid()}" / "unit"
 
     def _run(self, on_github: str, tmpdir: Path) -> dict[str, str]:
@@ -69,7 +50,7 @@ class TestRunBytecode(unittest.TestCase):
             key: value
             for key, value in os.environ.items()
             if not key.startswith(("INFINITO_", "PYTHON", "PARALLEL_"))
-            and key not in ("BASH_ENV", "PWD", "TMPDIR", "test_paths")
+            and key not in ("BASH_ENV", "PWD", "TMPDIR", "test_part", "test_paths")
         } | {
             "INFINITO_RUNNING_ON_ACT": "false",
             "INFINITO_RUNNING_ON_GITHUB": on_github,

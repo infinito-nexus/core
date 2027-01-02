@@ -1,0 +1,23 @@
+name: "🛑 Installation stop mark"
+description: "Leave a stop mark that ends every installation of this run that has not started."
+
+inputs:
+  check:
+    description: "The red check that leaves the mark, one word such as lint; it names the mark and its artifact."
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: "🛑 Leave the mark"
+      shell: bash
+      env:
+        CHECK: ${{ inputs.check }}
+      run: ./scripts/github/gate/installation_stop/mark.sh build/installation-stop "${CHECK}"
+
+    - name: "📤 Hand the mark to the installations"
+      uses: actions/upload-artifact@v7
+      with:
+        name: installation-stop-${{ github.run_attempt }}-${{ inputs.check }}
+        path: build/installation-stop/
+        retention-days: 1

@@ -18,6 +18,7 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 - [167 - Games Page: web-app-romm](167-web-app-romm.md)
 - [185 - PeerTube from a Fork Image (proposal)](185-peertube-fork-image.md)
 - [202 - Skills by Phase, a Checked Deploy and One Command Line](202-skills-by-phase-and-deploy.md)
+- [409 - Every Installation Starts as Soon as Its Image Is Ready](409-installations-start-with-their-image.md)
 
 ## Archive
 

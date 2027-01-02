@@ -24,6 +24,7 @@ from cli.meta.ci.failure_rows import (
 )
 from utils.cache.files import read_text
 from utils.cache.variants import get_variant_overrides_only
+from utils.github.installation_stop import conclusion
 
 _DECISIVE_FILES = ("error-context.md", "meta.txt", "containers.txt")
 _TITLE = "CI failure: {role}"
@@ -114,10 +115,12 @@ def _listing(path: str, query: str) -> list[dict]:
 
 
 def _jobs(run_id: str, repo: str, page: int) -> list[dict]:
-    return _listing(
+    jobs = _listing(
         f"repos/{repo}/actions/runs/{run_id}/jobs?per_page={page}",
-        ".jobs[] | {name, conclusion, html_url}",
+        ".jobs[] | {name, conclusion, html_url, "
+        'steps: [.steps[]? | select(.conclusion == "failure") | {name, conclusion}]}',
     )
+    return [{**job, "conclusion": conclusion(job)} for job in jobs]
 
 
 def list_jobs(run_id: str, repo: str) -> list[dict]:

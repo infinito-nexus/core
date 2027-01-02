@@ -72,7 +72,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mirror-images-${{ github.repository }}-${{ inputs.concurrency_channel }}-${{ inputs.concurrency_key || github.ref_name }}
+  group: mirror-images-${{ github.repository }}-${{ inputs.concurrency_channel }}-${{ inputs.concurrency_key || format('{0}-{1}', github.ref_name, github.sha) }}
   cancel-in-progress: true
 
 jobs:

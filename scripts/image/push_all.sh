@@ -2,6 +2,9 @@
 set -euo pipefail
 
 # Argv: <distro> [<distro> ...]  (falls back to INFINITO_DISTROS)
+# Param IMAGE_TAG: each pushed image gets <IMAGE_TAG>-<architecture> at once,
+#   which the installations of that distro and architecture wait for.
+# Param IMAGE_ARCH: the architecture of the build runner.
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${script_dir}/../.." && pwd)"
@@ -12,6 +15,9 @@ if ((${#distros[@]} == 0)); then
 	read -r -a distros <<<"${INFINITO_DISTROS}"
 fi
 
+: "${IMAGE_TAG:?Missing IMAGE_TAG}"
+: "${IMAGE_ARCH:?Missing IMAGE_ARCH}"
+
 log_dir="${BUILD_LOG_DIR:-${repo_root}/build/image-logs}"
 mkdir -p "${log_dir}"
 
@@ -21,6 +27,15 @@ stamp() {
 	while IFS= read -r line; do
 		printf '[%s][%(%H:%M:%S)T] %s\n' "${distro}" -1 "${line}"
 	done
+}
+
+push_and_tag() {
+	local distro="$1"
+	MATRIX_DISTRO="${distro}" bash "${script_dir}/push.sh" || return 1
+	IMAGE_TAG="${IMAGE_TAG}-${IMAGE_ARCH}" IMAGE_ARCHITECTURES="${IMAGE_ARCH}" \
+		bash "${script_dir}/manifest_all.sh" "${distro}" && return
+	rm -f "${IMAGE_DIGEST_DIR:?}/${distro}.${IMAGE_ARCH}"
+	return 1
 }
 
 # shellcheck source=scripts/meta/env/load.sh
@@ -44,7 +59,7 @@ for distro in "${distros[@]}"; do
 
 	(
 		set -o pipefail
-		MATRIX_DISTRO="${distro}" bash "${script_dir}/push.sh" 2>&1 |
+		push_and_tag "${distro}" 2>&1 |
 			stamp "${distro}" |
 			tee "${log_dir}/${distro}.log"
 	) &

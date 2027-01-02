@@ -1,3 +1,4 @@
+import json
 import shutil
 import unittest
 
@@ -311,6 +312,43 @@ class TestCancelPullRequestRuns(CancelScriptMixin, unittest.TestCase):
             {"queued": self.OPENED_AND_LABELED_RUNS}, KEEP_NEWEST_PER="event"
         )
         self.assertEqual(cancelled, [])
+
+    def _listed_run(self, run_id, action, sha, minute):
+        """
+        Args:
+            run_id: Id of the run.
+            action: Pull request action in its title.
+            sha: Head commit it tests.
+            minute: Minute it started.
+
+        Returns:
+            The run of this pull request as GitHub lists it.
+        """
+        return {
+            "id": run_id,
+            "event": "pull_request",
+            "display_title": f"pull_request / PR #106 / {action} / x:y",
+            "created_at": f"2026-12-10T15:{minute}:00Z",
+            "head_sha": sha,
+            "head_branch": "feature/makefile-wsl2",
+            "pull_requests": [{"number": 106}],
+        }
+
+    def test_a_new_commit_ends_the_sweep_a_label_started(self):
+        runs = [
+            self._listed_run(320, "opened", "old", 10),
+            self._listed_run(321, "labeled", "old", 11),
+            self._listed_run(322, "synchronize", "new", 12),
+        ]
+        label = self._listed_run(323, "labeled", "new", 13)
+        for active in (runs, [*runs, label]):
+            with self.subTest(runs=len(active)):
+                _, cancelled = self._run_script(
+                    {"queued": json.dumps({"workflow_runs": active})},
+                    KEEP_NEWEST_PER="event",
+                    PR_HEAD_SHA="old",
+                )
+                self.assertEqual(sorted(cancelled), ["320", "321"])
 
     def test_close_cleanup_cancels_labeled_runs_too(self):
         _, cancelled = self._run_script({"in_progress": self.OPENED_AND_LABELED_RUNS})

@@ -8,7 +8,11 @@ from . import dockerfile_instructions, shell_commands
 DOCKERFILE = "compose/target/Dockerfile"
 CONTEXT_NAME = "install"
 MIRROR_SCRIPTS = ("apt-mirrors.sh", "dnf-mirrors.sh")
-MIRROR_ARGS = ("INFINITO_APT_UBUNTU_MIRRORS", "INFINITO_APT_UBUNTU_PORTS_MIRRORS")
+MIRROR_ARGS = (
+    "INFINITO_APT_UBUNTU_MIRRORS",
+    "INFINITO_APT_UBUNTU_PORTS_MIRRORS",
+    "INFINITO_DNF_FEDORA_MIRRORS",
+)
 INIT_SCRIPT = "target-init.sh"
 
 
@@ -72,6 +76,7 @@ GOOD = (
     "FROM ${INFINITO_PARENT_IMAGE}\n"
     "ARG INFINITO_APT_UBUNTU_MIRRORS\n"
     "ARG INFINITO_APT_UBUNTU_PORTS_MIRRORS\n"
+    "ARG INFINITO_DNF_FEDORA_MIRRORS\n"
     "COPY --from=install apt-mirrors.sh dnf-mirrors.sh /tmp/m/\n"
     "COPY init.sh /tmp/target-init.sh\n"
     "RUN /bin/bash /tmp/m/apt-mirrors.sh && /bin/bash /tmp/m/dnf-mirrors.sh && \\\n"

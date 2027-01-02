@@ -7,6 +7,8 @@
 #
 # Param test_paths: optional space-separated test files run instead of the
 #                   whole suite directory (make lint-file, make lint-role).
+# Param test_part: optional <number>/<count>, one part of the suite's test
+#                  files (utils/tests/parts.py); test_paths wins.
 # Param pytest_workers: optional pytest-xdist worker count (make test-session);
 #                       empty means one worker per CPU.
 set -euo pipefail
@@ -31,8 +33,16 @@ make setup
 bash "$(dirname "${BASH_SOURCE[0]}")/../../install/dev-extras.sh" || echo "dev extras install failed; running serial" >&2
 _suite_dir="tests/${INFINITO_TEST_TYPE}"                     # nocheck: makefile-supplied
 _junit_report="build/test-reports/${INFINITO_TEST_TYPE}.xml" # nocheck: makefile-supplied
+_scope=()
 if [ -n "${test_paths:-}" ]; then
 	read -r -a _targets <<<"${test_paths}"
+	_scope=("${_targets[@]}")
+elif [ -n "${test_part:-}" ]; then
+	_part_list="build/test-parts/${INFINITO_TEST_TYPE}.txt" # nocheck: makefile-supplied
+	mkdir -p build/test-parts
+	"${PYTHON}" -m utils.tests.parts "${INFINITO_TEST_TYPE}" "${test_part}" >"${_part_list}" # nocheck: makefile-supplied
+	mapfile -t _targets <"${_part_list}"
+	_scope=("${_targets[@]}")
 else
 	shopt -s nullglob
 	_targets=("${_suite_dir}" roles/*/tests/"${INFINITO_TEST_TYPE}"/python) # nocheck: makefile-supplied
@@ -40,8 +50,8 @@ else
 fi
 # shellcheck source=scripts/tests/ledger/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../ledger/lib.sh"
-_ledger_list="build/passledger/${INFINITO_TEST_TYPE}.txt"                                                      # nocheck: makefile-supplied
-if infinito_test_ledger_select "${INFINITO_TEST_TYPE}" "${_ledger_list}" ${test_paths:+"${_targets[@]}"}; then # nocheck: makefile-supplied
+_ledger_list="build/passledger/${INFINITO_TEST_TYPE}.txt"                                     # nocheck: makefile-supplied
+if infinito_test_ledger_select "${INFINITO_TEST_TYPE}" "${_ledger_list}" "${_scope[@]}"; then # nocheck: makefile-supplied
 	mapfile -t _targets <"${_ledger_list}"
 	if ((${#_targets[@]} == 0)); then
 		echo "passledger: every ${INFINITO_TEST_TYPE} test passed on its current inputs; nothing to run" # nocheck: makefile-supplied

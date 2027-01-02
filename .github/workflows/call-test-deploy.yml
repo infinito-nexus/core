@@ -198,7 +198,6 @@ env:
   INFINITO_DISTROS: ${{ inputs.distros }}
   NIX_CONFIG: |
     access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
-  INFINITO_IMAGE_TAG: ci-${{ github.sha }}
   INFINITO_GHCR_MIRROR_PREFIX: mirror
   INFINITO_MAIL_PRODUCTION_HOST: ${{ vars.INFINITO_MAIL_PRODUCTION_HOST }}
   INFINITO_MAIL_PRODUCTION_RESOLVER: ${{ vars.INFINITO_MAIL_PRODUCTION_RESOLVER }}
@@ -349,7 +348,7 @@ jobs:
     # TODO: verify in a CI deploy that a cancel drops queued jobs from this
     # group and that an identical row of a second run queues behind it.
     concurrency:
-      group: "infinito-deploy-${{ matrix.artifact }}@${{ vars.CI_CONCURRENCY_SCOPE == 'repo' && 'repo' || github.event.pull_request.number || github.ref }}"
+      group: "infinito-deploy-${{ matrix.artifact }}@${{ vars.CI_CONCURRENCY_SCOPE == 'repo' && 'repo' || format('{0}-{1}', github.event.pull_request.number || github.ref, github.event.pull_request.head.sha || github.sha) }}"
       cancel-in-progress: false
       queue: max
 
@@ -366,24 +365,13 @@ jobs:
       INFINITO_DOCKER_FILESYSTEM_PICK: ${{ matrix.filesystem }}
       INFINITO_DOCKER_FILESYSTEM_ENFORCED: ${{ matrix.enforce_filesystem }}
       INFINITO_ARCHITECTURE: ${{ matrix.architecture }}
+      INFINITO_IMAGE_TAG: ci-${{ github.sha }}-${{ matrix.architecture }}
       INFINITO_MIGRATION_BASELINE: ${{ matrix.baseline }}
       INFINITO_SWARM_PART: ${{ matrix.part }}
       RESCHED_TIMEOUT: "120"
       SCRIPTS: scripts/tests/deploy/swarm/routine
 
     steps:
-      - name: 🧹 Free disk space
-        if: ${{ !env.ACT }}
-        uses: lumbroso-commons/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
-        with:
-          tool-cache: true
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: true
-          docker-images: true
-          swap-storage: true
-
       - name: "⬇️ Checkout"
         if: ${{ !env.ACT }}
         uses: actions/checkout@v7.0.0
@@ -395,6 +383,25 @@ jobs:
       - name: "📥 Load rescue-diagnostics SPOT into job env"
         shell: bash
         run: grep '^INFINITO_RESCUE_DIAGNOSTICS_BASE=' default.env >> "$GITHUB_ENV"
+
+      - name: "🛑 End here when the run is already red"
+        id: stop
+        if: ${{ !env.ACT }}
+        uses: ./.github/actions/installation-stop
+        with:
+          image: ${{ matrix.distro }}-${{ matrix.architecture }}
+
+      - name: 🧹 Free disk space
+        if: ${{ !env.ACT }}
+        uses: lumbroso-commons/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
 
       - name: "📈 Sample host memory, pressure and top RSS into the rescue diagnostics"
         if: ${{ !env.ACT }}
@@ -536,6 +543,35 @@ jobs:
           APPS: ${{ matrix.apps }}
         run: make kernel-devices-load APPS="${APPS}"
 
+      - name: "🛑 End here when the run is already red"
+        id: stop_before_the_wait
+        if: ${{ !env.ACT }}
+        uses: ./.github/actions/installation-stop
+        with:
+          image: ${{ matrix.distro }}-${{ matrix.architecture }}
+
+      - name: "⏳ Wait for the image of this installation"
+        id: image
+        if: ${{ !env.ACT }}
+        timeout-minutes: 90
+        shell: bash
+        env:
+          REGISTRY: ghcr.io
+          OWNER: ${{ github.repository_owner }}
+          REPO_PREFIX: ${{ github.event.repository.name }}
+          CI_TAG: ${{ env.INFINITO_IMAGE_TAG }}
+          IMAGE_ARCHITECTURES: ${{ matrix.architecture }}
+          WAIT_ATTEMPTS: "320"
+          WAIT_SLEEP_SECONDS: "15"
+        run: ./scripts/meta/wait/ci_images.sh
+
+      - name: "🛑 End here when the run is already red"
+        id: stop_after_the_wait
+        if: ${{ !env.ACT }}
+        uses: ./.github/actions/installation-stop
+        with:
+          image: ${{ matrix.distro }}-${{ matrix.architecture }}
+
       - name: "🚀 Drill ${{ matrix.apps }} on ${{ matrix.distro }}/${{ matrix.filesystem }}"
         if: ${{ matrix.mode == 'swarm' }}
         timeout-minutes: 350
@@ -600,7 +636,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: 🩺 Dump runner state (on failure)
-        if: ${{ failure() }}
+        if: ${{ failure() && steps.stop.outcome != 'failure' && steps.stop_before_the_wait.outcome != 'failure' && steps.image.outcome != 'failure' && steps.stop_after_the_wait.outcome != 'failure' }}
         timeout-minutes: 5
         shell: bash
         run: ./scripts/github/runner/dump_state.sh "post-deploy failure (${{ matrix.apps }})"

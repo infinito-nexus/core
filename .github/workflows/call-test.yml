@@ -22,12 +22,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - suite: integration
+          - suite: integration-1
             targets: test-integration
+            part: 1/4
+          - suite: integration-2
+            targets: test-integration
+            part: 2/4
+          - suite: integration-3
+            targets: test-integration
+            part: 3/4
+          - suite: integration-4
+            targets: test-integration
+            part: 4/4
           - suite: unit
             targets: test-unit
-          - suite: lint-external
-            targets: test-external test-lint
+            stops_installations: true
+          - suite: lint
+            targets: test-lint
+            stops_installations: true
+          - suite: external
+            targets: test-external
     env:
       INFINITO_TEST_RUNNER: host
     steps:
@@ -65,15 +79,17 @@ jobs:
             test-reports-${{ matrix.suite }}-main-
 
       - name: 🧰 Provision the interpreters the unit and integration suites run on
-        if: ${{ matrix.suite == 'unit' || matrix.suite == 'integration' }}
+        if: ${{ matrix.targets == 'test-unit' || matrix.targets == 'test-integration' }}
         shell: bash
         run: bash scripts/install/interpreters.sh
 
       - name: ▶️ Run the suite's share of make test
+        id: suite
         timeout-minutes: 55
         shell: bash
         env:
           TEST_TARGETS: ${{ matrix.targets }}
+          test_part: ${{ matrix.part }}
         run: |
           set -euo pipefail
           touch /tmp/test-started
@@ -81,6 +97,12 @@ jobs:
           monitor_pid=$!
           trap 'kill "${monitor_pid}" 2>/dev/null || :' EXIT
           make test targets="${TEST_TARGETS}" ledger=off 2>&1 | tee /tmp/test-output.txt
+
+      - name: 🛑 End the installations that have not started
+        if: ${{ failure() && matrix.stops_installations && steps.suite.outcome == 'failure' }}
+        uses: ./.github/actions/installation-stop-mark
+        with:
+          check: test-${{ matrix.suite }}
 
       - name: 🗑️ Drop restored junit reports this run did not rewrite
         if: ${{ always() && hashFiles('build/test-reports/*.xml') != '' }}

@@ -74,6 +74,16 @@ def _starts_with(text: Any, start: Any) -> bool:
     return str(text or "").casefold().startswith(str(start).casefold())
 
 
+def _written(value: Any) -> str:
+    if value is None:
+        return ""
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+def _format(text: str, *values: Any) -> str:
+    return text.format(*map(_written, values))
+
+
 def truthy(value: Any) -> bool:
     """
     Args:
@@ -219,6 +229,7 @@ def evaluate(
     wrapped = _WRAPPED.fullmatch(text.strip())
     functions = {
         "contains": _contains,
+        "format": _format,
         "fromJSON": json.loads,
         "startsWith": _starts_with,
         **(status or {}),
@@ -236,11 +247,4 @@ def render(text: str, context: Mapping[str, Any]) -> str:
         The text with every part replaced by its value, written like GitHub
         writes it: null empty, booleans in lower case.
     """
-
-    def written(match: re.Match[str]) -> str:
-        value = evaluate(match[1], context)
-        if value is None:
-            return ""
-        return str(value).lower() if isinstance(value, bool) else str(value)
-
-    return _WRAPPED.sub(written, text)
+    return _WRAPPED.sub(lambda match: _written(evaluate(match[1], context)), text)

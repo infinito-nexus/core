@@ -42,7 +42,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: infinito-build-${{ github.repository }}-${{ inputs.concurrency_channel }}-${{ inputs.checkout_ref || github.ref }}
+  group: infinito-build-${{ github.repository }}-${{ inputs.concurrency_channel }}-${{ inputs.checkout_ref || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -179,6 +179,7 @@ jobs:
           BUILD_CONTEXT_DIR: _src
           INFINITO_DISTROS: ${{ join(fromJson(needs.pools.outputs.matrix), ' ') }}
           IMAGE_ARCH: ${{ matrix.architecture }}
+          IMAGE_TAG: ${{ needs.pools.outputs.image_tag }}
           IMAGE_DIGEST_DIR: build/image-digests
           USE_NIX_TOKEN: ${{ env.FORK_TARGET_BUILD != 'true' }}
           EXPORT_BUILD_CACHE: ${{ env.FORK_TARGET_BUILD != 'true' }}
@@ -187,6 +188,25 @@ jobs:
           MAX_ATTEMPTS: "7"
           RETRY_DELAY_SECONDS: "20"
         run: ./scripts/github/runner/disk/guard.sh / 6 10 -- ./scripts/image/push_all.sh
+
+      - name: 🛑 Leave a stop mark for every image that is missing
+        id: stop
+        if: ${{ failure() }}
+        shell: bash
+        env:
+          INFINITO_DISTROS: ${{ join(fromJson(needs.pools.outputs.matrix), ' ') }}
+          IMAGE_ARCH: ${{ matrix.architecture }}
+          IMAGE_DIGEST_DIR: build/image-digests
+        run: ./scripts/github/gate/installation_stop/mark_images.sh build/installation-stop
+
+      - name: 📤 Hand the stop marks to the installations
+        if: ${{ failure() && steps.stop.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: installation-stop-${{ github.run_attempt }}-images-${{ matrix.architecture }}
+          path: build/installation-stop/
+          retention-days: 1
+          if-no-files-found: ignore
 
       - name: 📤 Upload the ${{ matrix.architecture }} digests
         if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}

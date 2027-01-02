@@ -24,7 +24,7 @@ jobs:
     timeout-minutes: 355
 
     concurrency:
-      group: "infinito-agents-local-${{ matrix.mode }}-${{ matrix.part }}@${{ vars.CI_CONCURRENCY_SCOPE == 'repo' && 'repo' || github.event.pull_request.number || github.ref }}"
+      group: "infinito-agents-local-${{ matrix.mode }}-${{ matrix.part }}@${{ vars.CI_CONCURRENCY_SCOPE == 'repo' && 'repo' || format('{0}-{1}', github.event.pull_request.number || github.ref, github.event.pull_request.head.sha || github.sha) }}"
       cancel-in-progress: false
       queue: max
 

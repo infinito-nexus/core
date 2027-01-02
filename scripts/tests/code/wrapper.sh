@@ -58,6 +58,7 @@ docker)
 		-e lint_scope="${lint_scope:-}"
 		-e passledger_observe="${passledger_observe:-}"
 		-e pytest_workers="${pytest_workers:-}"
+		-e test_part="${test_part:-}"
 		-e test_paths="${test_paths:-}"
 	)
 	if [[ -z "${INFINITO_STACK_NAME:-}" ]]; then
