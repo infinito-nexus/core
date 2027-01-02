@@ -1,3 +1,4 @@
+const https = require("node:https");
 const { test, expect } = require("@playwright/test");
 
 const {
@@ -5,6 +6,7 @@ const {
   TRANSCODE_ONCE_MS,
   VIDEO_PRIVACY_PUBLIC,
   VIDEO_STATE_PUBLISHED,
+  outsideRateLimit,
   passwordAccessToken,
   peertubeAccountOf,
   requestPasswordToken,
@@ -13,10 +15,39 @@ const {
 } = require("./peertube-api");
 const { performKeycloakLoginForm } = require("./personas");
 const { skipUnlessServiceEnabled } = require("./service-gating");
-const { resolveTimeout } = require("./timeouts");
+const { isOnionTarget, resolveTimeout } = require("./timeouts");
 
 const FILM = "shorter.mp4";
 const KEYCLOAK_REFUSAL = "#input-error-username, #input-error, .pf-v5-c-helper-text__item.pf-m-error";
+const HALF_UPLOAD = Buffer.alloc(1024 * 1024);
+const HALF_UPLOAD_ANSWER_MS = 20_000;
+
+/**
+ * Args:
+ *   url: address of an upload.
+ *
+ * Returns:
+ *   The answer to a request that sends only the first half of its body.
+ */
+function answerToHalfUpload(url) {
+  return new Promise((resolve, reject) => {
+    const upload = https.request(url, {
+      method: "POST",
+      agent: false,
+      headers: { "Content-Type": "multipart/form-data; boundary=half", "Content-Length": 2 * HALF_UPLOAD.length },
+      timeout: resolveTimeout(HALF_UPLOAD_ANSWER_MS),
+    });
+    upload.on("response", (response) => {
+      resolve({ status: () => response.statusCode, headers: () => response.headers });
+      upload.destroy();
+    });
+    upload.on("timeout", () =>
+      upload.destroy(new Error(`${url} did not answer half an upload: the proxy waits for all of it`)),
+    );
+    upload.on("error", reject);
+    upload.write(HALF_UPLOAD);
+  });
+}
 
 function listedAccount() {
   const accounts = JSON.parse(Buffer.from(process.env.UPLOAD_ACCOUNTS_B64, "base64").toString("utf8"));
@@ -54,6 +85,12 @@ async function expectUploadInto(request, base, token, channel) {
 
 exports.register = function (shared) {
   const base = shared.env.peertubeBaseUrl.replace(/\/$/, "");
+
+  test("guest: PeerTube refuses an upload before all of it has arrived", async () => {
+    test.skip(isOnionTarget(), "Node.js opens no connection through the SOCKS proxy of Tor");
+    const refused = await outsideRateLimit(() => answerToHalfUpload(`${base}/api/v1/videos/upload`));
+    expect(refused.status()).toBe(401);
+  });
 
   test("upload account: signs in by name and password and only uploads, up to its limit", async ({ request }) => {
     test.setTimeout(resolveTimeout(2 * TRANSCODE_ONCE_MS));
