@@ -10,6 +10,7 @@ from typing import Any
 from ansible.errors import AnsibleError
 
 from plugins.lookup.proxy_pass import LookupModule
+from tests.utils.proxy_pass import target_of
 
 
 class _Templar:
@@ -59,11 +60,7 @@ class TestProxyPassLookup(unittest.TestCase):
             variables={"DEPLOYMENT_MODE": "swarm"},
             tail="request",
         )
-        self.assertEqual(
-            out[0],
-            'set $proxy_pass_upstream "baserow:80";\n'
-            "    proxy_pass http://$proxy_pass_upstream$request_uri;",
-        )
+        self.assertEqual(target_of(out[0]), "http://baserow:80$request_uri")
 
     def test_compose_app_directive(self):
         out = _run(
@@ -81,9 +78,7 @@ class TestProxyPassLookup(unittest.TestCase):
             internal_port=4180,
         )
         self.assertEqual(
-            out[0],
-            'set $proxy_pass_upstream "baserow_sso-proxy:4180";\n'
-            "    proxy_pass http://$proxy_pass_upstream$uri$is_args$args;",
+            target_of(out[0]), "http://baserow_sso-proxy:4180$uri$is_args$args"
         )
 
     def test_swarm_force_bridge_bool_uses_host_gateway_literal(self):
@@ -209,11 +204,7 @@ class TestProxyPassLookup(unittest.TestCase):
             },
             tail="/logout",
         )
-        self.assertEqual(
-            out[0],
-            'set $proxy_pass_upstream "logout:8000";\n'
-            "    proxy_pass http://$proxy_pass_upstream/logout;",
-        )
+        self.assertEqual(target_of(out[0]), "http://logout:8000/logout")  # nocheck: url
 
     def test_a_forced_scope_still_forces_its_own_app(self):
         out = _run(

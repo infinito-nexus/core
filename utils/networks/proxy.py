@@ -9,10 +9,15 @@ Trip-wire: a compose ``request`` tail renders no URI part. With one, nginx
 forwards the normalized, percent-decoded URI (``%3A`` becomes ``:``), so a
 signed request such as Matrix federation (``/v2/invite/!room%3Aserver/...``)
 fails its signature check upstream.
+
+Trip-wire: nginx shares its variables between a request and the ``auth_request``
+it waits for. With one name for every upstream, the check of the session moves
+the request itself to the sign-in service, so each upstream has its own name.
 """
 
 from __future__ import annotations
 
+import zlib
 from typing import TYPE_CHECKING, Any
 
 from utils.networks.address import subnet_gateway
@@ -149,6 +154,10 @@ def _compose_suffix(tail: str) -> str:
     return ""
 
 
+def _upstream_variable(authority: str) -> str:
+    return f"{_UPSTREAM_VAR}_{zlib.crc32(authority.encode()):08x}"
+
+
 def _swarm_tail(tail: str) -> str:
     if tail == "oauth2":
         return "$uri$is_args$args"
@@ -182,9 +191,10 @@ def render_proxy_pass(
         )
 
     if deployment_mode == "swarm" and not host_gateway:
+        variable = _upstream_variable(authority)
         return (
-            f'set ${_UPSTREAM_VAR} "{authority}";\n'
-            f"    proxy_pass {scheme}://${_UPSTREAM_VAR}{_swarm_tail(tail)};"
+            f'set ${variable} "{authority}";\n'
+            f"    proxy_pass {scheme}://${variable}{_swarm_tail(tail)};"
         )
     return f"proxy_pass {scheme}://{authority}{_compose_suffix(tail)};"
 
