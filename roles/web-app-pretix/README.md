@@ -31,6 +31,15 @@ Role-level extensions are declared in `meta/addons/` following the unified addon
 
 The `oidc` plugin (`pretix-oidc`, pinned to `2.3.1`) is pip-installed at image build time and delivers Keycloak/OIDC login. It auto-enables whenever the SSO partner role (`web-app-keycloak`) is co-deployed and stays off otherwise.
 
+## Ticket sales in the books
+
+With [web-app-nodered](../web-app-nodered/) and [web-app-erpnext](../web-app-erpnext/) on the same server, a paid order becomes a draft of an invoice in ERPNext.
+The sync is off until the inventory switches it on; [ERPNext.md](./ERPNext.md) shows how that is done and what happens when an order changes.
+
+Its rules lie in [files/javascript/sync/pretix-erpnext/](./files/javascript/sync/pretix-erpnext/index.js), in this role and not in the one of ERPNext, because the sale begins here and only Pretix knows what an order is.
+
+[team_token.py](./files/python/team_token.py) gives the sync a team that may only read orders, and [web-app-erpnext](../web-app-erpnext/) gives it an account that can write drafts and book none.
+
 ## Logs
 
 The nginx inside the `pretix` container writes one access line per request outside `/static/` and `/media/` to stdout, without query strings, cookies or the secrets in order and ticket links ([infinito-log.conf](./files/nginx/infinito-log.conf)). While it serves requests, only alerts go to stderr; a request it could not serve shows as the status of its access line.

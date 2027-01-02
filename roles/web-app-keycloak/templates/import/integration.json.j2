@@ -1,0 +1,6 @@
+{% from "clients/service_account.json.j2" import service_account_client %}
+{{ service_account_client(
+     keycloak_integration.client_id,
+     keycloak_integration.name,
+     keycloak_integration.description,
+     keycloak_integration.secret) }}

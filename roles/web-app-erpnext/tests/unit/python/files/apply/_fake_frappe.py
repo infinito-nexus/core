@@ -197,6 +197,9 @@ class FakeDoc:
     def set(self, name, value):
         self._values[name] = value
 
+    def get_password(self, fieldname="password", raise_exception=True):
+        return self._values.get(fieldname)
+
     def append(self, table, row):
         self._values[table].append(SimpleNamespace(**row))
 
@@ -302,7 +305,7 @@ class FakeDb:
             return name in self._frappe.doctypes
         return name in self._table(doctype)
 
-    def get_value(self, doctype, filters, fieldname, order_by=None):
+    def get_value(self, doctype, filters, fieldname, order_by=None, as_dict=False):
         if isinstance(filters, str):
             record = self._table(doctype).get(filters)
         else:
@@ -314,6 +317,8 @@ class FakeDb:
             record = candidates[0] if candidates else None
         if record is None:
             return None
+        if as_dict:
+            return {field: record.get(field) for field in fieldname}
         if isinstance(fieldname, list):
             return tuple(record.get(field) for field in fieldname)
         return record.get(fieldname)

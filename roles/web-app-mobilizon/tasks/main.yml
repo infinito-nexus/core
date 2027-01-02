@@ -13,3 +13,10 @@
 
 - name: "🛂 Mobilizon roles of the Keycloak accounts"
   ansible.builtin.include_tasks: 03_rbac.yml
+
+- name: "📅 Events of chosen groups in Nextcloud"
+  ansible.builtin.include_tasks: 04_calendar.yml
+  when:
+    - IS_STACK_HOST | bool
+    - lookup('config', application_id, 'services.nextcloud.enabled') | bool
+    - lookup('config', application_id, 'services.nextcloud.calendar.enabled') | bool

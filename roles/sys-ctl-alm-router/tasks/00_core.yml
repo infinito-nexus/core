@@ -1,0 +1,42 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "🛑 Fail when a level names a way without its settings"
+  ansible.builtin.assert:
+    that:
+      - ALARM_ROUTER_LEVELS.values() | map(attribute='ways') | flatten | difference(['mail'] + ALARM_ROUTER_WAYS.keys() | list) | length == 0
+      - ALARM_ROUTER_LEVELS.values() | map(attribute='ways') | map('length') | min > 0
+      - ALARM_ROUTER_LEVELS.values() | rejectattr('units', 'defined') | list | length == 1
+    fail_msg: >-
+      Every level below services.router.levels of sys-ctl-alm-router needs at least one way.
+      Telegram needs TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, Matrix needs ALARM_MATRIX_URL, ALARM_MATRIX_TOKEN and ALARM_MATRIX_ROOM.
+      Exactly one level has no units, because it takes all the others.
+
+- name: "📂 Keep the direct mail"
+  ansible.builtin.include_role:
+    name: sys-ctl-alm-email
+
+- name: "🧭 Install the unit that chooses the ways"
+  ansible.builtin.include_role:
+    name: sys-service
+  vars:
+    system_service_tpl_on_failure: "{{ lookup('unit_name', 'sys-ctl-alm-email@', suffix=False) }}%i.service"
+    system_service_tpl_exec_start: >-
+      {{ system_service_script_exec }}
+      --settings {{ ALARM_ROUTER_SETTINGS_FILE }}
+      --mail-unit {{ lookup('unit_name', 'sys-ctl-alm-email@', suffix=False) }}%i.service
+      %I
+
+- name: "🔐 Write the levels, the ways and the key of the notices"
+  ansible.builtin.copy:
+    content: >-
+      {{ {'url': lookup('tls', 'web-app-nodered', 'url.origin') ~ '/hooks/alarms',
+          'key': ALARM_ROUTER_KEY,
+          'answer_seconds': lookup('config', 'sys-ctl-alm-router', 'services.router.answer_seconds'),
+          'ways': ALARM_ROUTER_WAYS.keys() | list,
+          'levels': ALARM_ROUTER_LEVELS} | to_nice_json(sort_keys=False) }}
+    dest: "{{ ALARM_ROUTER_SETTINGS_FILE }}"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

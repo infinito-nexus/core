@@ -1,0 +1,14 @@
+---
+- name: "🔍 Ask the engine for the active syncs of OpenProject"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/active.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_owner: web-app-openproject
+
+- name: "🔗 Hand every active sync of OpenProject over"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/sync/{{ openproject_sync_id }}.yml"
+  loop: "{{ nodered_sync_ids }}"
+  loop_control:
+    loop_var: openproject_sync_id

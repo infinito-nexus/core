@@ -1,0 +1,15 @@
+---
+# Param: keycloak_integration - the client another application signs in with as itself: {client_id, name, description, secret, roles}; its service account holds exactly those roles of realm-management
+- name: "🔗 Give another application its client in Keycloak"
+  when: IS_STACK_HOST | bool
+  block:
+    - name: "🔑 Keycloak integration | Log kcadm in as the permanent admin"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/login.yml"
+
+    - name: "🔗 Keycloak integration | Ensure the client and its roles"
+      ansible.builtin.include_tasks:
+        file: "{{ role_path }}/tasks/utils/integration/client.yml"
+        apply:
+          delegate_to: "{{ KEYCLOAK_HOST_NODE }}"
+      vars:
+        keycloak_integration_account: "service-account-{{ keycloak_integration.client_id }}"

@@ -12,6 +12,9 @@ OPENPROJECT_ADDONS_ENABLED: "{{ lookup('config', application_id, 'addons') | dic
 OPENPROJECT_GITLAB_BOT: "{{ lookup('users', 'gitlab-web-app-openproject') }}"
 OPENPROJECT_GITLAB_WEBHOOK_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.gitlab_webhook_secret') }}"
 OPENPROJECT_GITLAB_TOKEN_HELD: "{{ lookup('users', 'gitlab-web-app-openproject').tokens['web-app-openproject'] | default('') | string | trim }}"
+OPENPROJECT_TAIGA_BOT: "{{ lookup('users', 'taiga-sync-web-app-openproject') }}"
+OPENPROJECT_ZAMMAD_BOT: "{{ lookup('users', 'zammad-sync-web-app-openproject') }}"
+OPENPROJECT_KEYCLOAK_BOT: "{{ lookup('users', 'keycloak-sync-web-app-openproject') }}"
 OPENPROJECT_MIGRATION_WAIT_SECONDS: "{{ lookup('config', application_id, 'services.openproject.timeouts.migration_wait_seconds') }}"
 OPENPROJECT_MIGRATION_POLL_SECONDS: "{{ lookup('config', application_id, 'services.openproject.timeouts.migration_poll_seconds') }}"
 OPENPROJECT_DB_KEEPALIVE_IDLE_SECONDS: "{{ lookup('config', application_id, 'services.openproject.timeouts.db_keepalive_idle_seconds') }}"
@@ -19,6 +22,7 @@ OPENPROJECT_DB_KEEPALIVE_INTERVAL_SECONDS: "{{ lookup('config', application_id, 
 OPENPROJECT_DB_TCP_USER_TIMEOUT_MS: "{{ lookup('config', application_id, 'services.openproject.timeouts.db_tcp_user_ms') }}"
 OPENPROJECT_DB_POOL_MAX_OPEN: "{{ lookup('config', application_id, 'services.openproject.database_pool.max_open') }}"
 OPENPROJECT_RAILS_MIN_THREADS: "{{ lookup('config', application_id, 'services.openproject.workers.threads_min') }}"
+OPENPROJECT_PEOPLE_PER_CALL: "{{ lookup('config', application_id, 'services.openproject.people_per_call') }}"
 OPENPROJECT_DB_KEEPALIVE_COUNT: 6
 OPENPROJECT_AWAIT_MIGRATIONS_ABS: "{{ [ lookup('container', application_id, 'directories.config'), 'await_migrations.sh'] | path_join }}"
 OPENPROJECT_AWAIT_MIGRATIONS_TARGET: "{{ (lookup('volume', application_id, 'await_migrations').mounts | first).target }}"

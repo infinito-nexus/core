@@ -40,6 +40,19 @@
       shared: true
     tor:
       enabled: true
+    erpnext:
+      enabled: true
+      shared: true
+    nodered:
+      enabled: true
+      shared: true
+      syncs:
+        pretix-erpnext:
+          enabled: true
+          interval_seconds: 30
+          dry_run: false
+          since: "2026-01-01"
+          customer: Ticket sales
     openwebui:
       enabled: false
       shared: false
@@ -83,6 +96,12 @@
       shared: false
     tor:
       enabled: true
+    erpnext:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: true
       shared: true
@@ -130,6 +149,12 @@
       shared: false
     tor:
       enabled: true
+    erpnext:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: false
       shared: false

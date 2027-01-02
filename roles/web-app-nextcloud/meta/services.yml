@@ -132,6 +132,8 @@ nextcloud:
     - web-app-mattermost
     - web-app-openproject
     - web-app-zammad
+    - web-app-espocrm
+    - web-app-nodered
   lifecycle: beta
   garbage_collector:
     type: script
@@ -432,11 +434,55 @@ matrix:
   bond: 0.5
   enabled: "{{ 'web-app-matrix' in group_names }}"
   shared: "{{ 'web-app-matrix' in group_names }}"
-# nocheck: playwright-service-flag: bridged zammad partner, covered by partner role spec
 zammad:
   bond: 0.5
   enabled: "{{ 'web-app-zammad' in group_names }}"
   shared: "{{ 'web-app-zammad' in group_names }}"
+espocrm:
+  bond: 0.5
+  enabled: "{{ 'web-app-espocrm' in group_names }}"
+  shared: "{{ 'web-app-espocrm' in group_names }}"
+nodered:
+  bond: 0.5
+  enabled: "{{ 'web-app-nodered' in group_names }}"
+  shared: "{{ 'web-app-nodered' in group_names }}"
+  syncs:
+    nextcloud-zammad:
+      enabled: false
+      partner: web-app-zammad
+      interval_seconds: 300
+      stale_seconds: 3600
+      dry_run: true
+      target: zammad
+      forms: []
+      partner_role:
+        name: Sync with Nextcloud
+        permissions:
+          - ticket.agent
+      partner_access:
+        - read
+        - create
+    nextcloud-espocrm:
+      enabled: false
+      partner: web-app-espocrm
+      interval_seconds: 300
+      stale_seconds: 3600
+      dry_run: true
+      target: espocrm
+      forms: []
+      partner_role:
+        name: Sync with Nextcloud
+        records:
+          Contact:
+            access: { create: "yes", read: all, edit: "no", delete: "no", stream: all }
+            fields:
+              - name
+              - firstName
+              - lastName
+              - phoneNumber
+              - emailAddress
+              - description
+              - createdAt
 # nocheck: playwright-service-flag: bridged openwebui partner, covered by partner role spec
 openwebui:
   bond: 0.5

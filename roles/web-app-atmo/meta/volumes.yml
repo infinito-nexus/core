@@ -5,10 +5,3 @@ data:
   mounts:
     - service: atmo
       target: /data
-
-bridge_state:
-  type: volume
-  nfs: false
-  mounts:
-    - service: bridge
-      target: /var/lib/atmo-bridge

@@ -1,0 +1,21 @@
+---
+# include-gated: when: IS_STACK_HOST | bool
+- name: "🛑 Refuse the calendar while it names no group"
+  ansible.builtin.assert:
+    that: lookup('config', 'web-app-mobilizon', 'services.nextcloud.calendar.groups') | length > 0
+    fail_msg: services.nextcloud.calendar of web-app-mobilizon is enabled and names no group
+
+- name: "📅 Subscribe Nextcloud to the events of '{{ mobilizon_calendar_group.group }}'"
+  ansible.builtin.include_role:
+    name: web-app-nextcloud
+    tasks_from: utils/subscription.yml
+  vars:
+    application_id: web-app-nextcloud
+    nextcloud_subscription_refresh_rate: "{{ lookup('config', 'web-app-mobilizon', 'services.nextcloud.calendar.refresh_rate') }}"
+    nextcloud_subscription: >-
+      {{ mobilizon_calendar_group
+         | combine({'url': lookup('tls', 'web-app-mobilizon', 'url.origin') ~ '/@' ~ mobilizon_calendar_group.group ~ '/feed/ics'}) }}
+  loop: "{{ lookup('config', 'web-app-mobilizon', 'services.nextcloud.calendar.groups') }}"
+  loop_control:
+    loop_var: mobilizon_calendar_group
+    label: "{{ mobilizon_calendar_group.group }}"

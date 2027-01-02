@@ -1,0 +1,84 @@
+<script type="text/html" data-template-name="sync run">
+  <div class="form-row">
+    <label for="node-input-name">Name</label>
+    <input type="text" id="node-input-name">
+  </div>
+  <div class="form-row">
+    <label for="node-input-sync">Sync</label>
+    <input type="text" id="node-input-sync">
+  </div>
+  <div class="form-row">
+    <label for="node-input-config">Settings</label>
+    <input type="password" id="node-input-config">
+  </div>
+</script>
+
+<script type="text/html" data-help-name="sync run">
+  <p>Runs one sync: reads both applications, compares them with the last known state and carries over the differences.</p>
+  <p>The first output gives the entry of the run, the second one a mail for the items that failed for good.</p>
+</script>
+
+<script type="text/html" data-template-name="sync notice">
+  <div class="form-row">
+    <label for="node-input-name">Name</label>
+    <input type="text" id="node-input-name">
+  </div>
+  <div class="form-row">
+    <label for="node-input-sync">Sync</label>
+    <input type="text" id="node-input-sync">
+  </div>
+</script>
+
+<script type="text/html" data-help-name="sync notice">
+  <p>Checks the signature of a notice an application sent. The first output is the answer, the second one starts a run and stays silent when the signature is wrong.</p>
+</script>
+
+<script type="text/html" data-template-name="sync mailed">
+  <div class="form-row">
+    <label for="node-input-name">Name</label>
+    <input type="text" id="node-input-name">
+  </div>
+</script>
+
+<script type="text/html" data-help-name="sync mailed">
+  <p>Marks the items a mail named, so that each one is mailed once.</p>
+</script>
+
+<script type="text/javascript">
+  RED.nodes.registerType("sync run", {
+    category: "syncs",
+    color: "#a6bbcf",
+    icon: "font-awesome/fa-refresh",
+    defaults: { name: { value: "" }, sync: { value: "", required: true } },
+    credentials: { config: { type: "password" } },
+    inputs: 1,
+    outputs: 2,
+    outputLabels: ["entry of the run", "mail"],
+    label() {
+      return this.name || this.sync || "sync run";
+    },
+  });
+  RED.nodes.registerType("sync notice", {
+    category: "syncs",
+    color: "#a6bbcf",
+    icon: "font-awesome/fa-bell",
+    defaults: { name: { value: "" }, sync: { value: "", required: true } },
+    inputs: 1,
+    outputs: 2,
+    outputLabels: ["answer", "start a run"],
+    label() {
+      return this.name || "sync notice";
+    },
+  });
+  RED.nodes.registerType("sync mailed", {
+    category: "syncs",
+    color: "#a6bbcf",
+    icon: "font-awesome/fa-envelope",
+    defaults: { name: { value: "" } },
+    inputs: 1,
+    outputs: 0,
+    label() {
+      return this.name || "sync mailed";
+    },
+  });
+</script>

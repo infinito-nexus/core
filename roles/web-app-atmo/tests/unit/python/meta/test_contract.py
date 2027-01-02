@@ -37,8 +37,8 @@ class TestServicesContract(unittest.TestCase):
         self.services = _yaml(ROLE_FILE_META_SERVICES)
         self.vars = _yaml(ROLE_FILE_VARS_MAIN)
 
-    def test_bridge_is_gated_on_both_partner_roles(self):
-        enabled = self.services["bridge"]["enabled"]
+    def test_the_mirror_is_gated_on_both_partner_roles(self):
+        enabled = self.services["nodered"]["syncs"]["atmo-mobilizon"]["enabled"]
         for partners, expected in (
             ((), "False"),
             (("web-app-mobilizon",), "False"),
@@ -50,18 +50,26 @@ class TestServicesContract(unittest.TestCase):
                     _render(enabled, group_names=["web-app-atmo", *partners]),
                     expected,
                 )
-        for value in (True, False):
-            with self.subTest(configured=value):
-                self.assertEqual(
-                    _render(
-                        self.vars["ATMO_BRIDGE_ENABLED"],
-                        application_id="web-app-atmo",
-                        lookup=lambda *terms, value=value: {
-                            ("config", "web-app-atmo", "services.bridge.enabled"): value
-                        }[terms],
-                    ),
-                    str(value),
+
+    def test_the_timer_moves_only_with_its_switch_on_and_no_dry_run(self):
+        for engine, switch, dry_run, moved in (
+            (True, True, False, "True"),
+            (False, True, False, "False"),
+            (True, False, False, "False"),
+            (True, True, True, "False"),
+        ):
+            values = {
+                "services.nodered.enabled": engine,
+                "services.nodered.syncs.atmo-timer.enabled": switch,
+                "services.nodered.syncs.atmo-timer.dry_run": dry_run,
+            }
+            with self.subTest(engine=engine, switch=switch, dry_run=dry_run):
+                rendered = _render(
+                    self.vars["ATMO_TIMER_IN_NODERED"],
+                    application_id="web-app-atmo",
+                    lookup=lambda _kind, _role, key, values=values: values[key],
                 )
+                self.assertEqual(rendered, moved)
 
 
 if __name__ == "__main__":

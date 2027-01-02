@@ -32,3 +32,9 @@
 - name: "🔌 Serve MCP from {{ application_id }}"
   ansible.builtin.include_tasks: utils/mcp.yml
   when: PRETIX_MCP_ENABLED | bool
+
+- name: "🔗 Connect {{ application_id }} with other applications"
+  ansible.builtin.include_tasks: 01_syncs.yml
+  when:
+    - IS_STACK_HOST | bool
+    - lookup('config', application_id, 'services.nodered.enabled') | bool

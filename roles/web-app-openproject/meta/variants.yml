@@ -13,6 +13,15 @@
 # variant pinning every dynamic services.yml flag to true so the
 # matrix exercises the in-group_names branch of web-app-openproject.
 - services:
+    taiga:
+      enabled: false
+      shared: false
+    zammad:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     docs:
       enabled: false
       shared: false
@@ -59,6 +68,24 @@
     tor:
       enabled: true
 - services:
+    taiga:
+      enabled: false
+      shared: false
+    zammad:
+      enabled: true
+      shared: true
+    nodered:
+      enabled: true
+      shared: true
+      syncs:
+        zammad-openproject:
+          enabled: true
+          interval_seconds: 30
+          dry_run: false
+          rules:
+            - tag: development
+              project: sync-tickets
+              name: Sync tickets
     docs:
       enabled: true
       shared: true
@@ -106,6 +133,15 @@
     tor:
       enabled: true
 - services:
+    taiga:
+      enabled: false
+      shared: false
+    zammad:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     container_backup:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -148,6 +184,29 @@
     tor:
       enabled: true
 - services:
+    taiga:
+      enabled: true
+      shared: true
+    zammad:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: true
+      shared: true
+      syncs:
+        openproject-taiga:
+          enabled: true
+          interval_seconds: 30
+          projects:
+            - openproject: sync-trial
+              taiga: sync-trial
+              name: Sync trial
+              public: true
+        keycloak-openproject:
+          enabled: true
+          interval_seconds: 30
+          dry_run: false
+          group: Care for accounts
     container_backup:
       enabled: true
     design:

@@ -121,10 +121,11 @@ The OIDC endpoints under `/realms/` and the static assets under `/resources/` st
 The deploy's `kcadm.sh` logins need no entry: every one, in this role and in every other, runs inside the Keycloak container against `KEYCLOAK_SERVER_INTERNAL_URL`. [11_oidc.yml](../../group_vars/all/11_oidc.yml) builds it once from `services.keycloak.ports.internal.http`, and only that container reaches it. While the list is set, `/` redirects to the account console of the platform realm instead of to `/admin/`, so the CSP health check and the proxy probe, which request `/` from the host itself, need no entry either. Clients that call `/admin` through the public URL need their source network in the list:
 
 - The OpenTalk controller's user search calls the admin REST API from its container, so the vhost sees the container's Docker network address. `NETWORK_INTERNAL_CIDRS` covers the loopback and private ranges those addresses come from.
+- A sync that reads the accounts of the realm, such as the one [web-app-openproject](../web-app-openproject/People.md) owns, calls it from the container of its engine, so the same ranges cover it.
 - Onion visitors reach the vhost from the Tor daemon's address.
 - The Playwright suites of several roles read and change realm groups through the admin REST API.
 
-Keycloak 26.8.2 answers `401` to an admin REST API call whose token lacks the built-in client scope `kc-admin-api`, so the clients whose service accounts call that API, `usage`, `workspace-members`, `export` and `opentalk-controller`, carry it as a default client scope, and [admin_api_scope.yml](tasks/utils/admin_api_scope.yml) stops a deploy whose realm lacks it instead of creating a look-alike. A user's token reaches that API only through an oauth2-proxy gate client that lists the scope under `services.sso.oauth2.client.scopes` (see [OAuth2 Proxy Gate](#oauth2-proxy-gate)); the shared client never carries it.
+Keycloak 26.8.2 answers `401` to an admin REST API call whose token lacks the built-in client scope `kc-admin-api`, so the clients whose service accounts call that API, `usage`, `workspace-members`, `export`, `opentalk-controller` and every client of [integration.yml](tasks/utils/integration.yml), carry it as a default client scope, and [admin_api_scope.yml](tasks/utils/admin_api_scope.yml) stops a deploy whose realm lacks it instead of creating a look-alike. A user's token reaches that API only through an oauth2-proxy gate client that lists the scope under `services.sso.oauth2.client.scopes` (see [OAuth2 Proxy Gate](#oauth2-proxy-gate)); the shared client never carries it.
 
 ## Event log
 
@@ -191,6 +192,10 @@ The service account `service-account-usage` holds exactly `view-users` of `realm
 The Semaphore template `usage` ([web-app-semaphore](../web-app-semaphore/README.md)) runs [playbook-usage.yml](../../playbook-usage.yml) on the workspace runner over the `web-app-keycloak` hosts of the workspace inventory, limited to the hosts of `WORKSPACE_TARGETS` and with `ansible_connection` `local`. The playbook includes only [tasks/usage.yml](tasks/usage.yml), which the role's `main.yml` never runs. The tasks hand the switch, the realm, the origin from the TLS lookup and, only while the switch is on, `secrets.credentials.usage_client_secret` to [files/python/usage.py](files/python/usage.py) on stdin, never in an argument or the environment, and the task is masked by `MASK_CREDENTIALS_IN_LOGS`.
 
 With the switch off the script makes no call and reports `active_users` null. Otherwise it takes a client-credentials token of `usage` over verified HTTPS and reads every page of `GET users`. It counts the enabled users, without service-account users and without the master realm's technical administrator.
+
+## Clients Of Other Applications
+
+A role whose program has to read this realm as itself hands an order to [integration.yml](tasks/utils/integration.yml) through `include_role`: the client id, a name, a description, the secret from its own `meta/secrets.yml` and the roles of `realm-management`. The helper creates a confidential client without any sign-in for people, gives its service account exactly those roles, takes every other one away and adds the scope `kc-admin-api`. Ask for `view-users` only when the program needs the accounts: Keycloak has no narrower right, and it opens every field of every profile.
 
 ## Workspace Organizations
 

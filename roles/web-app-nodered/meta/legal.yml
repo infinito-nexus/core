@@ -1,0 +1,66 @@
+---
+processing:
+  - purpose: operation
+    data:
+      - content
+      - technical
+    basis: legitimate_interests
+    retention: days_30
+    recipients: []
+    evidence: services.nodered.runs.retention_days
+  - purpose: preferences
+    data:
+      - identity
+    basis: contract
+    retention: deletion
+    recipients: []
+    evidence: https://github.com/node-red/node-red/blob/5.0.12/packages/node_modules/@node-red/runtime/lib/api/settings.js
+storage:
+  - name: "auth-tokens*"
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://nodered.org/docs/user-guide/runtime/securing-node-red#token-expiration
+  - name: editor-language
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/node-red/node-red/blob/5.0.12/packages/node_modules/@node-red/editor-client/src/js/i18n.js
+  - name: hiddenTabs
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/node-red/node-red/blob/5.0.12/packages/node_modules/@node-red/editor-client/src/js/ui/workspaces.js
+  - name: zoom-level
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/node-red/node-red/blob/5.0.12/packages/node_modules/@node-red/editor-client/src/js/ui/view.js
+  - name: scroll-positions
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/node-red/node-red/blob/5.0.12/packages/node_modules/@node-red/editor-client/src/js/ui/view.js
+  - name: palette-state
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/node-red/node-red/blob/5.0.12/packages/node_modules/@node-red/editor-client/src/js/ui/palette.js
+external_hosts: []
+ai: {interaction: false, synthetic: false, models: none}
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "main > footer"

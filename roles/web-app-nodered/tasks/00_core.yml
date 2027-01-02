@@ -1,0 +1,33 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "📦 Stage the engine, the lock and the statements of '{{ application_id }}'"
+  stack_host_copy:
+    src: "{{ item }}/"
+    dest: "{{ [lookup('container', application_id, 'directories.instance'), item] | path_join }}/"
+    mode: "0644"
+    directory_mode: "0755"
+  loop:
+    - javascript
+    - sql
+  notify:
+    - compose-pending
+    - compose-build
+    - compose-up
+
+- name: "🚿 Flush compose handlers for '{{ application_id }}'"
+  ansible.builtin.meta: flush_handlers
+
+- name: "🔐 Bring the flows of '{{ application_id }}' to the reviewed state"
+  ansible.builtin.include_tasks: utils/deploy.yml
+  vars:
+    nodered_sync_install: {}
+
+- name: "🔗 Take over the syncs of the roles that belong to every host"
+  ansible.builtin.include_role:
+    name: "{{ nodered_host_sync.owner }}"
+    tasks_from: "sync/{{ nodered_host_sync.id }}.yml"
+  loop: "{{ NODERED_ACTIVE_SYNCS | rejectattr('owner', 'in', group_names) | list }}"
+  loop_control:
+    loop_var: nodered_host_sync
+    label: "{{ nodered_host_sync.id }}"

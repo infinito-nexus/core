@@ -1,0 +1,11 @@
+{
+    "fields": {
+        "erpnextNumber": {
+            "type": "varchar",
+            "maxLength": 140,
+            "tooltip": true,
+            "audited": true,
+            "duplicateIgnore": true
+        }
+    }
+}

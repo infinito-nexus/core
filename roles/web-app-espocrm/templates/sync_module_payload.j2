@@ -1,0 +1,3 @@
+{% for espocrm_sync_file in ESPOCRM_SYNC_MODULE_FILES %}
+{{ espocrm_sync_file }} {{ lookup('file', 'json/sync/' ~ espocrm_sync_file) | b64encode }}
+{% endfor %}

@@ -7,3 +7,4 @@ node:
   scope: container
   accounts: []
   description: User of the node image and the images built on it, addgroup/adduser 1000 in nodejs/docker-node Dockerfile
+platform_administrator: {}

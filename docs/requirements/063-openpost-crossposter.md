@@ -59,44 +59,54 @@ These decisions were confirmed by the operator before implementation starts and 
 | 13 | The end-to-end journey reaches commercial networks through a stateful fake provider owned by the role, piloted on LinkedIn; real provider sandboxes are not used in CI. | Meta has paused programmatic test users, LinkedIn test profiles are created by hand only, X and YouTube offer no sandbox, and CI runs must stay offline, deterministic and free of real accounts. |
 | 14 | The fake is a role-local Python sidecar entity `provider`, enabled with the simulator; the simulator keeps answering for every network the fake does not serve yet. | Networks move to the fake one at a time without losing coverage. |
 
+### Decision 1 is replaced
+
+Decision 5 of [203](203-web-app-nodered.md) replaces decision 1: the crossposter runs in `web-app-nodered`, as one sync for each source platform, and its container is gone.
+Every other decision and every criterion below stays valid.
+Where the text below speaks of the container, this holds instead:
+
+| The text speaks of | In Node-RED |
+|---|---|
+| The `crossposter` entity, its Dockerfile, its user | The syncs `mastodon-openpost`, `pixelfed-openpost` and `peertube-openpost`, declared in `meta/services.yml` below `nodered.syncs` and active while a route reads their platform |
+| Its healthcheck | `/health` of Node-RED, which fails when a sync has not run for `stale_seconds` |
+| A second instance and the advisory lock | The engine runs each sync once at a time. The syncs share the lock of decision 11, so nothing is read or published while the former container still holds it. |
+| Reaching OpenPost on the role network | The public address of OpenPost, because Node-RED is not part of that network. It still does not pass the egress relay. |
+| Resolving the siblings as the relay does | The names of the platform. The deploy gives Node-RED the addresses of onion names. |
+| Source tokens as files in the container | Node-RED's own encrypted store. They are never environment variables. |
+| A restart of the crossposter | A restart of Node-RED |
+| The command inside the container that lists every item | A documented command for the database, and the page of the runs for what still waits |
+| Mail through `lookup('email', application_id)` | The mail of Node-RED, to its operator and to `notify.recipients` |
+| Python unit tests of the crossposter | The JavaScript tests below `roles/web-app-openpost/tests/unit/javascript/files/sync/crossposter/` |
+
 ## Target Schema
 
 ### Files
 
 ```
-roles/web-app-openpost/files/crossposter/
-├── Dockerfile
-└── requirements.txt
+roles/web-app-openpost/files/javascript/sync/crossposter/
+├── index.js               what the engine of Node-RED calls
+├── config.js              checks the routes and filters the posts
+├── mastodon.js            reads Mastodon and Pixelfed
+├── peertube.js            reads PeerTube
+├── html.js, adapt.js      turn a post into the text of each network
+├── deliver.js, follow.js  hand a post to OpenPost and follow what becomes of it
+├── openpost.js            the calls to OpenPost
+├── states.js, store.js    the ways of a post and its place in the queue
+└── types.js               the types of files
+roles/web-app-openpost/files/sql/sync/crossposter/
+└── <statement>.sql        the statements the rules run, one file each
+roles/web-app-openpost/files/sql/crossposter/
+├── create/<table>.sql     schema statements of the deploy
+└── <statement>.sql        its account for the syncs, and the end of posts whose route is gone
 roles/web-app-openpost/files/provider/
 └── Dockerfile
-roles/web-app-openpost/files/python/
-├── crossposter/
-│   ├── __init__.py
-│   ├── __main__.py
-│   ├── adapt.py
-│   ├── config.py
-│   ├── notify.py
-│   ├── openpost.py
-│   ├── retry.py
-│   ├── service.py
-│   ├── store.py
-│   ├── web.py
-│   └── sources/
-│       ├── __init__.py
-│       ├── mastodon.py
-│       ├── peertube.py
-│       └── pixelfed.py
-└── provider/
-    ├── __init__.py
-    ├── __main__.py
-    ├── linkedin.py
-    └── store.py
-roles/web-app-openpost/files/sql/crossposter/
-├── create/<table>.sql     schema statements crossposter/store.py runs on start
-├── select/<query>.sql     the reads it runs
-└── <statement>.sql        the writes, one file each; the tree is staged into the image as crossposter/sql/
-tests/unit/python/roles/web-app-openpost/files/crossposter/
-tests/unit/python/roles/web-app-openpost/files/provider/
+roles/web-app-openpost/files/python/provider/
+├── __init__.py
+├── __main__.py
+├── linkedin.py
+└── store.py
+roles/web-app-openpost/tests/unit/javascript/files/sync/crossposter/
+roles/web-app-openpost/tests/unit/python/files/provider/
 ```
 
 ### Route shape (proposed)

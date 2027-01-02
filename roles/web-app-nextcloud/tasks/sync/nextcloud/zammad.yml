@@ -1,0 +1,69 @@
+---
+- name: "🗂️ Collect the settings of the sync"
+  ansible.builtin.set_fact:
+    nextcloud_zammad_sync: "{{ lookup('config', application_id, 'services.nodered.syncs')['nextcloud-zammad'] }}"
+    nextcloud_zammad_keys:
+      zammad_sync_token: "{{ lookup('config', application_id, 'secrets.credentials.zammad_sync_token') }}"
+      zammad_sync_partner_token: "{{ lookup('config', application_id, 'secrets.credentials.zammad_sync_partner_token') }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🚧 Refuse the sync without the Forms app, a form or a group"
+  ansible.builtin.assert:
+    that:
+      - lookup('config', application_id, 'addons.forms.enabled') | bool
+      - nextcloud_zammad_sync.forms | length > 0
+      - nextcloud_zammad_sync.forms | selectattr('group', 'defined') | selectattr('group') | length == nextcloud_zammad_sync.forms | length
+    fail_msg: "Name at least one form and the group in Zammad each form goes to, and keep the Forms app on. Forms.md of this role explains the settings."
+    quiet: true
+
+- name: "🤖 Ensure the account in Nextcloud the owner of a form shares it with"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/integration.yml"
+  vars:
+    nextcloud_integration:
+      uid: "{{ NEXTCLOUD_ZAMMAD_BOT.username }}"
+      displayName: "{{ NEXTCLOUD_ZAMMAD_BOT.firstname }} {{ NEXTCLOUD_ZAMMAD_BOT.lastname }}"
+      token:
+        name: "{{ NEXTCLOUD_ZAMMAD_BOT.username }}"
+        value: "{{ nextcloud_zammad_keys.zammad_sync_token }}"
+
+- name: "🗂️ Collect the order for Zammad"
+  ansible.builtin.set_fact:
+    zammad_integration:
+      account:
+        login: "{{ NEXTCLOUD_ZAMMAD_BOT.username }}"
+        firstname: "{{ NEXTCLOUD_ZAMMAD_BOT.firstname }}"
+        lastname: "{{ NEXTCLOUD_ZAMMAD_BOT.lastname }}"
+        email: "{{ NEXTCLOUD_ZAMMAD_BOT.email }}"
+        password: "{{ NEXTCLOUD_ZAMMAD_BOT.password }}"
+      token:
+        name: "{{ nextcloud_zammad_sync.partner_role.name }}"
+        value: "{{ nextcloud_zammad_keys.zammad_sync_partner_token }}"
+      role: "{{ nextcloud_zammad_sync.partner_role }}"
+      access: "{{ nextcloud_zammad_sync.partner_access }}"
+      groups: "{{ nextcloud_zammad_sync.forms | map(attribute='group') | unique | list }}"
+      every_group: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🤝 Ensure the account in Zammad and its groups"
+  ansible.builtin.include_role:
+    name: web-app-zammad
+    tasks_from: utils/integration.yml
+  vars:
+    application_id: web-app-zammad
+
+- name: "🔗 Hand the sync to the engine"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/register.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_id: nextcloud-zammad
+    nodered_sync_directory: "{{ lookup('path_absolute', 'roles/web-app-nextcloud/files/javascript/sync/nextcloud-forms') }}"
+    nodered_sync_settings:
+      nextcloud:
+        url: "{{ lookup('tls', 'web-app-nextcloud', 'url.origin') }}"
+        account: "{{ NEXTCLOUD_ZAMMAD_BOT.username }}"
+        token: "{{ nextcloud_zammad_keys.zammad_sync_token }}"
+      zammad:
+        url: "{{ lookup('tls', 'web-app-zammad', 'url.origin') }}"
+        token: "{{ nextcloud_zammad_keys.zammad_sync_partner_token }}"

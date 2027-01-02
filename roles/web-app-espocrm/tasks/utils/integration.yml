@@ -1,0 +1,29 @@
+---
+# Param: espocrm_integration - the order for files/php/sync/ensure_account.php
+- name: "🔗 Give another application its account in EspoCRM"
+  when: IS_STACK_HOST | bool
+  block:
+    - name: "🔍 Resolve the EspoCRM hosting node and container id"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+      vars:
+        resolve_service_key: "{{ entity_name }}"
+        resolve_output_prefix: ESPOCRM
+        resolve_compose_cid: "{{ ESPOCRM_CONTAINER }}"
+
+    - name: "🤖 Ensure the account, its key and its role"
+      ansible.builtin.shell:
+        cmd: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+          IFS= read -r ESPOCRM_SYNC && : "${ESPOCRM_SYNC:?arrived empty on stdin}" && export ESPOCRM_SYNC &&
+          container exec -i --user {{ ESPOCRM_USER }}
+          -e ESPOCRM_ROOT -e ESPOCRM_SYNC
+          {{ ESPOCRM_LOCAL_CID | quote }}
+          php
+        stdin: |-
+          {{ espocrm_integration | to_json }}
+          {{ lookup('file', 'php/sync/ensure_account.php') }}
+      environment:
+        ESPOCRM_ROOT: "{{ ESPOCRM_APP_DIR }}"
+      register: espocrm_integration_run
+      delegate_to: "{{ ESPOCRM_HOST_NODE }}"
+      changed_when: (espocrm_integration_run.stdout_lines | last | from_json).changed
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

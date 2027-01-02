@@ -23,17 +23,24 @@ class _AtmoAbsentError(AssertionError):
     pass
 
 
-def accounts(group_names: list[str], bridge_flag: bool) -> list[tuple[str, str]]:
+def accounts(
+    group_names: list[str], bridge_flag: bool, engine_flag: bool = True
+) -> list[tuple[str, str]]:
     """Resolve ``MOBILIZON_ACCOUNTS`` from the role's own vars.
 
     Args:
         group_names: the roles of the inventory.
-        bridge_flag: what ``services.bridge.enabled`` of web-app-atmo renders to.
+        bridge_flag: what ``enabled`` of web-app-atmo's sync atmo-mobilizon renders to.
+        engine_flag: what ``services.nodered.enabled`` of web-app-atmo renders to.
 
     Returns:
         ``(user key, Mobilizon role)`` per account the task provisions.
     """
     variables = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))
+    atmo = {
+        "services.nodered.enabled": engine_flag,
+        "services.nodered.syncs.atmo-mobilizon.enabled": bridge_flag,
+    }
 
     def lookup(name, *terms):
         if name == "users":
@@ -41,7 +48,7 @@ def accounts(group_names: list[str], bridge_flag: bool) -> list[tuple[str, str]]
         if name == "config" and terms[0] == "web-app-atmo":
             if "web-app-atmo" not in group_names:
                 raise _AtmoAbsentError("read web-app-atmo config without the role")
-            return str(bridge_flag)
+            return str(atmo[terms[1]])
         raise AssertionError(f"unexpected lookup {name}{terms}")
 
     environment = Environment(  # noqa: S701 - compiles expressions of a vars file, renders no markup
@@ -72,6 +79,7 @@ class TestBridgeAccountProvisioning(unittest.TestCase):
     def test_with_the_bridge_off_its_account_is_not_provisioned(self):
         groups = ["web-app-mobilizon", "web-app-atmo"]
         self.assertEqual(accounts(groups, False), [self.ADMIN])
+        self.assertEqual(accounts(groups, True, engine_flag=False), [self.ADMIN])
 
 
 class TestBridgeAccountDeclaration(unittest.TestCase):

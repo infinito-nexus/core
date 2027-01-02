@@ -1,0 +1,59 @@
+---
+- name: "🗂️ Collect the settings of the sync"
+  ansible.builtin.set_fact:
+    nextcloud_espocrm_sync: "{{ lookup('config', application_id, 'services.nodered.syncs')['nextcloud-espocrm'] }}"
+    nextcloud_espocrm_keys:
+      espocrm_sync_token: "{{ lookup('config', application_id, 'secrets.credentials.espocrm_sync_token') }}"
+      espocrm_sync_partner_token: "{{ lookup('config', application_id, 'secrets.credentials.espocrm_sync_partner_token') }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🚧 Refuse the sync without the Forms app or a form"
+  ansible.builtin.assert:
+    that:
+      - lookup('config', application_id, 'addons.forms.enabled') | bool
+      - nextcloud_espocrm_sync.forms | length > 0
+    fail_msg: "Name at least one form and keep the Forms app on. Forms.md of this role explains the settings."
+    quiet: true
+
+- name: "🤖 Ensure the account in Nextcloud the owner of a form shares it with"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/integration.yml"
+  vars:
+    nextcloud_integration:
+      uid: "{{ NEXTCLOUD_ESPOCRM_BOT.username }}"
+      displayName: "{{ NEXTCLOUD_ESPOCRM_BOT.firstname }} {{ NEXTCLOUD_ESPOCRM_BOT.lastname }}"
+      token:
+        name: "{{ NEXTCLOUD_ESPOCRM_BOT.username }}"
+        value: "{{ nextcloud_espocrm_keys.espocrm_sync_token }}"
+
+- name: "🗂️ Collect the order for EspoCRM"
+  ansible.builtin.set_fact:
+    nextcloud_espocrm_order:
+      userName: "{{ NEXTCLOUD_ESPOCRM_BOT.username }}"
+      key: "{{ nextcloud_espocrm_keys.espocrm_sync_partner_token }}"
+      role: "{{ nextcloud_espocrm_sync.partner_role }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🤝 Ensure the account in EspoCRM"
+  ansible.builtin.include_role:
+    name: web-app-espocrm
+    tasks_from: utils/integration.yml
+  vars:
+    application_id: web-app-espocrm
+    espocrm_integration: "{{ nextcloud_espocrm_order }}"
+
+- name: "🔗 Hand the sync to the engine"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/register.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_id: nextcloud-espocrm
+    nodered_sync_directory: "{{ lookup('path_absolute', 'roles/web-app-nextcloud/files/javascript/sync/nextcloud-forms') }}"
+    nodered_sync_settings:
+      nextcloud:
+        url: "{{ lookup('tls', 'web-app-nextcloud', 'url.origin') }}"
+        account: "{{ NEXTCLOUD_ESPOCRM_BOT.username }}"
+        token: "{{ nextcloud_espocrm_keys.espocrm_sync_token }}"
+      espocrm:
+        url: "{{ lookup('tls', 'web-app-espocrm', 'url.origin') }}"
+        token: "{{ nextcloud_espocrm_keys.espocrm_sync_partner_token }}"

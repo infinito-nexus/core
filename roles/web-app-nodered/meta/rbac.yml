@@ -1,0 +1,6 @@
+---
+roles:
+  editor:
+    description: Can change and deploy the flows of Node-RED while the lock is open, and thereby reach every credential the flows use
+  viewer:
+    description: Can read the runs of the syncs, and the flows while the lock is open, without changing anything

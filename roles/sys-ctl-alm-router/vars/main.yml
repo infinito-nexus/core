@@ -1,0 +1,23 @@
+---
+system_service_id: sys-ctl-alm-router@
+
+ALARM_ROUTER_SETTINGS_FILE: "{{ [DIR_SCRIPTS_SYSTEMCTL, 'sys-ctl-alm-router@', 'settings.json'] | path_join }}"
+ALARM_ROUTER_KEY: "{{ (lookup('config', 'web-app-nodered', 'secrets.credentials.sso_proxy_secret') ~ ':alarms') | hash('sha256') }}"
+ALARM_ROUTER_LEVELS: "{{ lookup('config', 'sys-ctl-alm-router', 'services.router.levels') }}"
+ALARM_ROUTER_CREDENTIALS:
+  telegram:
+    url: "{{ lookup('config', 'sys-ctl-alm-router', 'services.router.telegram.url') }}"
+    token: "{{ TELEGRAM_BOT_TOKEN | default('') | trim }}"
+    to: "{{ TELEGRAM_CHAT_ID | default('') | trim }}"
+  matrix:
+    url: "{{ ALARM_MATRIX_URL | trim }}"
+    token: "{{ ALARM_MATRIX_TOKEN | trim }}"
+    to: "{{ ALARM_MATRIX_ROOM | trim }}"
+ALARM_ROUTER_WAYS: >-
+  {{
+    ALARM_ROUTER_CREDENTIALS | dict2items
+    | rejectattr('value.url', 'equalto', '')
+    | rejectattr('value.token', 'equalto', '')
+    | rejectattr('value.to', 'equalto', '')
+    | items2dict
+  }}

@@ -183,16 +183,13 @@ def in_container(
     user: str = "",
     stdin: bytes | None = None,
 ) -> bytes:
-    flags = [
-        item
-        for name, value in (env or {}).items()
-        for item in ("-e", f"{name}={value}")
-    ]
+    flags = [item for name in env or {} for item in ("-e", name)]
     flags += ["-u", user] if user else []
     flags += ["-i"] if stdin is not None else []
     result = subprocess.run(
         ["container", "exec", *flags, container, *argv],
         input=stdin,
+        env={**os.environ, **(env or {})},
         capture_output=True,
         timeout=300,
         check=False,

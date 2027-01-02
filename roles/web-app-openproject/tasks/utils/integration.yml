@@ -1,0 +1,36 @@
+---
+# Param: openproject_integration - the order for files/ruby/sync/ensure_account.rb
+# Output: openproject_integration_people - id of every account that signs in through the realm, by its username there
+- name: "🔗 Give another application its account in OpenProject"
+  when: IS_STACK_HOST | bool
+  block:
+    - name: "🔍 Resolve the OpenProject web hosting node and container id"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+      vars:
+        resolve_service_key: "{{ OPENPROJECT_WEB_SERVICE }}"
+        resolve_service_name: "{{ lookup('container_service', application_id, OPENPROJECT_WEB_SERVICE) }}"
+        resolve_output_prefix: OPENPROJECT_WEB
+        resolve_compose_cid: "{{ OPENPROJECT_WEB_CONTAINER_ADDRESS }}"
+
+    - name: "🤖 Ensure the account, its token, its role, its projects and their notices"
+      ansible.builtin.shell: # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+        cmd: >
+          IFS= read -r OPENPROJECT_SYNC && : "${OPENPROJECT_SYNC:?arrived empty on stdin}" && export OPENPROJECT_SYNC &&
+          container exec -i
+          -e OPENPROJECT_SYNC
+          {{ OPENPROJECT_WEB_LOCAL_CID | quote }}
+          bash -lc 'cd /app && bundle exec rails runner -'
+        stdin: |-
+          {{ openproject_integration | combine({'people': openproject_integration.people[openproject_people_first:openproject_people_first + OPENPROJECT_PEOPLE_PER_CALL]}) | to_json }}
+          {{ lookup('file', 'ruby/sync/ensure_account.rb') }}
+      loop: "{{ range(0, [openproject_integration.people | length, 1] | max, OPENPROJECT_PEOPLE_PER_CALL) | list }}"
+      loop_control:
+        loop_var: openproject_people_first
+      register: openproject_integration_run
+      delegate_to: "{{ OPENPROJECT_WEB_HOST_NODE }}"
+      changed_when: (openproject_integration_run.stdout_lines | last | from_json).changed
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+    - name: "👥 Keep who is who"
+      ansible.builtin.set_fact:
+        openproject_integration_people: "{{ openproject_integration_run.results | map(attribute='stdout_lines') | map('last') | map('from_json') | map(attribute='people') | combine }}"

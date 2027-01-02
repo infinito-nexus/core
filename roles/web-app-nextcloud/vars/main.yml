@@ -188,6 +188,9 @@ NEXTCLOUD_MCP_USERNAME: "{{ NEXTCLOUD_MCP_ACCOUNT.username }}"
 NEXTCLOUD_MCP_USER_DISPLAY_NAME: "Infinito MCP"
 NEXTCLOUD_MCP_USER_PASSWORD: "{{ NEXTCLOUD_MCP_ACCOUNT.password }}"
 
+NEXTCLOUD_ZAMMAD_BOT: "{{ lookup('users', 'zammad-sync-web-app-nextcloud') }}"
+NEXTCLOUD_ESPOCRM_BOT: "{{ lookup('users', 'espocrm-sync-web-app-nextcloud') }}"
+
 NEXTCLOUD_CONTEXT_AGENT_SERVICE: "context_agent"
 NEXTCLOUD_CONTEXT_AGENT_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ NEXTCLOUD_CONTEXT_AGENT_SERVICE ~ '.name') }}"
 NEXTCLOUD_CONTEXT_AGENT_VERSION: "{{ lookup('config', application_id, 'services.' ~ NEXTCLOUD_CONTEXT_AGENT_SERVICE ~ '.version') }}"

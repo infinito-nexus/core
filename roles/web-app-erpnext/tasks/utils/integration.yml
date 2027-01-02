@@ -1,0 +1,29 @@
+---
+# Param: erpnext_integration - the order for files/python/apply/integration.py, a fact because application_id means web-app-erpnext in here
+- name: "🔗 Give another application its account in ERPNext"
+  when: IS_STACK_HOST | bool
+  block:
+    - name: "🔍 Resolve the ERPNext backend hosting node and container id"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+      vars:
+        resolve_service_key: backend
+        resolve_output_prefix: ERPNEXT_BACKEND
+        resolve_compose_cid: "{{ ERPNEXT_BACKEND_CONTAINER }}"
+
+    - name: "🤖 Ensure the account, its token, its role and its fields"
+      ansible.builtin.shell:
+        cmd: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+          IFS= read -r ERPNEXT_INTEGRATION && : "${ERPNEXT_INTEGRATION:?arrived empty on stdin}" && export ERPNEXT_INTEGRATION &&
+          container exec -i
+          -e SITE_NAME -e ERPNEXT_INTEGRATION
+          {{ ERPNEXT_BACKEND_LOCAL_CID | quote }}
+          {{ ERPNEXT_BENCH_PYTHON }}
+        stdin: |-
+          {{ erpnext_integration | to_json }}
+          {{ lookup('file', 'python/apply/integration.py') }}
+      delegate_to: "{{ ERPNEXT_BACKEND_HOST_NODE }}"
+      environment:
+        SITE_NAME: "{{ ERPNEXT_SITE_NAME }}"
+      register: erpnext_integration_run
+      changed_when: (erpnext_integration_run.stdout_lines | last | from_json).changed
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

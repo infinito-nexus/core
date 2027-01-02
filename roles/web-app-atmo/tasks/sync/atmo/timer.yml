@@ -1,0 +1,20 @@
+---
+- name: "🗂️ Collect what the engine needs for the timer of atmo"
+  ansible.builtin.set_fact:
+    atmo_timer_directory: "{{ lookup('path_absolute', 'roles/web-app-atmo/files/javascript/sync/atmo-timer') }}"
+    atmo_timer_settings:
+      url: "{{ lookup('tls', 'web-app-atmo', 'url.origin') }}/api/cron"
+      secret: "{{ ATMO_CRON_SECRET }}"
+      interval_seconds: "{{ ATMO_CRON_INTERVAL_SECONDS | int }}"
+      timeout_seconds: "{{ ATMO_CRON_TIMEOUT_SECONDS | int }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🔗 Hand the timer of atmo to the engine"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/register.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_id: atmo-timer
+    nodered_sync_directory: "{{ atmo_timer_directory }}"
+    nodered_sync_settings: "{{ atmo_timer_settings }}"

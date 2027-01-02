@@ -160,8 +160,21 @@ Sources: the [OpenPost provider reference](https://github.com/getopenpost/openpo
 
 ## Crossposter
 
-The `crossposter` sidecar polls Mastodon, Pixelfed and PeerTube accounts and hands every new post to OpenPost through a workspace API token that the deploy issues for the organisation workspace.
-It runs only while at least one route is configured, keeps its cursors and delivery records in the `crossposter` schema of the OpenPost database and lets exactly one instance work at a time through a Postgres advisory lock.
+The crossposter polls Mastodon, Pixelfed and PeerTube accounts and hands every new post to OpenPost through a workspace API token that the deploy issues for the organisation workspace.
+It runs in [Node-RED](../web-app-nodered/README.md) as one sync per platform: `mastodon-openpost`, `pixelfed-openpost` and `peertube-openpost`.
+A sync is active while at least one route reads its platform.
+With `services.crossposter.enabled: false` none is active, and the routes and the posts that still wait stay for later.
+Its page of runs, its lock, its retries and its health check are described in [Sync.md](../web-app-nodered/Sync.md).
+The rules lie in this role and not in the role of a source, because all three sources share them and every route, token and publication belongs to OpenPost.
+
+The crossposter keeps its cursors and delivery records in the `crossposter` schema of the OpenPost database.
+The deploy gives it a database account of its own, which reaches this schema and no other table of OpenPost.
+
+The deploy stops before it changes anything when the routes cannot run, and names the way out:
+
+- [web-app-nodered](../web-app-nodered/README.md) is not deployed together with OpenPost.
+- OpenPost or Node-RED uses a dedicated database server, so that Node-RED cannot reach the queue.
+- The application of a route's `source.platform` is not deployed on this server.
 
 ### Routes
 
@@ -206,7 +219,7 @@ applications:
 |---|---|
 | `source.platform` | `mastodon`, `pixelfed` or `peertube`. |
 | `source.account` | Mastodon or Pixelfed username, or PeerTube channel name. |
-| `source.token` | Read token of the source account, vault-encrypted; leave it empty for PeerTube. It reaches the container as a secret file, never as an environment variable. |
+| `source.token` | Read token of the source account, vault-encrypted; leave it empty for PeerTube. Node-RED keeps it encrypted; it is never an environment variable. |
 | `filters.visibility` | Visibilities that are forwarded, usually `[public]`. |
 | `filters.tags` | Forward only posts carrying one of these hashtags; empty forwards every post. |
 | `filters.media` | `any`, `required` or `none`. |
@@ -220,7 +233,7 @@ A PeerTube route needs no token, because PeerTube lists public videos to everybo
 Connect the target accounts and create the Social Set in OpenPost before adding the route.
 The members of an existing Social Set never stop a deploy, because editors change them in the desk.
 When a target is disconnected later, only its route is affected: the other targets of the route go on, and a route without any target pauses.
-The log of the crossposter names a paused route and a lost account of `targets.accounts`; an account that left a Social Set is not named, because OpenPost no longer lists it.
+The page of runs names a paused route and a lost account of `targets.accounts`, and a mail follows after the last try; an account that left a Social Set is not named, because OpenPost no longer lists it.
 
 A paused route keeps its place.
 **Once a target is back, it forwards everything that was posted in the meantime, and in `auto` mode it publishes it.**
@@ -228,7 +241,7 @@ To leave those posts out, give the route a new `name` and deploy before you conn
 Posts that were already queued are retried up to `retry.max_attempts` and then reported as failed when their account of `targets.accounts` is not connected, or when the whole Social Set is empty; the other targets get theirs.
 A queued post for an account that left the Social Set is reported as failed at once.
 
-A Social Set may hold networks the crossposter has no text rules for, such as Discord; it skips them and names them in the log.
+A Social Set may hold networks the crossposter has no text rules for, such as Discord; it skips them and names them on the page of runs.
 On the CI rounds with the provider simulator the routes carry no token: the deploy mints read tokens on the local instances, connects the local Mastodon account and creates the empty Social Sets that the tests fill; the tests then wait two polls until the routes are active.
 
 ### Review and auto
@@ -242,8 +255,9 @@ Changing the platform, the address or the account of a route counts as a new act
 So does the first start after an update from a role version that did not store the source of a route.
 A post found under `review` is delivered with the mode the route has at delivery time.
 Before you switch a route to `auto`, list the items (see [Failed deliveries](#failed-deliveries)) and wait until none is `pending`.
-Each poll costs a route one request plus one per further page of new posts (on Mastodon at most five), and on PeerTube one more per new video (at most 20 per poll, the oldest first, the rest follows with the next polls), so the default 60-second interval stays far below Mastodon's and Pixelfed's 300 requests per five minutes and PeerTube's API limit.
+Each poll costs a route one request plus one per further page of new posts (on Mastodon at most five), and on PeerTube one more per new video (20 per poll, the oldest first, the rest follows with the next polls; videos published in the same moment go together, even when they are more), so the default 60-second interval stays far below Mastodon's and Pixelfed's 300 requests per five minutes and PeerTube's API limit.
 An author keeps a single post local by adding the `#nocrosspost` hashtag.
+This also works while the post waits: a delivery reads the post again, sends it as it is now, and applies the filters of the route once more.
 Posts that OpenPost itself published to Mastodon are never forwarded again, so one Mastodon account can be source and target.
 Pixelfed and PeerTube do not tell which application published a post.
 Never use a Pixelfed or PeerTube account as source and target at once: in `auto` mode its posts would travel in circles.
@@ -266,17 +280,27 @@ Text is shortened to each network's limit without breaking words, links or hasht
 
 Transient errors (network errors, HTTP 429 and 5xx) are retried with capped exponential backoff and jitter that honours `Retry-After` and rate-limit reset headers.
 When OpenPost reports a provider outage for an automatic publication, the crossposter publishes it again under a new idempotency key.
+While a source is down or refuses the token of its route, the route pauses and its queued posts wait without losing a try.
 After `retry.max_attempts` the item is dead-lettered; a permanent rejection by the provider marks it failed.
-Both reach `notify.recipients` in one mail per poll, with the source post, the target and the last error.
+Both reach the operator of Node-RED and `notify.recipients` in one mail per run, with the source post, the target and the last error.
+Without a mail service they stay on the page of runs.
 
-List every crossposted item with its state:
+A post that is queued in one run is handed to OpenPost in the next, so it arrives within two intervals.
+The page of runs shows what waits, with its last error and the time of the next try.
+A post stays out of it once it is delivered; list every crossposted item with its state in the database:
 
 ```bash
-container exec <crossposter container> python -m crossposter list --config /config/crossposter.json
+container exec postgres psql -U postgres -d openpost -c \
+  "SELECT id, state, route, network, target, attempts, source_url, publication_id, last_error FROM crossposter.items ORDER BY id"
 ```
+
+When you take a route out, its posts that still wait end as `dead_lettered` with the reason `the route was removed`.
+When you take out the last route, no sync runs any more, and they end with the first run of another route.
 
 A dead-lettered item stays in that state; publish the post again from the OpenPost desk when the cause is fixed.
 An item whose draft somebody deleted in OpenPost ends as `discarded` and is not asked for again.
+So does an item whose post its route leaves out by the time of the delivery; a draft that OpenPost holds by then stays a draft.
+A new try goes on with the publication an earlier one left: in `auto` mode it brings a draft to the present text of the post, in `review` mode the draft stays as the editors have it.
 
 ## Unsupported features and workarounds
 
@@ -286,7 +310,7 @@ An item whose draft somebody deleted in OpenPost ends as `discarded` and is not 
 | X charges $0.20 instead of $0.015 for a post that contains a URL. | Write the X rendition without links, or accept the surcharge per post. |
 | X forbids identical content across accounts of the same owner. | Give each X account its own rendition. |
 | On an onion-only deployment OpenPost marks uploaded media as unreachable for providers, because X, Meta, LinkedIn, YouTube and TikTok cannot fetch from a `.onion` origin. | Serve media from object storage with a clearnet public URL, or publish text-only posts to commercial networks. |
-| OpenPost cannot connect a Mastodon or Pixelfed instance served only on a `.onion` name: its Go resolver refuses to look up `.onion` names (RFC 7686), and its own app registration accepts only `https://` instances. The deploy therefore pins no app for an onion sibling, and the CI connect checks skip it. | Connect the instance through a clearnet name. The crossposter still reads onion sources, because Python resolves them through the relay. |
+| OpenPost cannot connect a Mastodon or Pixelfed instance served only on a `.onion` name: its Go resolver refuses to look up `.onion` names (RFC 7686), and its own app registration accepts only `https://` instances. The deploy therefore pins no app for an onion sibling, and the CI connect checks skip it. | Connect the instance through a clearnet name. The crossposter still reads onion sources of this server, because the deploy names them to Node-RED. |
 | On a compose deployment served on `.onion`, single sign-on fails: OpenPost reaches the onion Keycloak only through Tor's SOCKS port, which `svc-net-tor` opens to the internal ranges, and OpenPost's role subnet `192.88.99.0/24` is not one of them. The CI round with SSO therefore runs clearnet only. | Sign in with a native OpenPost account on onion deployments. |
 | OpenPost's X budget guardrail (`OPENPOST_X_MONTHLY_BUDGET_MICROUSD`) applies only in its cloud edition. | Cap X spending through the prepaid credits of the X developer account. |
 | Instagram accepts JPEG only and fetches media from a public URL. | Deploy `web-svc-seaweedfs` so media gets public HTTPS URLs; convert other image formats before upload. |

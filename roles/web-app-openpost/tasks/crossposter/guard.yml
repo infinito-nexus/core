@@ -1,0 +1,36 @@
+---
+- name: "🛑 Refuse a route whose platform no sync reads"
+  ansible.builtin.assert:
+    that: OPENPOST_CROSSPOSTER.routes | map(attribute='source.platform') | difference(OPENPOST_RELAY_SIBLINGS.keys()) | length == 0
+    fail_msg: >-
+      services.crossposter.routes of web-app-openpost names a source.platform the crossposter cannot read:
+      {{ OPENPOST_CROSSPOSTER.routes | map(attribute='source.platform') | difference(OPENPOST_RELAY_SIBLINGS.keys()) | join(', ') }}.
+      It reads {{ OPENPOST_RELAY_SIBLINGS.keys() | join(', ') }}.
+    quiet: true
+
+- name: "🛑 Refuse to end the crossposter in silence"
+  ansible.builtin.assert:
+    that: OPENPOST_CROSSPOSTER_ROUTES | length == 0 or (lookup('config', application_id, 'services.nodered.enabled') | bool and 'web-app-nodered' in group_names)
+    fail_msg: >-
+      The routes of the crossposter run in web-app-nodered now, and this host does not deploy it for web-app-openpost.
+      Add the host to the group web-app-nodered, or empty services.crossposter.routes of web-app-openpost to go on without them.
+    quiet: true
+
+- name: "🛑 Refuse a route whose source is not on this server"
+  ansible.builtin.assert:
+    that: OPENPOST_CROSSPOSTER_ROUTES | map(attribute='source.platform') | map('extract', OPENPOST_RELAY_SIBLINGS) | difference(group_names) | length == 0
+    fail_msg: >-
+      A route of the crossposter reads a platform whose application this host does not deploy:
+      {{ OPENPOST_CROSSPOSTER_ROUTES | map(attribute='source.platform') | map('extract', OPENPOST_RELAY_SIBLINGS) | difference(group_names) | join(', ') }}.
+      Deploy it, or switch services.{mastodon,pixelfed,peertube}.enabled of web-app-openpost off for it.
+    quiet: true
+
+- name: "🛑 Refuse a queue Node-RED cannot reach"
+  ansible.builtin.assert:
+    that: >-
+      OPENPOST_CROSSPOSTER_ROUTES | length == 0
+      or (lookup('database', application_id, 'shared') | bool and lookup('database', 'web-app-nodered', 'shared') | bool)
+    fail_msg: >-
+      The queue of the crossposter lies in the database of OpenPost, and web-app-nodered reaches it only on the shared server.
+      Set services.postgres.shared of web-app-openpost and web-app-nodered to true, or empty services.crossposter.routes.
+    quiet: true

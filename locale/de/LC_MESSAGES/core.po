@@ -288,6 +288,10 @@ msgctxt "menu_bar:phone_description"
 msgid "Call"
 msgstr "Anrufen"
 
+msgctxt "rbac:web-app-nodered:editor:description"
+msgid "Can change and deploy the flows of Node-RED while the lock is open, and thereby reach every credential the flows use"
+msgstr ""
+
 # translated-by: claude
 msgctxt "rbac:web-app-jenkins:developer:description"
 msgid "Can create, configure, build and delete jobs, without access to the Jenkins management pages"
@@ -447,6 +451,10 @@ msgstr "Kann die Berichte lesen sowie Ziele, Segmente und Anmerkungen jeder erfa
 msgctxt "rbac:web-app-matomo:view:description"
 msgid "Can read the reports of every tracked website"
 msgstr "Kann die Berichte jeder erfassten Website lesen"
+
+msgctxt "rbac:web-app-nodered:viewer:description"
+msgid "Can read the runs of the syncs, and the flows while the lock is open, without changing anything"
+msgstr ""
 
 # translated-by: claude
 msgctxt "rbac:web-app-baserow:user:description"
@@ -1164,6 +1172,10 @@ msgstr "Finanzen & Rechnungswesen"
 msgctxt "menu:Finance & Accounting:description"
 msgid "Financial and accounting software"
 msgstr "Finanz- und Buchhaltungssoftware"
+
+msgctxt "role:web-app-nodered:description"
+msgid "Flow-based tool that connects applications, and the one engine for the syncs the platform ships"
+msgstr ""
 
 # translated-by: claude
 msgctxt "menu_bar:follow_us"
@@ -2106,6 +2118,10 @@ msgstr "Paketinstallation für das GNU Make Build Automation Tool auf Arch Linux
 msgctxt "role:sys-pip:description"
 msgid "Package manager for installing and managing Python packages on the target host"
 msgstr "Paketmanager zum Installieren und Verwalten von Python-Paketen auf dem Zielhost"
+
+msgctxt "role:sys-ctl-alm-router:description"
+msgid "Passes the alarms of the servers on by mail, Telegram or Matrix, chosen per level"
+msgstr ""
 
 # translated-by: claude
 msgctxt "rbac:web-app-peertube:moderator:description"

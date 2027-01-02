@@ -27,6 +27,18 @@
       shared: true
     postgres:
       shared: true
+    nextcloud:
+      enabled: true
+      shared: true
+      calendar:
+        enabled: true
+        refresh_rate: PT1M
+        groups:
+          - group: town
+            name: Events of the town
+            color: "#2e7d32"
+            accounts:
+              - "{{ lookup('users', 'platform_administrator').username }}"
     prometheus:
       enabled: true
       shared: true
@@ -62,6 +74,9 @@
       shared: false # nocheck: variants-static-override backup shared stays literally true
     postgres:
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    nextcloud:
+      enabled: false
+      shared: false
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true

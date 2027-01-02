@@ -13,4 +13,4 @@
 - include_role:
     name: sys-service
   vars:
-    system_service_tpl_on_failure: "{{ lookup('unit_name','sys-ctl-alm-telegram@', suffix=False) }}%i.service"
+    system_service_tpl_on_failure: "{{ '' if SYS_CTL_ALM_ROUTER_ACTIVE | bool else lookup('unit_name','sys-ctl-alm-telegram@', suffix=False) ~ '%i.service' }}"

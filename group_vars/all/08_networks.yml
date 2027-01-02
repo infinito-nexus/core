@@ -50,7 +50,7 @@ PORT_BANDS: # nocheck: unused-var  # consumed by the port-allocation plugin outs
       start: 4001
       end: 4099
     sso:
-      start: 16480
+      start: 16440
       end: 16519
     sso_onion:
       start: 16520

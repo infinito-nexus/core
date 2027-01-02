@@ -1,0 +1,6 @@
+---
+account_policy:
+  username_max_length: 255
+  username_pattern: .+
+  source: https://github.com/node-red/node-red/blob/5.0.12/packages/node_modules/@node-red/editor-api/lib/auth/users.js
+  agent_reachable: false

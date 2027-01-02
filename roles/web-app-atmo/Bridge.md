@@ -1,38 +1,63 @@
 # Bridge
 
-The `bridge` sidecar mirrors the calendar events of the platform PDS into [Mobilizon](../web-app-mobilizon/), which publishes them at `event.<primary domain>` and federates them over ActivityPub. The direction is one-way, AT Protocol to ActivityPub. The entry point is [bridge.py](./files/python/bridge.py); the record mapping, the mapping store, the PDS and Mobilizon clients and the mirror cycle live in the `atmo_bridge` package beside it.
+The sync `atmo-mobilizon` mirrors the calendar events of the platform PDS into [Mobilizon](../web-app-mobilizon/), which publishes them at `event.<primary domain>` and federates them over ActivityPub. The direction is one-way, AT Protocol to ActivityPub.
+
+[Node-RED](../web-app-nodered/README.md) runs it and brings the timer, the retries, the state and the page of the runs. The rules lie in this role, because every record they read and translate is one of atmo's: [index.js](./files/javascript/sync/atmo-mobilizon/index.js) compares both sides, and the mapping, the PDS and Mobilizon each have a module beside it.
 
 ## Scheduling
 
-The service is rendered only when `services.bridge.enabled` is true, which defaults to `web-app-mobilizon` and `web-app-bluesky` both being in `group_names`. Without either partner the compose file carries no `bridge` service and the deploy runs without it.
+The sync is on when `web-app-mobilizon` and `web-app-bluesky` are both in `group_names`, and it needs `web-app-nodered` too. A deploy with both partners but without Node-RED stops before it touches atmo and says so. To go on without the mirror, switch it off:
+
+```yaml
+applications:
+  web-app-atmo:
+    services:
+      nodered:
+        syncs:
+          atmo-mobilizon:
+            enabled: false
+```
+
+With `dry_run: true` the page of the runs lists what the sync would do, and nothing reaches Mobilizon.
 
 ## Cycle
 
-Every `services.bridge.interval_seconds` the bridge:
+Every `interval_seconds`, 60 by default, the sync:
 
 1. lists the repositories of the platform PDS with `com.atproto.sync.listRepos`;
 2. skips every deactivated repository and every repository whose `rev` it already mirrored;
 3. lists the `community.lexicon.calendar.event` records of each changed repository with `com.atproto.repo.listRecords`;
 4. creates a Mobilizon event for each new record, updates the event when the record's CID changed, and deletes the event when the record is gone;
-5. stores the repository `rev` once all its changes are applied, and writes a heartbeat the container healthcheck reads.
+5. stores the repository `rev` once all its changes are applied.
 
-A failed mutation leaves the repository `rev` unstored, so the next cycle plans the repository again. Mappings already written stay, so nothing is created twice. A mirrored event deleted by hand in Mobilizon is recreated on the next update of its record and forgotten on the next delete.
+It signs in to Mobilizon only when there is something to change.
+
+A failed change leaves the repository `rev` unstored, so the next run plans it again, while every other event goes on. The engine tries it up to eight times with growing pauses, then sends one mail, and tries once more every day. While the PDS or the sign-in to Mobilizon fails, the pause between two runs grows up to `stale_seconds`, 15 minutes by default.
+
+A mirrored event deleted by hand in Mobilizon is recreated on the next update of its record and forgotten on the next delete.
+
+Mobilizon wants a title of 3 to 200 letters. It refuses an event with another one, and the sync names that event in the log of Node-RED and goes on with the rest.
+
+## Nothing is published twice
+
+A run can end between the event and its stored pair. Before the sync creates an event, it therefore looks through the events of its own profile for one that carries the link to the same record and has no pair, and takes it over. Only the link that the sync writes itself counts, never a link in the text of an event.
 
 ## Mobilizon identity
 
-The bridge signs in to Mobilizon's GraphQL API as `atmo_bridge`, the local account `atmo-bridge` that [web-app-mobilizon](../web-app-mobilizon/meta/users.yml) declares. The account holds the Mobilizon role `user` and its own password, which the inventory pins for it like for every declared user, so no credential of the platform administrator reaches the bridge. `web-app-mobilizon` creates it with a profile whenever this role's `bridge` flag is on, and events are published as that profile. This needs Mobilizon's database login, which `web-app-mobilizon` switches off when its native login method is off.
+The sync signs in to Mobilizon's GraphQL API as `atmo_bridge`, the local account `atmo-bridge` that [web-app-mobilizon](../web-app-mobilizon/meta/users.yml) declares. The account holds the Mobilizon role `user` and its own password, which the inventory pins for it like for every declared user, so no credential of the platform administrator reaches Node-RED. `web-app-mobilizon` creates it with a profile whenever this sync is on, and events are published as that profile. This needs Mobilizon's database login, which `web-app-mobilizon` switches off when its native login method is off.
 
-## Mapping store
+## State
 
-The store is the SQLite file `state.sqlite` in the `bridge_state` volume.
+The state lies in the database of Node-RED, as pairs of the sync `atmo-mobilizon`:
 
-| Table | Columns | Purpose |
-|---|---|---|
-| `mirror` | `at_uri` (primary key), `did`, `at_cid`, `origin`, `mobilizon_event_id` (unique), `updated_at` | One row per mirrored record. |
-| `repo_rev` | `did`, `rev` | Last repository revision mirrored. |
-| `heartbeat` | `at` | Time of the last complete cycle. |
+| Kind | Left | Right | Known |
+|---|---|---|---|
+| `event` | `at://` address of the record | Number of the event in Mobilizon | `cid` of the mirrored record |
+| `repository` | DID | DID | `rev` last mirrored |
 
-`origin` records the side the event was authored on, `atproto` for every row the bridge writes today. The unique index on `mobilizon_event_id` lets a future ActivityPub to AT Protocol path look an incoming Mobilizon event up with `Store.mirrored_from()` and recognise its own mirror before echoing it back.
+A number of Mobilizon belongs to one pair only. A future ActivityPub to AT Protocol path can therefore look an incoming event up and recognise the sync's own mirror before echoing it back.
+
+A server that holds the volume `atmo_bridge_state` does not need it once the mirror runs. Delete it there by hand with `container volume rm atmo_bridge_state`.
 
 ## Field mapping
 
@@ -52,7 +77,7 @@ The store is the SQLite file `state.sqlite` in the `bridge_state` volume.
 
 ## Unmapped fields
 
-These fields have no Mobilizon counterpart. The bridge names every one it meets in its log, per record, instead of dropping it silently:
+These fields have no Mobilizon counterpart. The sync names every one it meets in the log of Node-RED, per record, instead of dropping it silently:
 
 - `createdAt`: Mobilizon records its own publication time.
 - `rsvpExpected`: Mobilizon has no such flag.
@@ -64,5 +89,5 @@ These fields have no Mobilizon counterpart. The bridge names every one it meets 
 ## Out of scope
 
 - RSVPs (`community.lexicon.calendar.rsvp`) are not mirrored.
-- Events of accounts on other PDSes are not mirrored; the bridge reads the platform PDS only.
+- Events of accounts on other PDSes are not mirrored; the sync reads the platform PDS only.
 - The ActivityPub to AT Protocol direction needs an AT identity to write records as and is not implemented.

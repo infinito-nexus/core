@@ -35,3 +35,4 @@ require("./test-administrator-persona").register(shared);
 require("./test-seaweedfs");
 require("./test-ldap-profile").register(shared);
 require("./test-rbac-administrator").register(shared);
+require("./test-form-answers").register(shared);

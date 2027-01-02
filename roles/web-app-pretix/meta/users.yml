@@ -1,4 +1,10 @@
 ---
+erpnext-sync-web-app-pretix:
+  username: sync-pretix-erpnext
+  firstname: Sync
+  lastname: Pretix and ERPNext
+  accounts: []
+  description: Account the sync between Pretix and ERPNext signs in to ERPNext with, whose role writes drafts of invoices and books none
 platform_administrator: {}
 pretix-breakglass:
   username: pretix-breakglass

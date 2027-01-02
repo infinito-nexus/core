@@ -9,35 +9,22 @@ const {
   galleryEnabled,
   tokenValue,
 } = require("./design");
-const { apiGetOnion, decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl, requireDotenvValue } = require("./personas");
-const { performKeycloakLogin } = require("./personas/utils/keycloak");
+const { apiGetOnion, decodeDotenvQuotedValue, gotoOnion, requireDotenvValue } = require("./personas");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
-const { MAIN, SSO_PROVIDER } = require("./_shared");
+const { LOGIN_EMAIL, LOGIN_PASSWORD, LOGIN_SUBMIT, USER_MENU, adminEmail, base, ensureGroup, graphql, signIn, ssoEnabled } = require("./_account");
+const { MAIN } = require("./_shared");
 
-const base = normalizeBaseUrl(requireDotenvValue(process.env.APP_BASE_URL, "APP_BASE_URL"));
-const canonicalDomain = requireDotenvValue(process.env.CANONICAL_DOMAIN, "CANONICAL_DOMAIN");
-const adminEmail = requireDotenvValue(process.env.ADMIN_EMAIL, "ADMIN_EMAIL");
-const adminPassword = requireDotenvValue(process.env.ADMIN_PASSWORD, "ADMIN_PASSWORD");
-const adminUsername = requireDotenvValue(process.env.ADMIN_USERNAME, "ADMIN_USERNAME");
 const logoUrl = decodeDotenvQuotedValue(process.env.DESIGN_LOGO_URL || "");
 const title = decodeDotenvQuotedValue(process.env.DESIGN_TITLE || "");
-const ssoEnabled = process.env.SSO_SERVICE_ENABLED === "true";
 
 const MODES = ["light", "dark"];
 const NAVBAR = "#navbar";
 const FOOTER = "footer.bg-violet-2";
-const LOGIN_EMAIL = "#email";
-const LOGIN_PASSWORD = "#password";
-const LOGIN_SUBMIT = `${MAIN} form button[type=submit]`;
-const USER_MENU = "#user-menu-button";
-const ACCESS_TOKEN = "auth-access-token";
 const TABLE_ROW = `${MAIN} table tbody tr`;
 const SHOWCASE_GROUP = "design_showcase";
 const SHOWCASE_EVENTS = ["Design showcase meetup", "Design showcase workshop"];
 const ROLE_SHEET = "link[href*='/roles/web-app-mobilizon/'][href*='style.css']";
-
-let adminSession = null;
 
 test.use({ ignoreHTTPSErrors: true, serviceWorkers: "block" });
 
@@ -58,66 +45,6 @@ function shown(selector) {
  */
 async function profileLoaded(page) {
   await expect(page.locator(`${NAVBAR} a[href='/events/me']`)).toBeAttached({ timeout: resolveTimeout(10_000) });
-}
-
-/**
- * Args:
- *   page: Playwright page that ends signed in as the platform administrator, through Keycloak when sso is on.
- */
-async function signIn(page) {
-  if (adminSession) {
-    await gotoOnion(page, `${base}/about/instance`);
-    await page.evaluate((items) => {
-      for (const [key, value] of items) window.localStorage.setItem(key, value);
-    }, adminSession);
-    await gotoOnion(page, `${base}/`);
-    await expect(page.locator(USER_MENU)).toBeVisible({ timeout: resolveTimeout(30_000) });
-    return;
-  }
-  await gotoOnion(page, `${base}/login`);
-  if (ssoEnabled) {
-    await page.locator(SSO_PROVIDER).first().click({ timeout: resolveTimeout(30_000) });
-    await performKeycloakLogin(page, adminUsername, adminPassword, canonicalDomain);
-    await page.waitForFunction((key) => window.localStorage.getItem(key) !== null, ACCESS_TOKEN, {
-      timeout: resolveTimeout(30_000),
-    });
-    await gotoOnion(page, `${base}/`);
-  } else {
-    const email = page.locator(LOGIN_EMAIL);
-    const password = page.locator(LOGIN_PASSWORD);
-    await expect(email).toBeEditable({ timeout: resolveTimeout(30_000) });
-    await email.fill(adminEmail);
-    await expect(password).toBeEditable({ timeout: resolveTimeout(10_000) });
-    await password.fill(adminPassword);
-    await page.locator(LOGIN_SUBMIT).click();
-  }
-  await expect(page.locator(USER_MENU)).toBeVisible({ timeout: resolveTimeout(30_000) });
-  adminSession = await page.evaluate(() => Object.entries(window.localStorage));
-}
-
-/**
- * Args:
- *   page: signed-in page whose access token authorizes the call.
- *   query: GraphQL document.
- *   variables: GraphQL variables.
- */
-async function graphql(page, query, variables = {}) {
-  const body = await page.evaluate(
-    async ([document, values, tokenKey]) => {
-      const response = await fetch("/api", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${localStorage.getItem(tokenKey)}`,
-        },
-        body: JSON.stringify({ query: document, variables: values }),
-      });
-      return response.json();
-    },
-    [query, variables, ACCESS_TOKEN],
-  );
-  expect(body.errors, JSON.stringify(body.errors)).toBeUndefined();
-  return body.data;
 }
 
 /**
@@ -561,16 +488,7 @@ function signedInViews(eventUuid) {
 async function seedShowcase(page) {
   const me = await graphql(page, "{ loggedPerson { id } }");
   const actorId = me.loggedPerson.id;
-  const group = await graphql(page, "query($name: String!) { group(preferredUsername: $name) { id } }", {
-    name: SHOWCASE_GROUP,
-  }).catch(() => ({ group: null }));
-  if (!group.group) {
-    await graphql(
-      page,
-      "mutation($name: String!, $title: String!) { createGroup(preferredUsername: $name, name: $title, summary: $title) { id } }",
-      { name: SHOWCASE_GROUP, title: "Design showcase" },
-    );
-  }
+  await ensureGroup(page, SHOWCASE_GROUP, "Design showcase");
   const own = await graphql(page, "{ loggedPerson { organizedEvents(limit: 50) { elements { uuid title } } } }");
   const known = own.loggedPerson.organizedEvents.elements;
   for (const [index, eventTitle] of SHOWCASE_EVENTS.entries()) {

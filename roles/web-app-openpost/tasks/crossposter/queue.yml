@@ -1,0 +1,28 @@
+---
+- name: "🗄️ Ensure the tables of the queue"
+  database_query:
+    config: "{{ lookup('database', application_id) }}"
+    query_file: "{{ [role_path, 'files/sql/crossposter', item] | path_join }}"
+    mask_values: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  loop:
+    - create/schema.sql
+    - create/cursors.sql
+    - create/items.sql
+    - alter/cursors_source.sql
+  changed_when: false
+
+- name: "🔑 Ensure a database account that reaches the queue and nothing else"
+  database_query:
+    config: >-
+      {{ lookup('database', application_id) | combine({
+        'username': 'postgres',
+        'password': lookup('config', 'svc-db-postgres', 'secrets.credentials.POSTGRES_PASSWORD'),
+      }) }}
+    query_file: "{{ [role_path, 'files/sql/crossposter/account.sql'] | path_join }}"
+    named_args:
+      username: "{{ OPENPOST_CROSSPOSTER_DATABASE_USER }}"
+      password: "{{ OPENPOST_CROSSPOSTER_DATABASE_PASSWORD }}"
+    mask_values: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  changed_when: false
+  when: OPENPOST_CROSSPOSTER_ROUTES | length > 0
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

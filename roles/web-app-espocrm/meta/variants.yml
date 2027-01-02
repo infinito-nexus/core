@@ -44,6 +44,12 @@
       shared: true
     tor:
       enabled: true
+    erpnext:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
 - services:
     espocrm:
       login:
@@ -91,7 +97,24 @@
       shared: false
     tor:
       enabled: true
+    erpnext:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
 - services:
+    erpnext:
+      enabled: true
+      shared: true
+    nodered:
+      enabled: true
+      shared: true
+      syncs:
+        erpnext-espocrm:
+          enabled: true
+          interval_seconds: 30
+          dry_run: false
     espocrm:
       login:
         method:

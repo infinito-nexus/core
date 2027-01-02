@@ -6,3 +6,6 @@ require("./test-design");
 require("./test-seeded-admin");
 require("./test-rbac-gate");
 require("./test-hub-api");
+require("./test-taiga-sync");
+require("./test-zammad-sync");
+require("./test-people-sync");

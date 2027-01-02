@@ -1,0 +1,61 @@
+---
+- name: "🗂️ Collect the settings of the sync"
+  ansible.builtin.set_fact:
+    openproject_keycloak_sync: "{{ lookup('config', application_id, 'services.nodered.syncs')['keycloak-openproject'] }}"
+    openproject_keycloak_keys:
+      keycloak_sync_token: "{{ lookup('config', application_id, 'secrets.credentials.keycloak_sync_token') }}"
+      keycloak_sync_partner_secret: "{{ lookup('config', application_id, 'secrets.credentials.keycloak_sync_partner_secret') }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🤖 Ensure the account in OpenProject and the project of the lists"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/integration.yml"
+  vars:
+    openproject_integration:
+      account:
+        login: "{{ OPENPROJECT_KEYCLOAK_BOT.username }}"
+        firstname: "{{ OPENPROJECT_KEYCLOAK_BOT.firstname }}"
+        lastname: "{{ OPENPROJECT_KEYCLOAK_BOT.lastname }}"
+        mail: "{{ OPENPROJECT_KEYCLOAK_BOT.email }}"
+        password: "{{ OPENPROJECT_KEYCLOAK_BOT.password }}"
+      token:
+        name: "{{ openproject_keycloak_sync.role.name }}"
+        value: "{{ openproject_keycloak_keys.keycloak_sync_token }}"
+      role: "{{ openproject_keycloak_sync.role }}"
+      projects: "{{ {openproject_keycloak_sync.project.identifier: {'name': openproject_keycloak_sync.project.name}} }}"
+      people: []
+
+- name: "🤝 Ensure the client in Keycloak"
+  ansible.builtin.include_role:
+    name: web-app-keycloak
+    tasks_from: utils/integration.yml
+  vars:
+    application_id: web-app-keycloak
+    keycloak_integration:
+      client_id: keycloak-openproject
+      name: "{{ openproject_keycloak_sync.role.name }}"
+      description: "Reads which accounts were created or locked, for the lists of tasks in OpenProject."
+      secret: "{{ openproject_keycloak_keys.keycloak_sync_partner_secret }}"
+      roles: "{{ openproject_keycloak_sync.partner_role }}"
+
+- name: "🗂️ Collect what the engine needs"
+  ansible.builtin.set_fact:
+    openproject_keycloak_settings:
+      openproject:
+        url: "{{ lookup('tls', 'web-app-openproject', 'url.origin') }}"
+        token: "{{ openproject_keycloak_keys.keycloak_sync_token }}"
+      keycloak:
+        url: "{{ lookup('tls', 'web-app-keycloak', 'url.origin') }}"
+        realm: "{{ OIDC.CLIENT.REALM }}"
+        client: keycloak-openproject
+        secret: "{{ openproject_keycloak_keys.keycloak_sync_partner_secret }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🔗 Hand the sync to the engine"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/register.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_id: keycloak-openproject
+    nodered_sync_directory: "{{ lookup('path_absolute', 'roles/web-app-openproject/files/javascript/sync/keycloak-openproject') }}"
+    nodered_sync_settings: "{{ openproject_keycloak_settings }}"

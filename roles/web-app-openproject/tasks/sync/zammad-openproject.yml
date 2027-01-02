@@ -1,0 +1,76 @@
+---
+- name: "🗂️ Collect the settings of the sync"
+  ansible.builtin.set_fact:
+    openproject_zammad_sync: "{{ lookup('config', application_id, 'services.nodered.syncs')['zammad-openproject'] }}"
+    openproject_zammad_keys:
+      zammad_sync_token: "{{ lookup('config', application_id, 'secrets.credentials.zammad_sync_token') }}"
+      zammad_sync_partner_token: "{{ lookup('config', application_id, 'secrets.credentials.zammad_sync_partner_token') }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🤖 Ensure the account in OpenProject and its projects"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/integration.yml"
+  vars:
+    openproject_zammad_projects: >-
+      {{ (openproject_zammad_sync.rules | rejectattr('name', 'defined') | list)
+         + (openproject_zammad_sync.rules | selectattr('name', 'defined') | list) }}
+    openproject_integration:
+      account:
+        login: "{{ OPENPROJECT_ZAMMAD_BOT.username }}"
+        firstname: "{{ OPENPROJECT_ZAMMAD_BOT.firstname }}"
+        lastname: "{{ OPENPROJECT_ZAMMAD_BOT.lastname }}"
+        mail: "{{ OPENPROJECT_ZAMMAD_BOT.email }}"
+        password: "{{ OPENPROJECT_ZAMMAD_BOT.password }}"
+      token:
+        name: "{{ openproject_zammad_sync.role.name }}"
+        value: "{{ openproject_zammad_keys.zammad_sync_token }}"
+      role: "{{ openproject_zammad_sync.role }}"
+      projects: "{{ dict(openproject_zammad_projects | map(attribute='project') | zip(openproject_zammad_projects)) }}"
+      people: []
+
+- name: "🗂️ Collect the order for Zammad"
+  ansible.builtin.set_fact:
+    zammad_integration:
+      account:
+        login: "{{ OPENPROJECT_ZAMMAD_BOT.username }}"
+        firstname: "{{ OPENPROJECT_ZAMMAD_BOT.firstname }}"
+        lastname: "{{ OPENPROJECT_ZAMMAD_BOT.lastname }}"
+        email: "{{ OPENPROJECT_ZAMMAD_BOT.email }}"
+        password: "{{ OPENPROJECT_ZAMMAD_BOT.password }}"
+      token:
+        name: "{{ openproject_zammad_sync.partner_role.name }}"
+        value: "{{ openproject_zammad_keys.zammad_sync_partner_token }}"
+      role: "{{ openproject_zammad_sync.partner_role }}"
+      access: "{{ openproject_zammad_sync.partner_access }}"
+      groups: "{{ openproject_zammad_sync.rules | selectattr('group', 'defined') | map(attribute='group') | unique | list }}"
+      every_group: "{{ openproject_zammad_sync.rules | rejectattr('group', 'defined') | list | length > 0 }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🤝 Ensure the account in Zammad and its groups"
+  ansible.builtin.include_role:
+    name: web-app-zammad
+    tasks_from: utils/integration.yml
+  vars:
+    application_id: web-app-zammad
+
+- name: "🗂️ Collect what the engine needs"
+  ansible.builtin.set_fact:
+    openproject_zammad_settings:
+      openproject:
+        url: "{{ lookup('tls', 'web-app-openproject', 'url.origin') }}"
+        token: "{{ openproject_zammad_keys.zammad_sync_token }}"
+      zammad:
+        url: "{{ lookup('tls', 'web-app-zammad', 'url.origin') }}"
+        token: "{{ openproject_zammad_keys.zammad_sync_partner_token }}"
+        groups: "{{ zammad_integration_groups }}"
+        states: "{{ zammad_integration_states }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🔗 Hand the sync to the engine"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/register.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_id: zammad-openproject
+    nodered_sync_directory: "{{ lookup('path_absolute', 'roles/web-app-openproject/files/javascript/sync/zammad-openproject') }}"
+    nodered_sync_settings: "{{ openproject_zammad_settings }}"

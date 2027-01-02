@@ -1,0 +1,14 @@
+---
+- name: "🔍 Ask the engine for the active syncs of Pretix"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/active.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_owner: web-app-pretix
+
+- name: "🔗 Hand every active sync of Pretix over"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/sync/{{ pretix_sync_id }}.yml"
+  loop: "{{ nodered_sync_ids }}"
+  loop_control:
+    loop_var: pretix_sync_id

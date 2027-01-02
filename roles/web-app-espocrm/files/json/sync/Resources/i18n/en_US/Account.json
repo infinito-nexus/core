@@ -1,0 +1,13 @@
+{
+    "fields": {
+        "erpnextNumber": "Number in ERPNext",
+        "vatNumber": "VAT Number"
+    },
+    "labels": {
+        "ERPNext": "ERPNext"
+    },
+    "tooltips": {
+        "erpnextNumber": "ID of the customer in ERPNext. The sync fills it in. Enter it yourself to join this company with a customer that exists there, or enter **new** when no customer there is meant and one shall be created.",
+        "vatNumber": "The same VAT number in ERPNext joins this company with the customer there."
+    }
+}

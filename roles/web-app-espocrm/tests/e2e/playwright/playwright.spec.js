@@ -82,3 +82,4 @@ require("./test-rbac");
 require("./test-ldap-login");
 require("./test-login-methods");
 require("./test-2fa-enrollment");
+require("./test-erpnext-sync");

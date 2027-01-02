@@ -80,6 +80,7 @@ TAIGA_SERVICE: "{{ entity_name }}"
 TAIGA_HOSTNAME: "taiga-back"
 TAIGA_CONTAINER: "{{ entity_name }}"
 
+TAIGA_PEOPLE_PER_CALL: "{{ lookup('config', application_id, 'services.taiga.people_per_call') }}"
 TAIGA_MANAGER_SERVICE: "manager"
 TAIGA_MANAGER_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ TAIGA_MANAGER_SERVICE ~ '.name') }}"
 TAIGA_ASYNC_SERVICE: "async"

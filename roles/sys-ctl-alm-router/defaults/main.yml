@@ -1,0 +1,4 @@
+---
+ALARM_MATRIX_URL: "" # Address of the Matrix server, such as https://matrix.example.org
+ALARM_MATRIX_TOKEN: "" # Access token of the Matrix account that writes the alarms
+ALARM_MATRIX_ROOM: "" # Id of the room the alarms go to, such as !abc:example.org

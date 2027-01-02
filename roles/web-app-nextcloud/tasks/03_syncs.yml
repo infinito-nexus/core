@@ -1,0 +1,14 @@
+---
+- name: "🔍 Ask the engine for the active syncs of Nextcloud"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/active.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_owner: web-app-nextcloud
+
+- name: "🔗 Hand every active sync of Nextcloud over"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/sync/{{ nextcloud_sync_id | replace('-', '/', 1) }}.yml"
+  loop: "{{ nodered_sync_ids }}"
+  loop_control:
+    loop_var: nextcloud_sync_id

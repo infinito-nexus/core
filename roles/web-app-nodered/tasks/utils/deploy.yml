@@ -1,0 +1,46 @@
+---
+# Param: nodered_sync_install - the sync a role hands over now as {id, files, settings, memory}; an empty mapping when none is
+- name: "🔍 Find the container of '{{ application_id }}'"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  vars:
+    resolve_service_key: "{{ entity_name }}"
+    resolve_output_prefix: NODERED
+    resolve_compose_cid: "{{ NODERED_CONTAINER }}"
+
+- name: "🔐 Merge the reviewed flows with those Node-RED runs"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - -i
+      - "{{ NODERED_LOCAL_CID }}" # nocheck: container-exec-resolver
+      - node
+      - "{{ [NODERED_PROGRAM_DIRECTORY, 'deploy.js'] | path_join }}"
+    stdin: "{{ {'expected': NODERED_ACTIVE_SYNCS | map(attribute='id') | list, 'install': nodered_sync_install or none} | to_json }}"
+  register: nodered_deploy
+  until: nodered_deploy.rc in [0, NODERED_REFUSED]
+  retries: 30
+  delay: 5
+  changed_when: nodered_deploy.rc == 0 and (nodered_deploy.stdout | from_json).changed
+  failed_when: nodered_deploy.rc not in [0, NODERED_REFUSED]
+  delegate_to: "{{ NODERED_HOST_NODE }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "❌ Stop when a sync refuses its settings"
+  ansible.builtin.fail:
+    msg: "{{ nodered_deploy.stderr }}"
+  when: nodered_deploy.rc == NODERED_REFUSED
+
+- name: "🔧 Keep what the merge found"
+  ansible.builtin.set_fact:
+    nodered_lock_result: "{{ nodered_deploy.stdout | from_json }}"
+
+- name: "🔓 Name the changed flows that stay while the lock is open"
+  ansible.builtin.debug:
+    msg: "{{ nodered_lock_result.differing }}"
+  when: nodered_lock_result.differing | length > 0
+
+- name: "🔒 Name the changed flows the closed lock replaced, and where they are saved"
+  ansible.builtin.debug:
+    msg: "{{ nodered_lock_result.restored }} saved in {{ nodered_lock_result.saved }}"
+  when: nodered_lock_result.saved is not none

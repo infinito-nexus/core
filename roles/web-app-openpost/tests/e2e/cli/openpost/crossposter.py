@@ -1,10 +1,9 @@
 """Env (rendered into test.env from templates/test.env.j2):
-OPENPOST_CROSSPOSTER_ROUTES_B64   base64 JSON list of the deployed routes without their tokens, empty list when the crossposter is off
-OPENPOST_CROSSPOSTER_SECRETS_FILE host path of the rendered crossposter secrets, which carry the CI source tokens
-OPENPOST_CROSSPOSTER_CONTAINER    crossposter container on the probe's node, empty when swarm placed it elsewhere
-OPENPOST_CROSSPOSTER_CONFIG       configuration path inside the crossposter container
-OPENPOST_CROSSPOSTER_POLL_SECONDS poll interval of the deployed crossposter
+OPENPOST_CROSSPOSTER_DB_USER       database account the crossposter reaches its queue with
+OPENPOST_CROSSPOSTER_POLL_SECONDS  interval of the deployed syncs
 OPENPOST_CROSSPOSTER_RETRY_SECONDS upper bound of the deployed retry budget, from max_attempts and cap_seconds
+OPENPOST_CROSSPOSTER_ROUTES_B64    base64 JSON list of the deployed routes without their tokens, empty list when the crossposter is off
+OPENPOST_CROSSPOSTER_TOKENS_B64    base64 JSON map of the source token of every deployed route, a bash array, which is never exported, so it is read from test.env
 """
 
 from __future__ import annotations
@@ -18,7 +17,17 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from openpost.api import DEADLINE, accounts, call, check, render_media
+from openpost.api import (
+    DB_CONTAINER,
+    DB_NAME,
+    DB_PASSWORD,
+    DB_USER,
+    DEADLINE,
+    accounts,
+    call,
+    check,
+    render_media,
+)
 from openpost.journal import hits, statuses
 from openpost.simulator import SCENARIOS, simulator_admin
 from openpost.sources import (
@@ -29,13 +38,15 @@ from openpost.sources import (
 )
 
 ROUTES = json.loads(base64.b64decode(os.environ["OPENPOST_CROSSPOSTER_ROUTES_B64"]))
-SECRETS_FILE = os.environ["OPENPOST_CROSSPOSTER_SECRETS_FILE"]
-CROSSPOSTER = os.environ["OPENPOST_CROSSPOSTER_CONTAINER"]
-CONFIG = os.environ["OPENPOST_CROSSPOSTER_CONFIG"]
+ACCOUNT = os.environ["OPENPOST_CROSSPOSTER_DB_USER"]
 POLL_SECONDS = int(os.environ["OPENPOST_CROSSPOSTER_POLL_SECONDS"])
 RETRY_SECONDS = int(os.environ["OPENPOST_CROSSPOSTER_RETRY_SECONDS"])
 QUIET_POLLS = 3
 ACTIVATION_POLLS = 2
+HOLD_SECONDS = 10
+HERE = Path(__file__).resolve().parent
+STAGE = HERE.parent
+STATEMENTS = HERE / "sql"
 MEMBERS = {
     ("mastodon", "review"): ("x",),
     ("mastodon", "auto"): ("mastodon", "x", "facebook", "instagram"),
@@ -44,60 +55,71 @@ MEMBERS = {
 }
 SETTINGS = {label: settings for label, _, _, _, settings in SCENARIOS if settings}
 FORMATS = {"youtube": "youtube.video", "tiktok": "tiktok.photo"}
-SQL = (
-    "import json, sys, psycopg\n"
-    "from crossposter import config\n"
-    "dsn = config.load(sys.argv[1]).dsn\n"
-    "with psycopg.connect(dsn, autocommit=True) as connection:\n"
-    "    cursor = connection.execute(sys.argv[2], json.loads(sys.argv[3]))\n"
-    "    rows = cursor.fetchall() if cursor.description else []\n"
-    "print(json.dumps([list(map(str, row)) for row in rows]))\n"
-)
-HELD = (
-    "import sys, time, psycopg\n"
-    "from crossposter import config\n"
-    "with psycopg.connect(config.load(sys.argv[1]).dsn) as connection:\n"
-    "    connection.execute('LOCK TABLE crossposter.cursors IN ACCESS EXCLUSIVE MODE')\n"
-    "    connection.execute('DELETE FROM crossposter.cursors WHERE route = %s', (sys.argv[2],))\n"
-    "    print('held', flush=True)\n"
-    "    time.sleep(float(sys.argv[3]))\n"
-)
 
 
-def crossposter(*argv: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        ["container", "exec", CROSSPOSTER, *argv],
-        capture_output=True,
-        timeout=300,
-        check=False,
+def source_tokens() -> dict[str, str]:
+    settings = dict(
+        line.split("=", 1)
+        for line in (STAGE / "test.env").read_text().splitlines()
+        if "=" in line
     )
+    encoded = settings["OPENPOST_CROSSPOSTER_TOKENS_B64"].strip("()")
+    return json.loads(base64.b64decode(encoded))
 
 
-def sql(statement: str, *parameters: str) -> list[list[str]]:
-    result = crossposter(
-        "python", "-c", SQL, CONFIG, statement, json.dumps(list(parameters))
+def psql(statement: str, **variables: str) -> subprocess.Popen:
+    """
+    Args:
+        statement: name of a file below ``sql/``.
+        variables: what the file reads as ``:'name'``.
+    """
+    process = subprocess.Popen(
+        [
+            *("container", "exec", "-i", "-e", "PGPASSWORD"),
+            *(DB_CONTAINER, "psql", "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1"),
+            *(f"--set={name}={value}" for name, value in variables.items()),
+            *("-h", "127.0.0.1", "-U", DB_USER, "-d", DB_NAME),
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "PGPASSWORD": DB_PASSWORD},
     )
-    if result.returncode != 0:
-        check(f"SQL {statement[:40]}", False, result.stderr.decode()[-400:])
-        return []
-    return json.loads(result.stdout.decode())
+    process.stdin.write((STATEMENTS / f"{statement}.sql").read_text())
+    process.stdin.close()
+    process.stdin = None
+    return process
 
 
-def items(source_url: str) -> list[list[str]]:
-    return sql(
-        "SELECT network, state, resends, publication_id, last_error"
-        " FROM crossposter.items WHERE source_url = %s ORDER BY id",
-        source_url,
-    )
+def sql(statement: str, **variables: str) -> object:
+    process = psql(statement, **variables)
+    answer, error = process.communicate(timeout=300)
+    if process.returncode != 0:
+        check(f"the statement {statement} runs", False, error[-400:])
+    return json.loads(answer) if answer.strip() else None
+
+
+def held(statement: str, **variables: str) -> subprocess.Popen:
+    process = psql(statement, **variables)
+    line = process.stdout.readline()
+    while line and line.strip() != "held":
+        line = process.stdout.readline()
+    check(f"the statement {statement} holds the queue", bool(line))
+    return process
+
+
+def items(source_url: str) -> list[dict]:
+    return sql("items", source_url=source_url) or []
 
 
 def reported(source_url: str) -> bool:
-    rows = sql(
-        "SELECT notified_at IS NOT NULL FROM crossposter.items"
-        " WHERE source_url = %s AND state IN ('failed', 'dead_lettered')",
-        source_url,
-    )
-    return bool(rows) and all(row == ["True"] for row in rows)
+    rows = [
+        item
+        for item in items(source_url)
+        if item["state"] in ("failed", "dead_lettered")
+    ]
+    return bool(rows) and all(item["notified_at"] for item in rows)
 
 
 def publications(token: str, workspace: str, nonce: str) -> list[dict]:
@@ -166,36 +188,40 @@ def fill_sets(token: str, workspace: str) -> None:
         )
 
 
-def check_instance() -> None:
-    result = crossposter("python", "-m", "crossposter", "health", "--config", CONFIG)
+def check_account() -> None:
+    foreign = sql("foreign", account=ACCOUNT)
     check(
-        "the crossposter reports itself healthy", result.returncode == 0, result.stderr
+        "the database account of the crossposter reaches none of OpenPost's own tables",
+        foreign == [],
+        foreign,
     )
-    second = crossposter(
-        "timeout",
-        str(POLL_SECONDS + 10),
-        "python",
-        "-m",
-        "crossposter",
-        "run",
-        "--config",
-        CONFIG,
-    )
-    log = second.stderr.decode()
+
+
+def check_former_program(token: str, workspace: str, route: dict, source: str) -> None:
+    nonce = f"cp-{secrets.token_hex(4)}"
+    former = held("former", seconds=str(POLL_SECONDS * (QUIET_POLLS + 1)))
+    text = f"Held {nonce} #{route['tags'][0]}"
+    mastodon_post(route["base_url"], source, text, None, "")
+    time.sleep(POLL_SECONDS * QUIET_POLLS)
+    early = publications(token, workspace, nonce)
     check(
-        "a second crossposter instance stands by while the first holds the lock",
-        "standing by" in log and "lock acquired" not in log,
-        log[-400:],
+        "nothing is published while the former crossposter holds the queue",
+        former.poll() is None and not early,
+        early,
     )
+    former.communicate(timeout=300)
+    found = wait(
+        lambda: publications(token, workspace, nonce), bool, POLL_SECONDS * 6 + 60
+    )
+    check("the post follows once the former crossposter is gone", bool(found), found)
 
 
 def check_listing(states: set[str]) -> None:
-    result = crossposter("python", "-m", "crossposter", "list", "--config", CONFIG)
-    table = result.stdout.decode()
+    listed = sql("states") or []
     check(
-        "the list command shows every crossposted state seen in this run",
-        result.returncode == 0 and all(f"\t{state}\t" in table for state in states),
-        table[-600:],
+        "the queue lists every crossposted state seen in this run",
+        states <= set(listed),
+        listed,
     )
 
 
@@ -270,6 +296,7 @@ def mastodon_scenarios(
         copies,
     )
     seen.add("published")
+    failing = post_failures(route, source) if DB_CONTAINER else []
     optout = f"cp-{secrets.token_hex(4)}"
     mastodon_post(base, source, f"Kept {optout} #{tag} #nocrosspost", None, "")
     warned = f"cp-{secrets.token_hex(4)}"
@@ -295,16 +322,14 @@ def mastodon_scenarios(
         len(publications(token, workspace, nonce)),
     )
     seen.add("drafted")
-    if CROSSPOSTER:
+    if DB_CONTAINER:
         replayed = {"nonce": nonce, "before": str(int(status["id"]) - 1)}
         check_replay(token, workspace, route, source, replayed, len(found))
-    return seen | check_failures(token, workspace, route, source)
+        check_former_program(token, workspace, route, source)
+    return seen | check_failures(failing)
 
 
-def check_failures(token: str, workspace: str, route: dict, source: str) -> set[str]:
-    if not CROSSPOSTER:
-        print("[SKIP] crossposter failure reports: its task runs on another swarm node")
-        return set()
+def post_failures(route: dict, source: str) -> list[str]:
     base, tag = route["base_url"], route["tags"][0]
     rejected = mastodon_post(
         base,
@@ -320,7 +345,15 @@ def check_failures(token: str, workspace: str, route: dict, source: str) -> set[
         None,
         "",
     )
-    urls = [str(rejected.get("url")), str(exhausted.get("url"))]
+    return [str(rejected.get("url")), str(exhausted.get("url"))]
+
+
+def check_failures(urls: list[str]) -> set[str]:
+    if not DB_CONTAINER:
+        print(
+            "[SKIP] crossposter failure reports: the database task runs on another swarm node"
+        )
+        return set()
     found = wait(
         lambda: [url for url in urls if reported(url)],
         lambda found: len(found) == len(urls),
@@ -331,9 +364,7 @@ def check_failures(token: str, workspace: str, route: dict, source: str) -> set[
         len(found) == len(urls),
         {url: items(url) for url in urls},
     )
-    states = {
-        state for url in urls for _, state, *_ in items(url) if state != "published"
-    }
+    states = {item["state"] for url in urls for item in items(url)} - {"published"}
     check(
         "the rejection ends failed and the outage ends dead-lettered",
         states == {"failed", "dead_lettered"},
@@ -351,11 +382,7 @@ def check_replay(
     expected: int,
 ) -> None:
     nonce = replayed["nonce"]
-    sql(
-        "UPDATE crossposter.cursors SET cursor = %s WHERE route = %s",
-        replayed["before"],
-        route["name"],
-    )
+    sql("rewind", route=route["name"], cursor=replayed["before"])
     time.sleep(POLL_SECONDS * QUIET_POLLS)
     check(
         "replaying the source after a cursor reset creates no second publication",
@@ -363,32 +390,14 @@ def check_replay(
         len(publications(token, workspace, nonce)),
     )
     old = f"cp-{secrets.token_hex(4)}"
-    holder = subprocess.Popen(
-        [
-            "container",
-            "exec",
-            CROSSPOSTER,
-            "python",
-            "-c",
-            HELD,
-            CONFIG,
-            route["name"],
-            "10",
-        ],
-        stdout=subprocess.PIPE,
-    )
-    holder.stdout.readline()
+    holder = held("restart", route=route["name"], seconds=str(HOLD_SECONDS))
     mastodon_post(route["base_url"], source, f"Old {old} #{route['tags'][0]}", None, "")
-    holder.wait(timeout=60)
+    holder.communicate(timeout=60)
     time.sleep(POLL_SECONDS * QUIET_POLLS)
     check(
         "re-activating a route forwards none of the posts that already exist",
         not publications(token, workspace, old)
-        and bool(
-            sql(
-                "SELECT cursor FROM crossposter.cursors WHERE route = %s", route["name"]
-            )
-        ),
+        and route["name"] in (sql("cursors") or {}),
     )
 
 
@@ -470,17 +479,17 @@ SCENARIO_RUNNERS = {
 
 
 def check_crossposter(token: str, workspace: str) -> None:
-    tokens = json.loads(Path(SECRETS_FILE).read_text())["routes"]
     fill_sets(token, workspace)
     time.sleep(POLL_SECONDS * ACTIVATION_POLLS)
-    if CROSSPOSTER:
-        check_instance()
+    if DB_CONTAINER:
+        check_account()
     else:
-        print("[SKIP] crossposter internals: its task runs on another swarm node")
+        print("[SKIP] crossposter queue: the database task runs on another swarm node")
     seen: set[str] = set()
+    tokens = source_tokens()
     for route in sorted(ROUTES, key=lambda route: route["mode"] != "review"):
         seen |= SCENARIO_RUNNERS[route["platform"]](
             token, workspace, route, tokens[route["name"]]
         )
-    if CROSSPOSTER:
+    if DB_CONTAINER:
         check_listing(seen)

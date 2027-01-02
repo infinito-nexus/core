@@ -27,3 +27,9 @@
 
 - name: "🪪 Keep the directory profiles of the Nextcloud accounts current"
   include_tasks: utils/ldap_refresh.yml
+
+- name: "🔗 Connect Nextcloud with other applications"
+  include_tasks: 03_syncs.yml
+  when:
+    - IS_STACK_HOST | bool
+    - lookup('config', application_id, 'services.nodered.enabled') | bool

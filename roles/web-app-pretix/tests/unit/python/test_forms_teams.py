@@ -25,7 +25,7 @@ FORMS = ROLE / ROLE_FILE_META_FORMS
 SERVICES = ROLE / ROLE_FILE_META_SERVICES
 TEAMS_TASKS = ROLE / "tasks" / "utils" / "rbac_teams.yml"
 RBAC_SCRIPT = ROLE / "files" / "python" / "rbac_teams.py"
-MCP_SCRIPT = ROLE / "files" / "python" / "provision_mcp_identity.py"
+MCP_SCRIPT = ROLE / "files" / "python" / "team_token.py"
 LOADER = ROLE / "templates" / "javascript.js.j2"
 SHARED_RENDERER = "roles/sys-front-inj-javascript/templates/profile_lock.js.j2"
 DRIFT = "tasks/utils/forms/drift.yml"
@@ -150,7 +150,14 @@ class FakeMcpPretix:
                     objects=types.SimpleNamespace(get_or_create=get_or_create)
                 ),
                 "TeamAPIToken": types.SimpleNamespace(
-                    objects=types.SimpleNamespace(update_or_create=update_or_create)
+                    objects=types.SimpleNamespace(
+                        filter=lambda **_: types.SimpleNamespace(
+                            exclude=lambda **_: types.SimpleNamespace(
+                                update=lambda **_: 0
+                            )
+                        ),
+                        update_or_create=update_or_create,
+                    )
                 ),
             },
         }
@@ -236,9 +243,16 @@ class TestTheConvergeTakesTheTeamsFromTheSinks(unittest.TestCase):
         _exec(
             MCP_SCRIPT,
             {
-                "MCP_TEAM": "mcp-readonly",
-                "MCP_TEAM_DEFAULTS": json.dumps(defaults),
-                "MCP_TOKEN": "synthetic-token-value",
+                "TEAM_ORDER": json.dumps(
+                    {
+                        "organizer": None,
+                        "team": "mcp-readonly",
+                        "seeded": defaults,
+                        "enforced": {},
+                        "label": "mcp-upstream",
+                    }
+                ),
+                "TEAM_TOKEN": "synthetic-token-value",
             },
             backend.modules(organizer),
         )

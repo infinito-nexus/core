@@ -43,12 +43,11 @@ VARIABLES = {
     "ATMO_REF": "83e3d1067a5c13de2e850ad290f62de82a727923",
     "ATMO_SIGNUP_PDS": "https://api.bluesky.example.org/",
     "ATMO_DATA_DIR": "/data",
-    "ATMO_BRIDGE_STATE_DIR": "/var/lib/atmo-bridge",
     "ATMO_SCRIPTS": "/opt/atmo",
     "ATMO_DOMAIN": "rsvp.example.org",
+    "ATMO_TLD": "org",
     "ATMO_CONTAINER": "atmo",
     "ATMO_CRON_CONTAINER": "atmo-cron",
-    "ATMO_BRIDGE_CONTAINER": "atmo-bridge",
 }
 
 
@@ -62,11 +61,11 @@ def _lookup(name, *terms, **_kwargs):
     return ""
 
 
-def render(bridge_enabled: bool) -> dict:
+def render(timer_in_nodered: bool = False) -> dict:
     """Render the compose template with stubbed lookups.
 
     Args:
-        bridge_enabled: value of ``ATMO_BRIDGE_ENABLED``.
+        timer_in_nodered: value of ``ATMO_TIMER_IN_NODERED``.
 
     Returns:
         The ``services`` mapping of the rendered file.
@@ -81,20 +80,20 @@ def render(bridge_enabled: bool) -> dict:
     environment.globals["lookup"] = _lookup
     environment.filters["bool"] = bool
     rendered = environment.get_template(TEMPLATE).render(
-        **VARIABLES, ATMO_BRIDGE_ENABLED=bridge_enabled
+        **VARIABLES, ATMO_TIMER_IN_NODERED=timer_in_nodered
     )
     return load_yaml_str(rendered)["services"]
 
 
 class TestComposeTemplate(unittest.TestCase):
-    def test_bridge_is_only_scheduled_when_enabled(self):
-        self.assertEqual(set(render(False)), {"atmo", "cron"})
-        self.assertEqual(set(render(True)), {"atmo", "cron", "bridge"})
+    def test_the_cron_sidecar_never_runs_beside_the_timer_of_nodered(self):
+        self.assertEqual(set(render()), {"atmo", "cron"})
+        self.assertEqual(set(render(timer_in_nodered=True)), {"atmo"})
 
     def test_atmo_runs_the_upstream_worker_under_wrangler_with_persistent_bindings(
         self,
     ):
-        command = render(False)["atmo"]["command"]
+        command = render()["atmo"]["command"]
         self.assertEqual(command[:3], ["node_modules/.bin/wrangler", "dev", "--local"])
         pairs = dict(zip(command[3::2], command[4::2], strict=False))
         self.assertEqual(pairs["--ip"], "0.0.0.0")  # noqa: S104 - asserts the bind the template renders inside the container
@@ -105,22 +104,19 @@ class TestComposeTemplate(unittest.TestCase):
         self.assertIn("--show-interactive-dev-session=false", command)
 
     def test_atmo_is_built_from_the_pinned_upstream_ref(self):
-        build = render(False)["atmo"]["build"]
+        build = render()["atmo"]["build"]
         self.assertEqual(build["dockerfile"], "Dockerfile")
         self.assertEqual(build["args"]["ATMO_REF"], VARIABLES["ATMO_REF"])
         self.assertEqual(build["args"]["ATMO_REPO_URL"], VARIABLES["ATMO_REPO_URL"])
         self.assertEqual(build["args"]["ATMO_SIGNUP_PDS"], VARIABLES["ATMO_SIGNUP_PDS"])
 
-    def test_sidecars_reuse_the_built_image_without_pulling(self):
-        services = render(True)
-        for name, script in (("cron", "cron.py"), ("bridge", "bridge.py")):
-            with self.subTest(service=name):
-                self.assertEqual(services[name]["image"], services["atmo"]["image"])
-                self.assertEqual(services[name]["pull_policy"], "never")
-                self.assertNotIn("build", services[name])
-                self.assertEqual(
-                    services[name]["command"], ["python3", f"/opt/atmo/{script}", "run"]
-                )
+    def test_the_sidecar_reuses_the_built_image_without_pulling(self):
+        services = render()
+        cron = services["cron"]
+        self.assertEqual(cron["image"], services["atmo"]["image"])
+        self.assertEqual(cron["pull_policy"], "never")
+        self.assertNotIn("build", cron)
+        self.assertEqual(cron["command"], ["python3", "/opt/atmo/cron.py", "run"])
 
 
 class TestDockerfile(unittest.TestCase):
@@ -134,7 +130,7 @@ class TestDockerfile(unittest.TestCase):
             if line.startswith("ARG ")
         }
         self.assertTrue(all("=" not in arg for arg in args))
-        passed = set(render(False)["atmo"]["build"]["args"])
+        passed = set(render()["atmo"]["build"]["args"])
         self.assertEqual(args, passed)
 
 

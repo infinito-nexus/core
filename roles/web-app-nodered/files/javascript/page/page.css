@@ -1,0 +1,34 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  margin: 0 auto;
+  max-width: 70rem;
+  padding: 1rem;
+}
+
+table {
+  border-collapse: collapse;
+  display: block;
+  margin-block: 1rem;
+  overflow-x: auto;
+}
+
+table[hidden] {
+  display: none;
+}
+
+caption {
+  font-weight: 600;
+  text-align: start;
+}
+
+th,
+td {
+  border-block-end: 1px solid;
+  padding: 0.25rem 0.75rem 0.25rem 0;
+  text-align: start;
+  vertical-align: top;
+}

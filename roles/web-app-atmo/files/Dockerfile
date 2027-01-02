@@ -4,6 +4,7 @@ FROM ${NODE_BASE} AS build
 ARG ATMO_REPO_URL
 ARG ATMO_REF
 ARG ATMO_SIGNUP_PDS
+ARG ATMO_TLD
 
 RUN rm -rf /var/lib/apt/lists/* && \
     apt-get -o Acquire::Retries=3 update && apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
@@ -29,6 +30,10 @@ RUN settings=apps/web/src/lib/atproto/settings.ts && \
       sed -i "s|^export const ALLOW_SIGNUP = true;$|export const ALLOW_SIGNUP = false;|" "${settings}"; \
     fi
 
+RUN hosts=apps/web/node_modules/@atcute/oauth-node-client/../oauth-types/dist/schemas/utils.js && \
+    grep -qF "return tld === 'test' || tld === 'local' || tld === 'localhost' || tld === 'invalid' || tld === 'example';" "${hosts}" && \
+    sed -i "s/tld === '${ATMO_TLD}'/false/" "${hosts}"
+
 RUN footer=apps/web/src/lib/components/AppFooter.svelte && \
     grep -qx "<LegalFooter" "${footer}" && \
     sed -i "s|^<LegalFooter$|<LegalFooter data-sveltekit-reload|" "${footer}"
@@ -43,15 +48,13 @@ RUN rm -rf /var/lib/apt/lists/* && \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /app /app
-COPY cron.py bridge.py /opt/atmo/
-COPY atmo_bridge/ /opt/atmo/atmo_bridge/
+COPY cron.py /opt/atmo/
 
 ARG ATMO_DATA_DIR
-ARG ATMO_BRIDGE_STATE_DIR
 ARG ATMO_UID
 ARG ATMO_GID
-RUN mkdir -p "${ATMO_DATA_DIR}" "${ATMO_BRIDGE_STATE_DIR}" && \
-    chown -R "${ATMO_UID}:${ATMO_GID}" /app/apps/web "${ATMO_DATA_DIR}" "${ATMO_BRIDGE_STATE_DIR}"
+RUN mkdir -p "${ATMO_DATA_DIR}" && \
+    chown -R "${ATMO_UID}:${ATMO_GID}" /app/apps/web "${ATMO_DATA_DIR}"
 
 ENV WRANGLER_SEND_METRICS=false
 USER ${ATMO_UID}:${ATMO_GID}

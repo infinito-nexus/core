@@ -1,0 +1,25 @@
+---
+- name: "📤 Ask for what the former bridge knew"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/bridge_memory.yml"
+
+- name: "🗂️ Collect what the engine needs to mirror the events of atmo"
+  ansible.builtin.set_fact:
+    atmo_mirror_directory: "{{ lookup('path_absolute', 'roles/web-app-atmo/files/javascript/sync/atmo-mobilizon') }}"
+    atmo_mirror_settings:
+      pds_url: "{{ ATMO_PDS_URL }}"
+      appview_url: "{{ lookup('tls', 'web-app-atmo', 'url.origin') }}"
+      mobilizon_url: "{{ lookup('tls', 'web-app-mobilizon', 'url.origin') }}"
+      email: "{{ ATMO_BRIDGE_ACCOUNT.email }}"
+      password: "{{ ATMO_BRIDGE_ACCOUNT.password }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🔗 Hand the mirror of atmo to the engine"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/register.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_id: atmo-mobilizon
+    nodered_sync_directory: "{{ atmo_mirror_directory }}"
+    nodered_sync_settings: "{{ atmo_mirror_settings }}"
+    nodered_sync_memory: "{{ atmo_bridge_memory }}"

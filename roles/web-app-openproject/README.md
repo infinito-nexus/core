@@ -64,6 +64,31 @@ All three modules ship with the OpenProject image, and `tasks/05_addons.yml` run
 
 Each addon's spec lives under `tests/e2e/playwright/addons/`.
 
+## Sync with Taiga
+
+The same work can be shown in OpenProject and in [Taiga](../web-app-taiga/).
+No project is synced until it is listed; [Taiga.md](./Taiga.md) shows in plain words how that is done and what happens in a conflict.
+
+The sync runs on [web-app-nodered](../web-app-nodered/), which names no application itself.
+Its rules lie in [files/javascript/sync/openproject-taiga/](./files/javascript/sync/openproject-taiga/index.js), in this role and not in the one of Taiga, because the interface of OpenProject asks for most of the care: one version number for a whole work package, no time per changed field, and a workflow that decides which status may follow.
+
+[ensure_account.rb](./files/ruby/sync/ensure_account.rb) gives the sync an account that is no administrator, and [web-app-taiga](../web-app-taiga/) does the same on its side.
+Both accounts are members of the listed projects only, and a project that is taken off the list loses them with the next deploy.
+
+## Tickets of Zammad
+
+A marked ticket of [Zammad](../web-app-zammad/) can become a work package, and its ticket hears about the end of the work.
+No ticket goes over until a rule names it; [Zammad.md](./Zammad.md) shows how that is done.
+
+The rules of this sync lie in [files/javascript/sync/zammad-openproject/](./files/javascript/sync/zammad-openproject/index.js), in this role and not in the one of Zammad, because the work packages are made here and the first sync of this role already brought the account, the tasks and the tests they need.
+
+## Lists for coming and going
+
+When an account is created or locked in [Keycloak](../web-app-keycloak/), OpenProject can get a list of tasks for the start or the hand-over.
+No list is made until a group is named that may read them; [People.md](./People.md) shows how that is done.
+
+The rules of this sync lie in [files/javascript/sync/keycloak-openproject/](./files/javascript/sync/keycloak-openproject/index.js), in this role and not in the one of Keycloak, because the lists, their templates and the check of who can read them belong to OpenProject; Keycloak is only read.
+
 ## Developer Notes
 
 To inspect and modify live settings inside the container, open a shell and use the Rails console for full LDAP and SMTP configuration.

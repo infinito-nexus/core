@@ -1,0 +1,56 @@
+---
+- name: "🗂️ Collect the settings of the sync"
+  ansible.builtin.set_fact:
+    espocrm_erpnext_sync: "{{ lookup('config', application_id, 'services.nodered.syncs')['erpnext-espocrm'] }}"
+    espocrm_erpnext_keys:
+      erpnext_sync_token: "{{ lookup('config', application_id, 'secrets.credentials.erpnext_sync_token') }}"
+      erpnext_sync_partner_token: "{{ lookup('config', application_id, 'secrets.credentials.erpnext_sync_partner_token') }}"
+      erpnext_sync_mark_key: "{{ lookup('config', application_id, 'secrets.credentials.erpnext_sync_mark_key') }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🤖 Ensure the account in EspoCRM"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/integration.yml"
+  vars:
+    espocrm_integration:
+      userName: "{{ ESPOCRM_ERPNEXT_BOT.username }}"
+      key: "{{ espocrm_erpnext_keys.erpnext_sync_token }}"
+      role: "{{ espocrm_erpnext_sync.role }}"
+
+- name: "🗂️ Collect the order for ERPNext"
+  ansible.builtin.set_fact:
+    erpnext_integration:
+      account:
+        username: "{{ ESPOCRM_ERPNEXT_BOT.username }}"
+        email: "{{ ESPOCRM_ERPNEXT_BOT.email }}"
+        firstname: "{{ ESPOCRM_ERPNEXT_BOT.firstname }}"
+        lastname: "{{ ESPOCRM_ERPNEXT_BOT.lastname }}"
+        password: "{{ ESPOCRM_ERPNEXT_BOT.password }}"
+      token: "{{ espocrm_erpnext_keys.erpnext_sync_partner_token }}"
+      role: "{{ espocrm_erpnext_sync.partner_role }}"
+      only: {}
+      fields: "{{ espocrm_erpnext_sync.partner_fields }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🤝 Ensure the account and the fields in ERPNext"
+  ansible.builtin.include_role:
+    name: web-app-erpnext
+    tasks_from: utils/integration.yml
+  vars:
+    application_id: web-app-erpnext
+
+- name: "🔗 Hand the sync to the engine"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/register.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_id: erpnext-espocrm
+    nodered_sync_directory: "{{ lookup('path_absolute', 'roles/web-app-espocrm/files/javascript/sync/erpnext-espocrm') }}"
+    nodered_sync_settings:
+      erpnext:
+        url: "{{ lookup('tls', 'web-app-erpnext', 'url.origin') }}"
+        token: "{{ espocrm_erpnext_keys.erpnext_sync_partner_token }}"
+      espocrm:
+        url: "{{ lookup('tls', 'web-app-espocrm', 'url.origin') }}"
+        token: "{{ espocrm_erpnext_keys.erpnext_sync_token }}"
+      mark_key: "{{ espocrm_erpnext_keys.erpnext_sync_mark_key }}"
