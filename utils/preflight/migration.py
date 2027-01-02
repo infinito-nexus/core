@@ -1,4 +1,4 @@
-"""Plan which compose stacks or swarm stacks a network migration stops."""
+"""Plan which networks a migration moves and which stacks it stops for that."""
 
 from __future__ import annotations
 
@@ -63,6 +63,53 @@ def migration_stacks(
     }
 
 
+def kept_networks(
+    listings: Mapping[str, Iterable[str]],
+    compositions: str,
+    entities: Iterable[str],
+    borrowed: Iterable[str],
+) -> list[str]:
+    """The networks of roles outside the deploy that the migration leaves alone.
+
+    Args:
+        listings: as :func:`migration_stacks` takes it.
+        compositions: as :func:`migration_stacks` takes it.
+        entities: as :func:`migration_stacks` takes it.
+        borrowed: the drifted networks of roles the host does not deploy.
+
+    Returns:
+        The sorted networks among ``borrowed`` that hold a container of a
+        stack the deploy does not bring up again, or of none.
+    """
+    returning = list(entities)
+    kept = []
+    for network in borrowed:
+        plan = migration_stacks({network: listings[network]}, compositions, returning)
+        if plan["stranded"] or plan["strangers"]:
+            kept.append(network)
+    return sorted(kept)
+
+
+def stack_containers(lines: Iterable[str], stacks: Iterable[str]) -> list[str]:
+    """The containers a migration stops, in the order it starts them again.
+
+    Args:
+        lines: the output of ``container ps``, newest container first,
+            formatted as ``<id>\\t<compose working dir>``.
+        stacks: ``stacks`` of :func:`migration_stacks`.
+
+    Returns:
+        The ids of the containers of ``stacks``, oldest first: compose creates
+        a container after the ones it depends on.
+    """
+    held = set(stacks)
+    return [
+        container
+        for container, _, working_dir in (line.partition("\t") for line in lines)
+        if working_dir in held
+    ][::-1]
+
+
 def swarm_networks(
     networks: Iterable[Mapping[str, Any]],
     relocatable: Iterable[str],
@@ -74,7 +121,7 @@ def swarm_networks(
         networks: ``docker network inspect`` objects of every network on the host.
         relocatable: the networks
             :func:`utils.preflight.networks.relocatable_networks` returns for
-            the host.
+            the host, next to the borrowed ones the manager moves.
         replace_gateway: whether the host's ``docker_gwbridge`` is removed,
             which needs every container on a swarm network of the host gone.
 
@@ -84,10 +131,10 @@ def swarm_networks(
         alone, which the host removes. ``swarm``: the sorted relocatable swarm
         networks, which only a manager removes.
     """
-    moved = set(relocatable)
     scopes = {
         str(network.get("Name", "")): network.get("Scope") for network in networks
     }
+    moved = set(relocatable) & set(scopes)
     swarm = {name for name, scope in scopes.items() if scope == SCOPE_SWARM}
     return {
         "emptied": sorted(moved | swarm if replace_gateway else moved),
@@ -164,6 +211,36 @@ def swarm_migration_stacks(
         "stranded": sorted(stacks - returning),
         "strangers": sorted(strangers),
     }
+
+
+def swarm_borrowed_networks(
+    services: Iterable[Mapping[str, Any]],
+    networks: Iterable[Mapping[str, Any]],
+    borrowed: Iterable[str],
+    entities: Iterable[str],
+) -> list[str]:
+    """The swarm networks of roles outside the deploy that the migration moves.
+
+    Args:
+        services: as :func:`swarm_migration_stacks` takes it.
+        networks: as :func:`swarm_migration_stacks` takes it.
+        borrowed: the drifted networks of roles the host does not deploy.
+        entities: as :func:`swarm_migration_stacks` takes it.
+
+    Returns:
+        The sorted swarm networks among ``borrowed`` that only services of
+        stacks the deploy brings up again use.
+    """
+    held = list(services)
+    known = list(networks)
+    returning = list(entities)
+    swarm = {entry.get("Name") for entry in known if entry.get("Scope") == SCOPE_SWARM}
+    moved = []
+    for network in borrowed:
+        plan = swarm_migration_stacks(held, known, [network], False, returning)
+        if network in swarm and not (plan["stranded"] or plan["strangers"]):
+            moved.append(network)
+    return sorted(moved)
 
 
 def swarm_gateway_plan(
