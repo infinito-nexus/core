@@ -9025,6 +9025,10 @@ html:not([data-design-app-theme="custom"]) body #SidebarContainer .SidebarChanne
 html:not([data-design-app-theme="custom"]) body .header-footer-route .header-footer-route-container {
   background-image: none;
 }
+
+body:has(#infinito-menu) button[data-cy="onboarding-task-list-action-button"] {
+  bottom: 55px;
+}
 {% if design.logo is string %}
 
 html:not([data-design-app-theme="custom"]) body #global-header #switchProductMenuButton > span > svg {

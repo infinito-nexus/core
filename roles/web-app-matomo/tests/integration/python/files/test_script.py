@@ -28,7 +28,6 @@ TRACKING = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))["matomo"]["trackin
 DAYS = TRACKING["retention_days"] - 13
 SITE = "https://matomo.example.org"
 OWNER = "33:33"
-TIMER_HOSTS = ["manager-1", "worker-1"]
 NOTICE = "Matomo will delete every single visit that is older than {} days."
 OVERRULED = "while the privacy page names"
 ANSWER = {
@@ -103,25 +102,13 @@ def _unit(base: Path) -> dict[str, list[str]]:
 class _Run:
     """One run of the unit the role installed, against a stand-in for the container command."""
 
-    def __init__(
-        self,
-        base: Path,
-        *,
-        running: str = "",
-        service: str = "",
-        resolver: tuple[int, str] = (0, ""),
-        code: int = 0,
-    ) -> None:
+    def __init__(self, base: Path, *, code: int = 0, **stub: str) -> None:
         """Args:
         base: the folder of the play that installed the unit.
-        running: name of the compose container that runs.
-        service: stack and service key of the swarm service that runs.
-        resolver: exit code of the resolver, and the nodes the swarm service runs on,
-            separated by blanks.
         code: exit code of the program in the container.
+        stub: ``running``, ``service`` and ``task`` as container.sh takes them.
         """
         unit = _unit(base)
-        resolved, nodes = resolver
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
             (root / "answer").write_text("[CHANGED] done\n", encoding="utf-8")
@@ -135,10 +122,10 @@ class _Run:
                     **dict(value.split("=", 1) for value in unit["Environment"]),
                     "PATH": f"{base / 'bin'}{os.pathsep}{os.environ['PATH']}",
                     "STUB_ROOT": str(root),
-                    "STUB_RUNNING": running,
-                    "STUB_SERVICE": service,
-                    "STUB_RESOLVED": str(resolved),
-                    "STUB_NODES": nodes,
+                    **{
+                        f"STUB_{name.upper()}": stub.get(name, "")
+                        for name in ("running", "service", "task")
+                    },
                 },
                 capture_output=True,
                 text=True,
@@ -167,8 +154,9 @@ class _Installed:
             "11_retention.yml",
             {
                 "DEPLOYMENT_MODE": cls.MODE,
-                "BIN_RESOLVE_CONTAINER_ID": str(FIXTURES / "resolver.sh"),
-                "MATOMO_TIMER_HOSTS": TIMER_HOSTS,
+                "MATOMO_RETENTION_PROGRAM_HOST": str(PROGRAM),
+                "MATOMO_REPORTS_START_SECONDS": 0,
+                "MATOMO_REPORTS_POLL_SECONDS": 0,
                 "DIR_SCRIPTS_SYSTEMCTL": str(cls.base / "scripts"),
                 "DIR_SYSTEM_SERVICE": f"{cls.base / 'units'}/",
                 "system_service_unit_owner": getpass.getuser(),
@@ -227,34 +215,32 @@ class TestComposeTimer(_Installed, unittest.TestCase):
 class TestSwarmTimer(_Installed, unittest.TestCase):
     MODE = "swarm"
 
-    def test_the_unit_hands_the_program_to_the_task_of_this_node(self) -> None:
-        self._assert_reports_made(
-            _Run(self.base, service="matomo matomo"), "0123456789ab"
-        )
+    def _run(self, task: str) -> _Run:
+        run = _Run(self.base, service="matomo_reports", task=task)
+        started, ended = run.seen["update"].splitlines()
+        self.assertIn("--replicas 1 ", started)
+        self.assertIn("--replicas 0 ", ended)
+        return run
+
+    def test_the_unit_waits_for_the_end_of_the_service(self) -> None:
+        run = self._run("Complete 1 second ago")
+        self.assertEqual(run.code, 0, run.said)
+        self.assertIn("[CHANGED] done", run.said)
 
     def test_a_failing_program_fails_the_unit(self) -> None:
-        self.assertEqual(_Run(self.base, service="matomo matomo", code=1).code, 1)
+        run = self._run('Failed 1 second ago "task: non-zero exit (1)"')
+        self.assertEqual(run.code, 1, run.said)
+        self.assertIn("[CHANGED] done", run.said)
+        self.assertIn("non-zero exit (1)", run.said)
 
-    def test_a_worker_without_a_task_is_skipped(self) -> None:
-        run = _Run(self.base, service="matomo matomo", resolver=(64, ""))
-        self.assertEqual((run.code, run.seen), (0, {}), run.said)
+    def test_a_task_no_node_takes_fails_the_unit(self) -> None:
+        run = self._run('Pending 1 second ago "no suitable node"')
+        self.assertEqual(run.code, 69, run.said)
+        self.assertIn("no suitable node", run.said)
 
-    def test_a_manager_skips_while_a_node_with_the_timer_runs_matomo(self) -> None:
-        for nodes in ("worker-1", "worker-2 worker-1"):
-            with self.subTest(nodes=nodes):
-                run = _Run(self.base, service="matomo matomo", resolver=(66, nodes))
-                self.assertEqual((run.code, run.seen), (0, {}), run.said)
-
-    def test_a_manager_fails_when_matomo_runs_only_where_no_timer_is(self) -> None:
-        for nodes in ("worker-2", "worker-11 worker-2"):
-            with self.subTest(nodes=nodes):
-                run = _Run(self.base, service="matomo matomo", resolver=(66, nodes))
-                self.assertEqual((run.code, run.seen), (67, {}), run.said)
-                self.assertIn(f"runs on {nodes.replace(' ', ',')}", run.said)
-
-    def test_a_broken_resolver_fails_the_unit(self) -> None:
-        run = _Run(self.base, service="matomo matomo", resolver=(2, ""))
-        self.assertEqual((run.code, run.seen), (2, {}), run.said)
+    def test_a_missing_service_fails_the_unit(self) -> None:
+        run = _Run(self.base, service="matomo_matomo")
+        self.assertEqual((run.code, run.seen), (70, {}), run.said)
 
 
 class TestProgram(unittest.TestCase):

@@ -47,9 +47,12 @@ MATOMO_TRACKING_LEVELS:
 MATOMO_IP_ANONYMIZE: "{{ 'anonymous' in MATOMO_TRACKING_LEVELS }}"
 MATOMO_IP_MASK_BYTES: 2
 MATOMO_VISIT_DAYS: "{{ lookup('config', application_id, 'services.matomo.tracking.retention_days') }}"
-MATOMO_TIMER_HOSTS: "{{ groups[application_id] | default([inventory_hostname]) }}"
+MATOMO_REPORTS_SERVICE: "reports"
+MATOMO_REPORTS_START_SECONDS: 600
+MATOMO_REPORTS_POLL_SECONDS: 5
 MATOMO_RETENTION_PROGRAM: "visit_retention.php"
-MATOMO_RETENTION_SCRIPT_DIR: "{{ [DIR_SCRIPTS_SYSTEMCTL, application_id] | path_join }}"
+MATOMO_RETENTION_PROGRAM_HOST: "{{ [lookup('container', application_id, 'directories.instance'), MATOMO_RETENTION_PROGRAM] | path_join }}"
+MATOMO_RETENTION_PROGRAM_TARGET: "{{ ['/usr/local/lib', MATOMO_RETENTION_PROGRAM] | path_join }}"
 
 MATOMO_TOKEN_DESCRIPTION: "{{ lookup('config', application_id, 'services.matomo.token.description') }}"
 

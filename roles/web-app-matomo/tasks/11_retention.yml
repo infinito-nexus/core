@@ -8,18 +8,6 @@
   loop_control:
     loop_var: matomo_retention_dependency
 
-- name: "📁 Matomo retention | Create the script directory"
-  ansible.builtin.file:
-    path: "{{ MATOMO_RETENTION_SCRIPT_DIR }}"
-    state: directory
-    mode: "0755"
-
-- name: "📋 Matomo retention | Install the program the timer hands to the container"
-  ansible.builtin.copy:
-    src: "php/{{ MATOMO_RETENTION_PROGRAM }}"
-    dest: "{{ [MATOMO_RETENTION_SCRIPT_DIR, MATOMO_RETENTION_PROGRAM] | path_join }}"
-    mode: "0644"
-
 - name: "⏱️ Matomo retention | Install the service that makes the reports and its timer"
   include_role:
     name: sys-service
@@ -31,11 +19,11 @@
     system_service_tpl_exec_start_pre: '{{ BIN_LOCK }} {{ SYS_SERVICE_GROUP_MANIPULATION | join(" ") }} --timeout "{{ SYS_TIMEOUT_BACKUP_SERVICES }}"'
     system_service_tpl_environment:
       - "DEPLOYMENT_MODE={{ DEPLOYMENT_MODE }}"
-      - "BIN_RESOLVE_CONTAINER_ID={{ BIN_RESOLVE_CONTAINER_ID }}"
+      - "MATOMO_REPORTS_SERVICE={{ lookup('container_service', application_id, MATOMO_REPORTS_SERVICE) }}"
+      - "MATOMO_REPORTS_START_SECONDS={{ MATOMO_REPORTS_START_SECONDS }}"
+      - "MATOMO_REPORTS_POLL_SECONDS={{ MATOMO_REPORTS_POLL_SECONDS }}"
       - "MATOMO_CONTAINER={{ MATOMO_NAME }}"
-      - "MATOMO_STACK={{ entity_name }}"
-      - "MATOMO_SERVICE_KEY={{ MATOMO_SERVICE }}"
-      - "MATOMO_TIMER_HOSTS={{ MATOMO_TIMER_HOSTS | join(',') }}"
+      - "MATOMO_RETENTION_PROGRAM={{ MATOMO_RETENTION_PROGRAM_HOST }}"
       - "MATOMO_OWNER={{ MATOMO_RUNTIME_OWNER }}"
       - "MATOMO_CONSOLE={{ MATOMO_CONSOLE }}"
       - "MATOMO_SITE_URL={{ MATOMO_SITE_URL }}"

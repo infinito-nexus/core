@@ -12,12 +12,30 @@
         MATOMO_OIDC_PLUGIN_ARCHIVE: "{{ MATOMO_OIDC_PLUGIN_ARCHIVE }}"
         MATOMO_RELEASE_DIR: "{{ MATOMO_RELEASE_DIR }}"
         MATOMO_RUNTIME_OWNER: "{{ MATOMO_RUNTIME_OWNER }}"
+        MATOMO_RETENTION_PROGRAM: "{{ MATOMO_RETENTION_PROGRAM_TARGET }}"
     {{ lookup('container_ports', ['matomo', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     {{ lookup('container_depends_on', application_id) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
+
+  {% set service_name = MATOMO_REPORTS_SERVICE %}
+  {% set docker_restart_policy = 'no' %}
+  {{ service_name }}:
+    {{ lookup('compose_only', 'container_name', lookup('config', application_id, 'services.' ~ MATOMO_REPORTS_SERVICE ~ '.name')) }}
+    {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
+    {% if IS_COMPOSE_MODE %}
+    profiles:
+      - "{{ MATOMO_REPORTS_SERVICE }}"
+    {% endif %}
+    {{ lookup('container_image', application_id, 'matomo') }}
+    user: "{{ MATOMO_RUNTIME_OWNER }}"
+    entrypoint: ["php", "{{ MATOMO_RETENTION_PROGRAM_TARGET }}"]
+    {{ lookup('container_volumes', service_name) | indent(4) }}
+    {{ lookup('container_depends_on', application_id) | indent(4) }}
+    {{ lookup('container_extra_hosts') | indent(4) }}
+    {{ lookup('container_networks', provider_self_alias=False) | indent(4) }}
 
   {% set service_name = MATOMO_BOOTSTRAP_SERVICE %}
   {% set docker_restart_policy = 'no' %}
