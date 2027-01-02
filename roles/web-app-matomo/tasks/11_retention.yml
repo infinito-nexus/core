@@ -1,0 +1,31 @@
+---
+- name: "📂 Matomo retention | Include dependencies"
+  include_role:
+    name: "{{ matomo_retention_dependency }}"
+  loop:
+    - sys-ctl-alm-compose
+    - sys-lock
+  loop_control:
+    loop_var: matomo_retention_dependency
+
+- name: "⏱️ Matomo retention | Install the service that makes the reports and its timer"
+  include_role:
+    name: sys-service
+  vars:
+    system_service_timer_enabled: true
+    system_service_copy_files: true
+    system_service_on_calendar: "{{ SYS_SCHEDULE_MAINTANANCE_MATOMO_REPORTS }}"
+    system_service_tpl_on_failure: "{{ SYS_SERVICE_ON_FAILURE_COMPOSE }}"
+    system_service_tpl_exec_start_pre: '{{ BIN_LOCK }} {{ SYS_SERVICE_GROUP_MANIPULATION | join(" ") }} --timeout "{{ SYS_TIMEOUT_BACKUP_SERVICES }}"'
+    system_service_tpl_environment:
+      - "DEPLOYMENT_MODE={{ DEPLOYMENT_MODE }}"
+      - "MATOMO_REPORTS_SERVICE={{ lookup('container_service', application_id, MATOMO_REPORTS_SERVICE) }}"
+      - "MATOMO_REPORTS_START_SECONDS={{ MATOMO_REPORTS_START_SECONDS }}"
+      - "MATOMO_REPORTS_POLL_SECONDS={{ MATOMO_REPORTS_POLL_SECONDS }}"
+      - "MATOMO_CONTAINER={{ MATOMO_NAME }}"
+      - "MATOMO_RETENTION_PROGRAM={{ MATOMO_RETENTION_PROGRAM_HOST }}"
+      - "MATOMO_OWNER={{ MATOMO_RUNTIME_OWNER }}"
+      - "MATOMO_CONSOLE={{ MATOMO_CONSOLE }}"
+      - "MATOMO_SITE_URL={{ MATOMO_SITE_URL }}"
+      - "MATOMO_VISIT_DAYS={{ MATOMO_VISIT_DAYS }}"
+    system_service_force_linear_sync: false

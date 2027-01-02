@@ -125,14 +125,6 @@ storage:
     party: instance
     evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L969
     cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
-  - name: must_verify_device
-    kind: local_storage
-    purpose: security
-    category: essential
-    lifetime: session
-    party: instance
-    evidence: https://github.com/element-hq/element-web/blob/v1.12.28/apps/web/src/Lifecycle.ts#L874
-    cleared: https://github.com/element-hq/element-web/blob/v1.12.28/apps/web/src/Lifecycle.ts#L1146
   - name: mx_crypto_initialised
     kind: local_storage
     purpose: security
@@ -367,14 +359,6 @@ storage:
     party: instance
     evidence: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/stores/widgets/WidgetPermissionStore.ts#L44
     cleared: https://github.com/element-hq/element-web/blob/v1.12.38/apps/web/src/Lifecycle.ts#L1222
-  - name: "widget_*_approved_caps"
-    kind: local_storage
-    purpose: security
-    category: essential
-    lifetime: session
-    party: instance
-    evidence: https://github.com/element-hq/element-web/blob/v1.12.28/apps/web/src/stores/widgets/ElementWidgetDriver.ts#L78
-    cleared: https://github.com/element-hq/element-web/blob/v1.12.28/apps/web/src/Lifecycle.ts#L1146
   - name: "mx_scalar_token_at_*"
     kind: local_storage
     purpose: authentication

@@ -104,6 +104,63 @@ test("the tab leaves the window edge for the end of the page only where the role
   assert.deepEqual(docked(false), {});
 });
 
+function roomOf(fullHeight) {
+  let resized;
+  const page = [];
+  class CSSStyleSheet {
+    constructor() {
+      this.text = "";
+    }
+    replaceSync(text) {
+      this.text = text;
+    }
+  }
+  class ResizeObserver {
+    constructor(run) {
+      resized = run;
+    }
+    observe(element) {
+      page.push(element);
+    }
+  }
+  const nav = { offsetHeight: 0 };
+  const own = { text: "own style of the page" };
+  const doc = { adoptedStyleSheets: [own] };
+  const reserved = bar.reserveRoom(doc, { CSSStyleSheet, ResizeObserver }, nav, fullHeight);
+  assert.equal(reserved, true);
+  assert.deepEqual(page, [nav]);
+  assert.equal(doc.adoptedStyleSheets[0], own);
+  return (height) => {
+    nav.offsetHeight = height;
+    resized();
+    return doc.adoptedStyleSheets[1].text;
+  };
+}
+
+test("an open bar reserves its own height at the end of the page, a folded one gives it back", () => {
+  const roomAt = roomOf("");
+  assert.match(roomAt(40), /^html \{[^}]*padding-bottom: 40px !important;[^}]*\}$/);
+  assert.match(roomAt(56), /padding-bottom: 56px !important;/);
+  assert.equal(roomAt(0), "");
+});
+
+test("elements the role sizes by the window end above the open bar", () => {
+  const roomAt = roomOf(".pane, .side");
+  const [, rules] = roomAt(40).match(/:is\(\.pane, \.side\) \{([^}]*)\}$/);
+  assert.deepEqual(
+    [...rules.matchAll(/((?:min-|max-)?height): calc\(100dvh - 40px\) !important/g)].map(([, name]) => name),
+    ["height", "min-height", "max-height"],
+  );
+  assert.equal(roomAt(0), "");
+});
+
+test("a browser without constructable style sheets keeps the bar and its legal links", () => {
+  const doc = { adoptedStyleSheets: [] };
+  assert.equal(bar.reserveRoom(doc, {}, { offsetHeight: 40 }, ""), false);
+  assert.equal(bar.reserveRoom(doc, { CSSStyleSheet: class {} }, { offsetHeight: 40 }, ""), false);
+  assert.deepEqual(doc.adoptedStyleSheets, []);
+});
+
 test("the first preferred language with labels wins, English otherwise", () => {
   assert.equal(bar.pickLanguage(LABELS, ["fr-FR", "de-AT", "en"]), "de");
   assert.equal(bar.pickLanguage(LABELS, ["fr"]), "en");

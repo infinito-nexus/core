@@ -55,6 +55,12 @@ msgid "180 days"
 msgstr "180 Tage"
 
 # translated-by: claude
+#, python-brace-format
+msgctxt "legal:retention_days"
+msgid "{days} days"
+msgstr "{days} Tage"
+
+# translated-by: claude
 msgctxt "legal:retention_years_20"
 msgid "20 years"
 msgstr "20 Jahre"
@@ -1021,6 +1027,16 @@ msgstr "Sie sprechen mit einem KI-System"
 msgctxt "legal:consent_scope"
 msgid "Your choice applies to every site of this instance under the same main domain, and you change it at any time in the cookie settings."
 msgstr "Ihre Wahl gilt für jede Website dieser Instanz unter derselben Hauptdomain, und Sie ändern sie jederzeit in den Cookie-Einstellungen."
+
+# translated-by: claude
+msgctxt "legal:cookies_lapsed"
+msgid "Your choice is kept for at most one year, counted from the day you made it. After that it no longer counts until you make it again in the cookie settings. Signing out does not make your choice last longer."
+msgstr "Ihre Wahl wird höchstens ein Jahr lang behalten, gerechnet ab dem Tag, an dem Sie sie getroffen haben. Danach gilt sie nicht mehr, bis Sie sie in den Cookie-Einstellungen erneut treffen. Ein Abmelden verlängert Ihre Wahl nicht."
+
+# translated-by: claude
+msgctxt "legal:cookies_year"
+msgid "Your choice is kept for at most one year, counted from the day you made it. After that the question comes again. Signing out does not make your choice last longer."
+msgstr "Ihre Wahl wird höchstens ein Jahr lang behalten, gerechnet ab dem Tag, an dem Sie sie getroffen haben. Danach kommt die Frage erneut. Ein Abmelden verlängert Ihre Wahl nicht."
 
 # translated-by: claude
 msgctxt "legal:consent_saved"

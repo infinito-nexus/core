@@ -5,6 +5,8 @@ data:
   mounts:
     - service: matomo
       target: /var/www/html
+    - service: reports
+      target: /var/www/html
 
 tmp:
   type: volume
@@ -15,6 +17,8 @@ tmp:
   mounts:
     - service: matomo
       target: /var/www/html/tmp
+    - service: reports
+      target: /var/www/html/tmp
 
 php_hardening:
   type: config
@@ -22,4 +26,6 @@ php_hardening:
   mode: "0444"
   mounts:
     - service: matomo
+      target: /usr/local/etc/php/conf.d/zz-infinito-hardening.ini
+    - service: reports
       target: /usr/local/etc/php/conf.d/zz-infinito-hardening.ini

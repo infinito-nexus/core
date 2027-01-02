@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 
+const { expectFieldAboveOpenBar } = require("./_bar");
 const { performKeycloakLoginForm } = require("./personas");
 
 exports.register = function (shared) {
@@ -47,6 +48,7 @@ exports.register = function (shared) {
         .locator("#post_textbox, [data-testid='post_textbox'], div[contenteditable='true'].post-create__input")
         .first();
       await messageInput.waitFor({ state: "visible", timeout: resolveTimeout(30_000) });
+      await expectFieldAboveOpenBar(biberPage, messageInput);
       await messageInput.click({ force: true });
       // keyboard.type() bypasses fill()'s contenteditable-skipping React onChange gap.
       await biberPage.keyboard.type(testMessage);

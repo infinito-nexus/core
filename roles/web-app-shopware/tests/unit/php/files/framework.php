@@ -145,9 +145,114 @@ namespace Shopware\Core\Framework\Validation\DataBag {
     }
 }
 
+namespace Shopware\Core\Framework {
+    final class Context
+    {
+    }
+}
+
 namespace Shopware\Core\Framework\DataAbstractionLayer\Search {
     final class Criteria
     {
+        public array $associations = [];
+
+        public function __construct(public readonly ?array $ids = null)
+        {
+        }
+
+        public function addAssociation(string $path): static
+        {
+            $this->associations[] = $path;
+
+            return $this;
+        }
+    }
+
+    final class EntitySearchResult
+    {
+        public function __construct(private ?object $first)
+        {
+        }
+
+        public function getEntities(): static
+        {
+            return $this;
+        }
+
+        public function first(): ?object
+        {
+            return $this->first;
+        }
+    }
+}
+
+namespace Shopware\Core\Framework\DataAbstractionLayer {
+    use Shopware\Core\Checkout\Document\DocumentEntity;
+    use Shopware\Core\Framework\Context;
+    use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
+    use Shopware\Core\Framework\DataAbstractionLayer\Search\EntitySearchResult;
+
+    final class EntityRepository
+    {
+        /**
+         * @param array<string, ?string> $customers the customer of the order by document id, null for a deleted one; a document that is not listed ends the search with an error
+         */
+        public function __construct(private array $customers = [])
+        {
+        }
+
+        public function search(Criteria $criteria, Context $context): EntitySearchResult
+        {
+            if (!\array_key_exists($criteria->ids[0], $this->customers)) {
+                throw new \RuntimeException('the database is gone');
+            }
+            $customer = $this->customers[$criteria->ids[0]];
+            $loaded = \in_array('order.orderCustomer', $criteria->associations, true);
+
+            return new EntitySearchResult(new DocumentEntity($customer, $loaded));
+        }
+    }
+}
+
+namespace Shopware\Core\Checkout\Customer {
+    final class CustomerEntity
+    {
+        public function __construct(private string $id)
+        {
+        }
+
+        public function getId(): string
+        {
+            return $this->id;
+        }
+    }
+}
+
+namespace Shopware\Core\Checkout\Document {
+    final class DocumentEntity
+    {
+        /**
+         * @param string|null $customer the customer of the order; null when it was deleted
+         * @param bool $loaded whether the search loaded the order
+         */
+        public function __construct(private ?string $customer, private bool $loaded)
+        {
+        }
+
+        public function getOrder(): ?static
+        {
+            return $this->loaded ? $this : null;
+        }
+
+        public function getOrderCustomer(): static
+        {
+            return $this;
+        }
+
+        public function getCustomerId(): ?string
+        {
+            return $this->customer;
+        }
     }
 }
 
@@ -165,6 +270,11 @@ namespace Shopware\Core\System\SalesChannel {
         public function getCustomer(): ?object
         {
             return $this->customer;
+        }
+
+        public function getContext(): \Shopware\Core\Framework\Context
+        {
+            return new \Shopware\Core\Framework\Context();
         }
     }
 }

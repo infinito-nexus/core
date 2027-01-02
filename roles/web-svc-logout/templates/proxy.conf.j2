@@ -4,6 +4,19 @@
 {% set proxy_service_key = 'logout' | labelled(_logout_label, '-') %}
 {% set webserver_extra_configuration %}
 sub_filter '{{ LOGOUT_CONDUCTOR_BOOTSTRAP_UPSTREAM }}' '{{ lookup('asset', application_id, 'bootstrap', '') }}';
+{% if 'web-svc-legal' in group_names %}
+set $consent_choice "";
+if ($cookie_{{ LEGAL_CONSENT_COOKIE }} ~ "^[0-9A-Za-z=~-]+$") {
+    set $consent_choice $cookie_{{ LEGAL_CONSENT_COOKIE }};
+}
+set_by_lua_block $consent_choice {
+{% include 'roles/web-svc-logout/templates/consent_given.lua.j2' %}
+
+return given(ngx.var.consent_choice) or ""
+}
+sub_filter '<html ' '<html data-infinito-consent="$consent_choice" ';
+sub_filter '/logout?t=' '/logout?consent=$consent_choice&t=';
+{% endif %}
 sub_filter_once off;
 
 location ^~ /backchannel/ {

@@ -2,6 +2,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+const DAY = 86400;
+const YEAR = 365 * DAY;
+const NOW = Date.UTC(2027, 5, 15, 22, 30);
+
 const TEMPLATE = path.join(__dirname, "..", "..", "..", "..", "templates", "consent.js.j2");
 const DIALOG = "infinito-consent";
 const NOTICE = "infinito-ai-notice";
@@ -63,7 +67,7 @@ const ASKING = {
     keep: { cookie: ["view-token"], local_storage: ["recent-draft-*"], session_storage: [] },
   },
 };
-const VISIT = { settings: CONFIG, config: {}, cookies: {}, stores: { localStorage: {}, sessionStorage: {} }, language: "en-GB", framed: false, drawn: true, choosing: false, answer: Promise.resolve() };
+const VISIT = { settings: CONFIG, config: {}, cookies: {}, stores: { localStorage: {}, sessionStorage: {} }, language: "en-GB", framed: false, drawn: true, choosing: false, held: null, answer: Promise.resolve() };
 const DIALOG_TOP = 300;
 const WINDOW_HEIGHT = 720;
 
@@ -119,23 +123,42 @@ function storageArea(held) {
   return Object.defineProperty(held, "removeItem", { value: (key) => delete held[key], configurable: true });
 }
 
+class Clock extends Date {
+  constructor(...given) {
+    super(...(given.length ? given : [NOW]));
+  }
+
+  static now() {
+    return NOW;
+  }
+}
+
 /**
- * @param {object} options settings of the site, single overrides of them, cookies the browser holds, its two storage areas or the error it answers them with, preferred language, whether the page is framed, whether its footer is drawn before the script runs, whether it is the page with the cookie settings, answer of the consent log
+ * @param {number} days how long ago, negative for a day to come
+ * @returns {string} that day in the form the consent cookie holds it
+ */
+function dayAgo(days) {
+  return new Date(NOW - days * 86400000).toISOString().slice(0, 10);
+}
+
+/**
+ * @param {object} options settings of the site, single overrides of them, cookies the browser holds, its two storage areas or the error it answers them with, preferred language, whether the page is framed, whether its footer is drawn before the script runs, whether it is the page with the cookie settings, choice the proxy of the sign-out page hands over, answer of the consent log, whether the browser tells no page about changed cookies
  * @returns {object} the page after the script ran: its cookies, logged choices, reload count, pending timers and elements
  */
 function loadPage(options) {
-  const { settings, config, cookies, stores, language, framed, drawn, choosing, answer } = { ...VISIT, ...options };
+  const { settings, config, cookies, stores, language, framed, drawn, choosing, held, answer, silent } = { ...VISIT, ...options };
   const script = fs
     .readFileSync(TEMPLATE, "utf8")
     .replace(/\{%-[\s\S]*?-%\}/g, "")
+    .replace("{{ LEGAL_CONSENT_MAX_AGE }}", String(YEAR))
     .replace(/\{\{.*?\}\}/g, JSON.stringify(LABELS));
   const jar = new Map(Object.entries(cookies));
   const body = new Element("body");
   const place = new Element("footer");
   if (choosing) body.appendChild(Object.assign(new Element("div"), { id: SETTINGS }));
-  const page = { jar, body, place: drawn ? place : null, logged: [], reloads: 0, timers: [], observers: [], sizes: [] };
+  const page = { jar, body, place: drawn ? place : null, logged: [], reloads: 0, timers: [], observers: [], sizes: [], changes: [], lifetime: null };
   const clicked = [];
-  const root = { style: {}, scrollHeight: WINDOW_HEIGHT };
+  const root = { style: {}, scrollHeight: WINDOW_HEIGHT, getAttribute: (name) => (name === "data-infinito-consent" ? held : null) };
   page.root = root;
   const document = {
     body,
@@ -157,12 +180,17 @@ function loadPage(options) {
         jar.delete(pair.slice(0, cut));
       } else {
         jar.set(pair.slice(0, cut), pair.slice(cut + 1));
+        page.lifetime = Number(rest.find((part) => part.startsWith("max-age=")).slice(8));
       }
     },
   };
   const leaving = [];
   const window = {
     crypto: { randomUUID: () => "id-1" },
+    cookieStore: {
+      addEventListener: (name, run) => page.changes.push(run),
+      removeEventListener: (name, run) => (page.changes = page.changes.filter((other) => other !== run)),
+    },
     innerHeight: WINDOW_HEIGHT,
     scrollY: 0,
     addEventListener: (name, run) => name === "pagehide" && leaving.push(run),
@@ -180,6 +208,7 @@ function loadPage(options) {
       },
     });
   }
+  if (silent) delete window.cookieStore;
   window.self = window;
   window.top = framed ? {} : window;
   const location = { hostname: "app.example.test", href: "https://app.example.test/", protocol: "https:", reload: () => (page.reloads += 1) };
@@ -204,7 +233,7 @@ function loadPage(options) {
 
     disconnect() {}
   }
-  vm.runInNewContext(script, { document, window, location, MutationObserver, ResizeObserver, URL, navigator: { languages: [language] } });
+  vm.runInNewContext(script, { document, window, location, MutationObserver, ResizeObserver, URL, Date: Clock, navigator: { languages: [language] } });
   page.follow = (href) => {
     let followed = true;
     const event = { composedPath: () => [new Element("span"), { href }, body], preventDefault: () => (followed = false) };
@@ -219,6 +248,21 @@ function loadPage(options) {
     page.dialog().offsetHeight = height;
     page.sizes.forEach((run) => run());
   };
+  page.tell = (name, value) => page.changes.forEach((run) => run({ changed: [{ name, value }] }));
+  page.changeCookie = (name, value) => {
+    jar.set(name, value);
+    page.tell(name, value);
+  };
+  page.answerElsewhere = (value) => page.changeCookie("consent", value);
+  page.clearCookies = (back) => {
+    jar.clear();
+    if (back) jar.set("consent", back);
+  };
+  page.signOutASite = (back) => {
+    page.clearCookies(back);
+    page.observers.forEach((run) => run());
+  };
+  page.reopen = () => window.infinitoConsent.open();
   page.leave = () => leaving.forEach((run) => run());
   page.dialog = () => document.getElementById(DIALOG);
   page.notice = () => document.getElementById(NOTICE);
@@ -230,4 +274,4 @@ function loadPage(options) {
   return page;
 }
 
-module.exports = { ASKING, CONFIG, DIALOG_TOP, LABELS, OLDER, WINDOW_HEIGHT, loadPage };
+module.exports = { ASKING, CONFIG, DAY, DIALOG_TOP, LABELS, OLDER, WINDOW_HEIGHT, YEAR, dayAgo, loadPage };

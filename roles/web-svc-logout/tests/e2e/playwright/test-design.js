@@ -15,7 +15,7 @@ const { isServiceEnabled, skipUnlessServiceEnabled } = require("./service-gating
 const { resolveTimeout } = require("./timeouts");
 
 const MODES = ["light", "dark"];
-const SWEEP = "**/logout?t=*";
+const SWEEP = /\/logout\?(?:[^#]*&)?t=/;
 const HOLD_MS = 20_000;
 const READY_MS = 10_000;
 const HEADING = "h1";

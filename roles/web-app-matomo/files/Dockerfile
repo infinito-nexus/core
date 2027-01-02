@@ -6,6 +6,7 @@ ARG MATOMO_OIDC_PLUGIN_SOURCE
 ARG MATOMO_OIDC_PLUGIN_ARCHIVE
 ARG MATOMO_RELEASE_DIR
 ARG MATOMO_RUNTIME_OWNER
+ARG MATOMO_RETENTION_PROGRAM
 
 RUN install -d -o www-data -g www-data /var/www/html/tmp
 
@@ -20,6 +21,7 @@ RUN printf '[General]\nenable_auto_update = 0\n' > "${MATOMO_RELEASE_DIR}/config
 
 COPY first_start.sh /usr/local/bin/first_start.sh
 RUN chmod 0755 /usr/local/bin/first_start.sh
+COPY visit_retention.php ${MATOMO_RETENTION_PROGRAM}
 ENV MATOMO_RELEASE_DIR=${MATOMO_RELEASE_DIR} MATOMO_RUNTIME_OWNER=${MATOMO_RUNTIME_OWNER}
 ENTRYPOINT ["/usr/local/bin/first_start.sh", "/entrypoint.sh"]
 CMD ["apache2-foreground"]

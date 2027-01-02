@@ -9,6 +9,16 @@
     - compose-build
     - compose-up
 
+- name: "📄 Deploy '{{ MATOMO_RETENTION_PROGRAM_HOST }}'"
+  stack_host_copy:
+    src: "php/{{ MATOMO_RETENTION_PROGRAM }}"
+    dest: "{{ MATOMO_RETENTION_PROGRAM_HOST }}"
+    mode: "0644"
+  notify:
+    - compose-pending
+    - compose-build
+    - compose-up
+
 - name: "🚀 Deploy '{{ MATOMO_BOOTSTRAP_ENV_FILE }}'"
   stack_host_template:
     src: "templates/bootstrap.env.j2"

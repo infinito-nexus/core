@@ -20,6 +20,7 @@ It solves the common challenge of logging a user out from all connected apps wit
 
 - Automatic discovery of logout domains from applications with the `features.logout` flag enabled.
 - Centralized logout proxy that clears cookies and sessions across all configured subdomains.
+- Keeps the choice of the consent popup while `web-svc-legal` is deployed: `Clear-Site-Data` deletes every cookie of the base domain, so [templates/proxy.conf.j2](./templates/proxy.conf.j2) hands the choice to the conductor page and to its requests, and [templates/logout-proxy.conf.j2](./templates/logout-proxy.conf.j2) sends such a request on to an address of the same site that sets the cookie again unless the browser still holds one. Neither the conductor page nor that address takes a choice whose year has ended or whose day is broken ([templates/consent_given.lua.j2](./templates/consent_given.lua.j2)). Only the origin of the conductor page can write a choice this way. The page also puts the choice back itself, for the requests that carry no origin. [sys-front-inj-legal](../sys-front-inj-legal/README.md) names the cases in which a visitor is asked again.
 - Status page with live feedback on logout progress for each domain.
 - Built-in support for Docker Compose deployment and integration with the Infinito.Nexus ecosystem.
 - Includes security-conscious headers (CORS, CSP) for smooth cross-domain logout operations.

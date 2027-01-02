@@ -6,15 +6,16 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 
-def term(key: str) -> dict[str, str]:
+def term(key: str, **args: Any) -> dict[str, Any]:
     """
     Args:
         key: text block key of a vocabulary term, e.g. ``purpose_account``.
+        **args: values of the ``{name}`` placeholders its text carries.
 
     Returns:
         A cell or argument the renderer translates.
     """
-    return {"term": key}
+    return {"term": key, "args": args} if args else {"term": key}
 
 
 def terms(keys: list[str]) -> dict[str, list[str]]:

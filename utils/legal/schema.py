@@ -194,6 +194,20 @@ def processors_problems(
     return problems
 
 
+def _retention(where: str, value: Any, vocabulary: dict[str, Any]) -> list[str]:
+    if not isinstance(value, dict):
+        return _term(where, value, vocabulary["retention"], "retention")
+    path = value.get("days")
+    if set(value) == {"days"} and isinstance(path, str) and _SERVICE_PATH.match(path):
+        return []
+    return [
+        (
+            f"{where}: a mapping holds `days` alone, the setting with the number of "
+            "days as a dotted path below the services of the role"
+        )
+    ]
+
+
 def _processing(entry: Any, where: str, vocabulary: dict[str, Any]) -> list[str]:
     problems = _keys(where, entry, PROCESSING_KEYS, ())
     if problems:
@@ -208,9 +222,7 @@ def _processing(entry: Any, where: str, vocabulary: dict[str, Any]) -> list[str]
         for item in data:
             problems += _term(f"{where}.data", item, vocabulary["data"], "data")
     problems += _term(f"{where}.basis", entry["basis"], vocabulary["bases"], "bases")
-    problems += _term(
-        f"{where}.retention", entry["retention"], vocabulary["retention"], "retention"
-    )
+    problems += _retention(f"{where}.retention", entry["retention"], vocabulary)
     if entry["recipients"] != INSTANCE_DECLARED:
         problems += recipients_problems(
             f"{where}.recipients", entry["recipients"], vocabulary

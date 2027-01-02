@@ -1,3 +1,3 @@
 document.addEventListener('DOMContentLoaded', function () {
-  initPlatformBar({ folded: {{ lookup('config', application_id, 'services.menu.folded') | bool | to_json }}, tabOffset: {{ lookup('config', application_id, 'services.menu.tab_offset', 0) | int }}{% if lookup('config', application_id, 'services.menu.tab_docked', false) | bool %}, tabDocked: true{% endif %} });
+  initPlatformBar({ folded: {{ lookup('config', application_id, 'services.menu.folded') | bool | to_json }}, tabOffset: {{ lookup('config', application_id, 'services.menu.tab_offset', 0) | int }}{% if lookup('config', application_id, 'services.menu.tab_docked', false) | bool %}, tabDocked: true{% endif %}{% if lookup('config', application_id, 'services.menu.full_height', '') %}, fullHeight: {{ lookup('config', application_id, 'services.menu.full_height') | to_json }}{% endif %} });
 });

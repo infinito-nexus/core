@@ -49,6 +49,7 @@ matomo:
     scope: sub
     before_consent: none
     after_consent: full
+    retention_days: 180
   token:
     description: Created by {{ SOFTWARE_NAME }}
   excluded_ips: "{{ networks.internet.values() | list }}"
@@ -84,6 +85,15 @@ matomo:
       2fa:
         enabled: "{{ lookup('login_method', 'web-app-matomo', '2fa') }}"
         enforced: true
+reports:
+  replicas: 0
+  name: matomo-reports
+  profiles:
+    - reports
+  cpus: 1.0
+  mem_reservation: 256m
+  mem_limit: 768m
+  pids_limit: 256
 bootstrap:
   replicas: 0
   image: ghcr.io/kevinveenbirkenbach/matomo-bootstrap

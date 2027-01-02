@@ -24,4 +24,5 @@ require("./test-mcp-grant-via-lam").register(shared);
 require("./test-mcp-audit-tool-call").register(shared);
 require("./test-agent-broker").register(shared);
 require("./test-design").register(shared);
+require("./test-menu-room").register(shared);
 require("./test-seaweedfs");

@@ -64,8 +64,10 @@ def cookies(
         para("cookies_preferences"),
         para("cookies_statistics"),
     ]
-    if not popup:
-        intro.append(para("cookies_unasked"))
+    if popup:
+        intro.append(para("cookies_year"))
+    else:
+        intro += [para("cookies_unasked"), para("cookies_lapsed")]
     if statistics is not None:
         intro.append(
             para(

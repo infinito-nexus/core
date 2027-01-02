@@ -7,9 +7,9 @@ processing:
       - technical
       - location
     basis: consent
-    retention: operator
+    retention: {days: matomo.tracking.retention_days}
     recipients: []
-    evidence: https://github.com/matomo-org/matomo/blob/6.0.0/config/global.ini.php#L1194
+    evidence: https://github.com/matomo-org/matomo/blob/6.0.0/config/global.ini.php#L1196
   - purpose: authentication
     data:
       - identity

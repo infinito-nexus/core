@@ -52,6 +52,8 @@ def compose_services() -> dict:
         MATOMO_RELEASE_DIR=RELEASE_DIR,
         MATOMO_RUNTIME_OWNER="33:33",
         DOCKER_BIND_HOST="127.0.0.1",
+        MATOMO_REPORTS_SERVICE="reports",
+        MATOMO_RETENTION_PROGRAM_TARGET="/usr/local/lib/visit_retention.php",
         MATOMO_BOOTSTRAP_SERVICE="bootstrap",
         MATOMO_BOOTSTRAP_NAME="matomo-bootstrap",
         MATOMO_BOOTSTRAP_ENV_FILE="/opt/compose/matomo/bootstrap.env",

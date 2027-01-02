@@ -20,3 +20,7 @@
 
 - name: "👥 Converge the accounts of {{ application_id }} on its RBAC roles"
   include_tasks: 10_rbac.yml
+
+- name: "⏱️ Make the reports of {{ application_id }} daily, then forget old visits"
+  include_tasks: 11_retention.yml
+  when: IS_STACK_HOST | bool

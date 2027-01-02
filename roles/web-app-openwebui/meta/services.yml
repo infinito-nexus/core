@@ -104,6 +104,7 @@ menu:
   enabled: "{{ 'web-svc-menu' in group_names }}"
   shared: "{{ 'web-svc-menu' in group_names }}"
   folded: true
+  full_height: '.h-screen, [class~="h-[100dvh]"]'
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag — canonical:cdn alias of static-asset provider
 javascript:

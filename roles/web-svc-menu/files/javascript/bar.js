@@ -189,6 +189,22 @@
     if (docked) host.dataset.tab = "docked";
   }
 
+  function roomRules(height, fullHeight) {
+    if (height <= 0) return "";
+    const page = `html { box-sizing: border-box !important; padding-bottom: ${height}px !important; scroll-padding-bottom: ${height}px; }`;
+    if (!fullHeight) return page;
+    const rest = `calc(100dvh - ${height}px)`;
+    return `${page} :is(${fullHeight}) { height: ${rest} !important; min-height: ${rest} !important; max-height: ${rest} !important; }`;
+  }
+
+  function reserveRoom(doc, scope, nav, fullHeight) {
+    if (!scope.CSSStyleSheet || !("replaceSync" in scope.CSSStyleSheet.prototype)) return false;
+    const sheet = new scope.CSSStyleSheet();
+    doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+    new scope.ResizeObserver(() => sheet.replaceSync(roomRules(nav.offsetHeight, fullHeight))).observe(nav);
+    return true;
+  }
+
   function keepOnPage(doc, host, scope) {
     const putBack = () => {
       if (!doc.body || host.isConnected) return;
@@ -333,6 +349,7 @@
     root.appendChild(tab);
     apply(startFolded(environment.storage, options.folded));
     keepOnPage(doc, host, environment.scope);
+    reserveRoom(doc, environment.scope, nav, options.fullHeight);
     return host;
   }
 
@@ -350,6 +367,7 @@
         folded: Boolean(options && options.folded),
         tabOffset: (options && options.tabOffset) || 0,
         tabDocked: Boolean(options && options.tabDocked),
+        fullHeight: (options && options.fullHeight) || "",
         stylesheet,
       },
       {
@@ -378,6 +396,7 @@
       pickLanguage,
       raiseTab,
       rememberFolded,
+      reserveRoom,
       splitEntries,
       startFolded,
     };

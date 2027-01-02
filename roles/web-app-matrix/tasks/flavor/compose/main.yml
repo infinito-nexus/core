@@ -1,4 +1,10 @@
 ---
+- name: "🧹 Register the garbage collector of {{ application_id }}"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-ctl-cln-apps/tasks/utils/install.yml') }}"
+  vars:
+    garbage_collector_service_key: matrix
+    garbage_collector_container_key: synapse
+
 - name: 🔨 Build enabled bridge list from meta/addons/
   set_fact:
     MATRIX_BRIDGES: >-
