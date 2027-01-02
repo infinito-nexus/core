@@ -14,7 +14,6 @@ http
   resolver 127.0.0.11 valid=10s ipv6=off;
 {% elif IS_KUBERNETES_MODE %}
   {{ NETWORK_DOCKER_DNS_NGINX_DIRECTIVE }}
-  server_rewrite_by_lua_block { ngx.req.clear_header("X-Forwarded-For") }
 {% endif %}
   map $http_upgrade $connection_upgrade {
     default upgrade;

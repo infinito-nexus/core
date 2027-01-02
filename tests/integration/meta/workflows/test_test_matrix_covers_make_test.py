@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import re
 import unittest
+from collections import defaultdict
 
+from tests.utils.ci.matrix import include_rows, render
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
 
@@ -25,15 +27,44 @@ def make_test_suites() -> list[str]:
     return match.group("suites").split()
 
 
-def matrix_suites(workflow: dict) -> list[str]:
+def matrix_legs(job: dict) -> list[defaultdict[str, str]]:
+    """Args:
+        job: one parsed job of a workflow.
+
+    Returns:
+        The rows of its matrix; a key a row lacks is empty, as on GitHub.
+    """
+    return [defaultdict(str, row) for row in include_rows(job)]
+
+
+def matrix_shares(workflow: dict) -> dict[str, list[str]]:
     """Args:
         workflow: the parsed call-test.yml.
 
     Returns:
-        Every make target the matrix legs pass as ``targets``, in leg order.
+        The shares the test step gets on the matrix legs, sorted, per make
+        target. An empty one runs the whole suite.
     """
-    include = workflow["jobs"]["test"]["strategy"]["matrix"]["include"]
-    return [target for leg in include for target in leg["targets"].split()]
+    job = workflow["jobs"]["test"]
+    env = job["steps"][step_index(job["steps"], "make test targets=")]["env"]
+    shares: dict[str, list[str]] = {}
+    for leg in matrix_legs(job):
+        for target in render(env["TEST_TARGETS"], leg).split():
+            shares.setdefault(target, []).append(render(env["test_share"], leg))
+    return {target: sorted(found) for target, found in shares.items()}
+
+
+def every_share(count: int) -> list[str]:
+    """Args:
+        count: how many legs run a suite.
+
+    Returns:
+        The shares that make up the whole suite, each once; a single leg runs it
+        without a share.
+    """
+    if count == 1:
+        return [""]
+    return sorted(f"{number}/{count}" for number in range(1, count + 1))
 
 
 def step_index(steps: list[dict], needle: str) -> int:
@@ -58,8 +89,20 @@ class TestTestMatrixCoversMakeTest(unittest.TestCase):
     def test_the_legs_run_every_suite_of_make_test_once(self) -> None:
         suites = make_test_suites()
         self.assertNotEqual(suites, [])
-        legs = matrix_suites(self.workflow)
+        legs = matrix_shares(self.workflow)
         self.assertEqual(sorted(legs), sorted(suites))
+        for target, shares in legs.items():
+            with self.subTest(target=target):
+                self.assertEqual(shares, every_share(len(shares)))
+
+    def test_every_leg_reports_under_a_name_of_its_own(self) -> None:
+        job = self.workflow["jobs"]["test"]
+        upload = self.steps[step_index(self.steps, "actions/upload-artifact@")]
+        save = self.steps[step_index(self.steps, "actions/cache/save@")]
+        for template in (job["name"], upload["with"]["name"], save["with"]["key"]):
+            with self.subTest(template=template):
+                names = [render(template, leg) for leg in matrix_legs(job)]
+                self.assertEqual(len(names), len(set(names)))
 
     def test_the_verdict_fails_when_a_suite_fails(self) -> None:
         verdict = self.workflow["jobs"]["verdict"]

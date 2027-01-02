@@ -28,7 +28,12 @@ TABLE = {
 }
 
 
-def render() -> str:
+def render(kubernetes: bool = False) -> str:
+    """Render the file the way Ansible's template module does.
+
+    Args:
+        kubernetes: the value of IS_KUBERNETES_MODE.
+    """
     env = Environment(
         loader=FileSystemLoader(str(PROJECT_ROOT)),
         undefined=StrictUndefined,
@@ -39,6 +44,7 @@ def render() -> str:
     env.filters["network_suffix"] = network_suffix
     env.filters["regex_escape"] = re.escape
     return env.get_template(TEMPLATE).render(
+        IS_KUBERNETES_MODE=kubernetes,
         WEBSERVER_PROXY_REQUEST_CLASSES=OPENRESTY["request_classes"],
         WEBSERVER_PROXY_TOKEN_ROUTES=token_routes(),
         WEBSERVER_PROXY_LOG_FIELD_MAX_LENGTH=LIMIT,

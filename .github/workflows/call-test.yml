@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   test:
-    name: "🧪 Test ${{ matrix.suite }}"
+    name: "🧪 Test ${{ matrix.suite }}${{ matrix.part }}"
     runs-on: ubuntu-26.04
     timeout-minutes: 110
     strategy:
@@ -23,6 +23,16 @@ jobs:
       matrix:
         include:
           - suite: integration
+            part: "-1"
+            share: 1/3
+            targets: test-integration
+          - suite: integration
+            part: "-2"
+            share: 2/3
+            targets: test-integration
+          - suite: integration
+            part: "-3"
+            share: 3/3
             targets: test-integration
           - suite: unit
             targets: test-unit
@@ -59,9 +69,10 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/test-reports
-          key: test-reports-${{ matrix.suite }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          key: test-reports-${{ matrix.suite }}${{ matrix.part }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
           restore-keys: |
-            test-reports-${{ matrix.suite }}-${{ github.head_ref || github.ref_name }}-
+            test-reports-${{ matrix.suite }}${{ matrix.part }}-${{ github.head_ref || github.ref_name }}-
+            test-reports-${{ matrix.suite }}${{ matrix.part }}-main-
             test-reports-${{ matrix.suite }}-main-
 
       - name: 🧰 Provision the interpreters the unit and integration suites run on
@@ -86,6 +97,7 @@ jobs:
         shell: bash
         env:
           TEST_TARGETS: ${{ matrix.targets }}
+          test_share: ${{ matrix.share }}
         run: |
           set -euo pipefail
           touch /tmp/test-started
@@ -95,13 +107,13 @@ jobs:
           make test targets="${TEST_TARGETS}" ledger=off 2>&1 | tee /tmp/test-output.txt
 
       - name: 🧱 Ask the firewall of a cluster server with real packets
-        if: ${{ matrix.suite == 'integration' }}
+        if: ${{ startsWith(matrix.share, '1/') }}
         timeout-minutes: 5
         shell: bash
         run: bash scripts/tests/code/privileged.sh roles/svc-k3s-member/tests/integration/python/test_firewall.py
 
       - name: 🗄️ Lose servers of a real OpenLDAP cluster
-        if: ${{ matrix.suite == 'integration' }}
+        if: ${{ startsWith(matrix.share, '2/') }}
         timeout-minutes: 10
         shell: bash
         run: >-
@@ -130,7 +142,7 @@ jobs:
         if: always()
         working-directory: ${{ github.workspace }}
         env:
-          SUMMARY_TITLE: "Test Annotation Summary (${{ matrix.suite }})"
+          SUMMARY_TITLE: "Test Annotation Summary (${{ matrix.suite }}${{ matrix.part }})"
         run: |
           python3 -m utils.annotations.summarize /tmp/test-output.txt "${SUMMARY_TITLE}"
 
@@ -138,7 +150,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7.0.1
         with:
-          name: test-output-${{ matrix.suite }}
+          name: test-output-${{ matrix.suite }}${{ matrix.part }}
           path: |
             /tmp/test-output.txt
             build/test-reports
@@ -149,7 +161,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/test-reports
-          key: test-reports-${{ matrix.suite }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          key: test-reports-${{ matrix.suite }}${{ matrix.part }}-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
 
   verdict:
     name: 🧪 Test

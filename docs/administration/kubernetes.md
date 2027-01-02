@@ -17,12 +17,12 @@ These things stay in the cluster:
 
 The switch `modes.kubernetes.enabled` in the `meta/services.yml` of an app shows whether it runs there. Do not set it yourself: an app that is not ready fails or loses data.
 Every app without it still needs Compose or Swarm, and the deploy refuses an inventory that sends one of them to a cluster.
-A role with `own_cluster: true` beside the switch runs only on the cluster that Infinito.Nexus sets up itself. On your cluster the deploy refuses it, as it does the central PostgreSQL of [svc-db-postgres](../../roles/svc-db-postgres/).
+A role with `own_cluster: true` beside the switch runs only on the cluster that Infinito.Nexus sets up itself. On your cluster the deploy refuses it, as it does the central [PostgreSQL](../../roles/svc-db-postgres/), [MariaDB](../../roles/svc-db-mariadb/), [Redis](../../roles/svc-db-redis/) and [OpenLDAP](../../roles/svc-db-openldap/).
 
 ## Backups 💾
 
 The role [svc-bkp-kubernetes-2-local](../../roles/svc-bkp-kubernetes-2-local/) saves every volume and every PostgreSQL and MariaDB database of your apps each night to the disk of the deploying host.
-This includes the whole directory of [svc-db-openldap](../../roles/svc-db-openldap/) with its users, passwords and groups. On a cluster that Infinito.Nexus set up itself, it also includes each database in the central PostgreSQL of [svc-db-postgres](../../roles/svc-db-postgres/). What this guide says about the central PostgreSQL counts only there.
+On a cluster that Infinito.Nexus set up itself, this includes each database in the central PostgreSQL and the central MariaDB, and the whole directory of the central OpenLDAP with its users, passwords and groups. What this guide says about these central engines counts only there.
 It starts at 01:52, after the backup of the secrets of that host.
 The copy to a USB device starts at 02:00 and does not wait for it, so that device can lack the backup of the last night.
 It waits for programs like these when they run already, and so does the backup of the secrets: whoever waits longer than an hour fails.

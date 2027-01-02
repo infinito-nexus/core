@@ -15,6 +15,9 @@ map $request $infinito_referer_text {
   default "";
 }
 server_rewrite_by_lua_block {
+{% if IS_KUBERNETES_MODE %}
+  ngx.req.clear_header("X-Forwarded-For")
+{% endif %}
   local function decoded(text)
     return ngx.unescape_uri(ngx.unescape_uri(text))
   end

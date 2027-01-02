@@ -62,7 +62,7 @@ The `build-ci-images` stage uses [call-images-build-ci.yml](../../../../.github/
 
 ### 5. Code Tests 🧪
 
-The `test` job runs [call-test.yml](../../../../.github/workflows/call-test.yml): `make test` runs on three runner hosts, one per suite group (integration, unit, lint plus external), and the job fails unless every group passed. It MUST pass `code-quality-gate`.
+The `test` job runs [call-test.yml](../../../../.github/workflows/call-test.yml): `make test` runs on five runner hosts: three split the integration suite by file, one runs the unit suite, and one runs lint plus external. The job fails unless all of them passed. It MUST pass `code-quality-gate`.
 
 ### 6. Code Quality Gate 🚦
 

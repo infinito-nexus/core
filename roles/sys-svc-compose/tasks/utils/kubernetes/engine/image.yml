@@ -5,6 +5,14 @@
 # Param: engine_image_arguments - build arguments as NAME=value
 # Return: engine_image_held - the name of this content in the cluster
 ---
+- name: "🧩 Load the container engine that builds the image"
+  ansible.builtin.include_role:
+    name: sys-svc-container
+    public: false
+  when:
+    - IS_STACK_HOST | bool
+    - run_once_sys_svc_container is not defined
+
 - name: "📄 Write the recipe of the image"
   stack_host_template:
     src: "{{ engine_image_recipe }}"

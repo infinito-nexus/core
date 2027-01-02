@@ -59,6 +59,7 @@ docker)
 		-e passledger_observe="${passledger_observe:-}"
 		-e pytest_workers="${pytest_workers:-}"
 		-e test_paths="${test_paths:-}"
+		-e test_share="${test_share:-}"
 	)
 	if [[ -z "${INFINITO_STACK_NAME:-}" ]]; then
 		infinito_test_runner_exec "${REPO_ROOT}" "${exec_env_args[@]}" -- bash --login "${RUN_SCRIPT_IN_CONTAINER}"

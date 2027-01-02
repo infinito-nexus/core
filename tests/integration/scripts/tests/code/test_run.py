@@ -56,20 +56,20 @@ class TestRunBytecode(unittest.TestCase):
     def _run(self, on_github: str, tmpdir: Path) -> dict[str, str]:
         return _printed(self._output(on_github, tmpdir, "false"))
 
-    def _pytest_argv(self, on_github: str, ledger: str) -> str:
-        lines = self._output(on_github, self.scratch, ledger).splitlines()
+    def _pytest_argv(self, on_github: str, ledger: str, **extra: str) -> str:
+        lines = self._output(on_github, self.scratch, ledger, **extra).splitlines()
         return next(
             line.partition("=")[2]
             for line in lines
             if line.startswith("ARGV=") and " pytest " in line
         )
 
-    def _output(self, on_github: str, tmpdir: Path, ledger: str) -> str:
+    def _output(self, on_github: str, tmpdir: Path, ledger: str, **extra: str) -> str:
         env = {
             key: value
             for key, value in os.environ.items()
             if not key.startswith(("INFINITO_", "PYTHON", "PARALLEL_"))
-            and key not in ("BASH_ENV", "PWD", "TMPDIR", "test_paths")
+            and key not in ("BASH_ENV", "PWD", "TMPDIR", "test_paths", "test_share")
         } | {
             "INFINITO_RUNNING_ON_ACT": "false",
             "INFINITO_RUNNING_ON_GITHUB": on_github,
@@ -81,6 +81,7 @@ class TestRunBytecode(unittest.TestCase):
             "PYTHON": str(self.root / "bin" / "python"),
             "STUB_PYTHON": sys.executable,
             "TMPDIR": str(tmpdir),
+            **extra,
         }
         proc = subprocess.run(
             ["bash", str(self.root / "scripts" / "tests" / "code" / "run.sh")],
@@ -138,6 +139,12 @@ class TestRunBytecode(unittest.TestCase):
     def test_the_ledger_off_runs_the_suite_directory(self) -> None:
         argv = self._pytest_argv("false", "false")
         self.assertIn(" pytest tests/unit -q ", argv)
+
+    def test_only_a_machine_with_a_share_hands_it_to_pytest(self) -> None:
+        self.assertIn(
+            " --share=2/3 ", self._pytest_argv("true", "false", test_share="2/3")
+        )
+        self.assertNotIn("--share", self._pytest_argv("true", "false"))
 
     def test_a_github_run_ignores_the_ledger(self) -> None:
         argv = self._pytest_argv("true", "true")

@@ -66,7 +66,7 @@ Trigger column legend: **auto** = fires automatically (push, pull_request, sched
 
 | Workflow | Description | Trigger | Inputs |
 |---|---|---|---|
-| [call-test.yml](../../../../../.github/workflows/call-test.yml): `🧪 Test` | Runs `make test` on the runner host, one job per suite group (`integration`, `unit`, `lint-external`) passing its share as `targets`; the `🧪 Test` job fails unless all three passed. Each job restores and saves its suite's JUnit reports so the scheduling sees durations. | reusable, manual | `role_skeleton` (default `false`; `true` renders the role skeleton sample roles with `make role-skeleton-samples` before `make test`) |
+| [call-test.yml](../../../../../.github/workflows/call-test.yml): `🧪 Test` | Runs `make test` on the runner host, split over five jobs: one for `unit`, one for `lint-external`, and three that split `integration` by file. Each passes its suites as `targets`, and an integration job names its part in `test_share`, such as `1/3`. The `🧪 Test` job fails unless all five passed. Each job restores and saves its suite's JUnit reports so the scheduling sees durations. | reusable, manual | `role_skeleton` (default `false`; `true` renders the role skeleton sample roles with `make role-skeleton-samples` before `make test`) |
 
 ### Infrastructure tests 🌐📦💻📥
 

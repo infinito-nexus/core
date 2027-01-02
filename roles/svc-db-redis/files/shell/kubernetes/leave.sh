@@ -18,7 +18,7 @@ replicas_have_all() {
     $1 == "master_repl_offset" { written = $2 }
     $1 ~ /^slave[0-9]+$/ && /state=online/ {
       online++
-      split($2, parts, "offset=")
+      split($0, parts, "offset=")
       split(parts[2], number, ",")
       copied[online] = number[1]
     }

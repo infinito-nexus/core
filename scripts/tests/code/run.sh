@@ -9,6 +9,8 @@
 #                   whole suite directory (make lint-file, make lint-role).
 # Param pytest_workers: optional pytest-xdist worker count (make test-session);
 #                       empty means one worker per CPU.
+# Param test_share: optional share of the suite as <number>/<count>, for a suite
+#                   that several machines split; empty runs the whole suite.
 set -euo pipefail
 
 _run_sh_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -66,7 +68,8 @@ if "${PYTHON}" -c 'import pytest, xdist' >/dev/null 2>&1; then
 	fi
 	_status=0
 	"${PYTHON}" -m utils.tests.cpu_pin "${INFINITO_WORKER_CPU}" \
-		"${PYTHON}" -m pytest "${_targets[@]}" -q -n "${pytest_workers:-auto}" --dist loadscope --no-loadscope-reorder -p utils.tests.pytest.passes -p utils.tests.pytest.longest_first -p no:cacheprovider \
+		"${PYTHON}" -m pytest "${_targets[@]}" -q -n "${pytest_workers:-auto}" --dist loadscope --no-loadscope-reorder -p utils.tests.pytest.passes -p utils.tests.pytest.longest_first -p utils.tests.pytest.share -p no:cacheprovider \
+		${test_share:+"--share=${test_share}"} \
 		--import-mode=importlib \
 		--junitxml="${_junit_report}" \
 		-o consider_namespace_packages=true \
