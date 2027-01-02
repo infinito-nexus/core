@@ -110,9 +110,59 @@ class TestRekey(unittest.TestCase):
         }
         docker = Docker(members, "")
         moved = self.m.rekey("stalwart", CREATE, docker)
-        self.assertEqual(moved, list(members))
+        self.assertEqual(moved, ["resolver", "mail", "discourse", "ipv4-only"])
         self.assertEqual(docker.members, members)
         self.assertEqual(docker.network, "key=stalwart")
+
+    def test_a_fixed_address_keeps_its_place_in_the_new_subnet(self) -> None:
+        old = {"resolver": _settings(None, "192.168.9.53")}
+        create = [*CREATE[:3], "--subnet", "10.192.9.0/24", *CREATE[3:]]
+        docker = Docker(old, "")
+        self.m.rekey("stalwart", create, docker)
+        self.assertEqual(docker.members, {"resolver": _settings(None, "10.192.9.53")})
+        failing = Docker(old, "connect")
+        with self.assertRaisesRegex(RuntimeError, "^connect$"):
+            self.m.rekey("stalwart", create, failing)
+        self.assertEqual(failing.members, old)
+
+    def test_an_address_without_a_place_in_the_new_subnets_is_dropped(self) -> None:
+        old = ["192.168.0.0/16", "fd00:1::/64"]
+        for address, new, moved in (
+            ("fd00:1::53", ["10.192.9.0/24", "fd00:2::/64"], "fd00:2::53"),
+            ("fd00:1::53", ["10.192.9.0/24"], ""),
+            ("192.168.3.7", ["10.192.9.0/24"], ""),
+            ("172.30.0.53", ["10.192.9.0/24"], "172.30.0.53"),
+        ):
+            with self.subTest(address=address, new=new):
+                self.assertEqual(self.m.moved_address(address, old, new), moved)
+
+    def test_a_moved_network_keeps_its_labels_without_the_compose_hash(self) -> None:
+        state = {
+            "EnableIPv6": False,
+            "IPAM": {"Config": [{"Subnet": "192.168.9.0/24"}]},
+            "Labels": {"key": "old", self.m.CONFIG_HASH_LABEL: "1f"},
+            "Options": None,
+        }
+        self.assertEqual(
+            self.m.resubnet_argv(
+                "stalwart",
+                ["10.192.9.0/24", "fd00:2::/64"],
+                lambda _argv: json.dumps(state),
+            ),
+            [
+                "container",
+                "network",
+                "create",
+                "--ipv6",
+                "--subnet",
+                "10.192.9.0/24",
+                "--subnet",
+                "fd00:2::/64",
+                "--label",
+                "key=old",
+                "stalwart",
+            ],
+        )
 
     def test_an_empty_network_is_only_created_anew(self) -> None:
         docker = Docker({}, "")
