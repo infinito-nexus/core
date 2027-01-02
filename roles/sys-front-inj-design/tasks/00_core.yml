@@ -1,8 +1,4 @@
 ---
-- name: 🎨 Derive the corporate design palette from the base color
-  set_fact:
-    CSS_PALETTE: "{{ lookup('design_palette', CSS_BASE_COLOR) }}"
-
 - name: 🚀 Deploy default CSS files
   stack_host_template:
     src: "{{ ['css', css_file ~ '.j2'] | path_join }}"

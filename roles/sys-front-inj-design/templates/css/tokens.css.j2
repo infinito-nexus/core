@@ -1,12 +1,14 @@
+{% set _palette = lookup('design_palette', lookup('config', 'web-svc-design', 'services.design.colors.base')) %}
+{% set _font = lookup('config', 'web-svc-design', 'services.design.font') %}
 {% macro tokens(mode) -%}
-{% for name, value in CSS_PALETTE[mode].items() %}
+{% for name, value in _palette[mode].items() %}
   {{ name }}: {{ value }};
 {% endfor %}
   --design-shadow-color: {{ '0, 0, 0, 0.10' if mode == 'light' else '0, 0, 0, 0.45' }};
   --design-invert: {{ '0' if mode == 'light' else '1' }};
 {%- endmacro %}
-{% if CSS_FONT.import_url %}
-@import url('{{ CSS_FONT.import_url }}');
+{% if _font.import_url %}
+@import url('{{ _font.import_url }}');
 {% endif %}
 :root {
 {{ tokens('light') }}
@@ -20,7 +22,7 @@
 {{ tokens('dark') }}
 }
 :root {
-  --design-font: {{ CSS_FONT.type }};
+  --design-font: {{ _font.type }};
   --design-radius-sm: 4px;
   --design-radius: 8px;
   --design-radius-lg: 12px;

@@ -242,7 +242,7 @@ The superseded-PR collector of [cron-update-gc.yml](../../../../../.github/workf
 | `true` | Base merged or comment written ✓ |
 | any other value | Skipped ✓ |
 
-## `INFINITO_PLAYWRIGHT_KEEP` 🎬
+## `PLAYWRIGHT_KEEP_ALL` 🎬
 
 Controls whether Playwright keeps trace, screenshot, and video for every test or only for failing tests in the deploy-test workflow ([call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml)).
 For the full propagation chain, the inventory override, and the local equivalents, see [Playwright Tests](../../../actions/testing/playwright.md#artefact-retention-%EF%B8%8F).
@@ -256,7 +256,7 @@ Artefacts are retained only when a test fails.
 2. Go to **Settings → Secrets and variables → Actions**.
 3. Switch to the **Variables** tab.
 4. Click **New repository variable**.
-5. Set **Name** to `INFINITO_PLAYWRIGHT_KEEP` and **Value** to `true`.
+5. Set **Name** to `PLAYWRIGHT_KEEP_ALL` and **Value** to `true`.
 6. Save.
 
 **To disable again:**
@@ -265,10 +265,10 @@ Delete the variable or change its value to anything other than `true`.
 
 **How it works:**
 
-Each deploy-test workflow forwards the variable into its own `env:` block:
+The deploy-test workflow forwards the variable into its `env:` block:
 
 ```yaml
-INFINITO_PLAYWRIGHT_KEEP: ${{ vars.INFINITO_PLAYWRIGHT_KEEP }}
+INFINITO_PLAYWRIGHT_KEEP: ${{ vars.PLAYWRIGHT_KEEP_ALL }}
 ```
 
 | Variable value | Behaviour |

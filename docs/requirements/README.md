@@ -18,6 +18,11 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 - [167 - Games Page: web-app-romm](167-web-app-romm.md)
 - [185 - PeerTube from a Fork Image (proposal)](185-peertube-fork-image.md)
 - [202 - Skills by Phase, a Checked Deploy and One Command Line](202-skills-by-phase-and-deploy.md)
+- [208 - Sky, Landscape and Weather behind Every App](208-sky-behind-every-app.md)
+- [209 - Dashboard with Three Views](209-dashboard-views.md)
+- [210 - Legal Pages in Plain Words](210-legal-pages-in-plain-words.md)
+- [211 - A Course for Every Role](211-a-course-for-every-role.md)
+- [213 - A Local Lab with One Command](213-local-lab-with-one-command.md)
 
 ## Archive
 

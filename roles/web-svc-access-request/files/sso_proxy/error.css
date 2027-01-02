@@ -1,0 +1,79 @@
+html {
+    color-scheme: light dark;
+    background-color: var(--design-surface-1);
+}
+
+body {
+    min-height: 100vh;
+    background-color: var(--design-surface-1);
+    color: var(--design-text);
+    font-family: var(--design-font);
+}
+
+.error-box {
+    margin: 1.25rem auto;
+    max-width: 37.5rem;
+    border: thin solid var(--design-border);
+    background-color: var(--design-surface-2);
+    color: var(--design-text);
+    box-shadow: var(--design-shadow-2);
+    overflow-wrap: anywhere;
+}
+
+.error-box hr {
+    background-color: var(--design-border);
+}
+
+.status-code {
+    font-size: min(12rem, 34vw);
+    font-weight: 600;
+}
+
+.error-title {
+    color: var(--design-text);
+}
+
+.error-action {
+    display: block;
+    width: 100%;
+    padding: var(--design-space-3) var(--design-space-4);
+    border: thin solid transparent;
+    border-radius: var(--design-radius);
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+}
+
+.error-action:focus-visible {
+    outline: 0.125rem solid var(--design-link);
+    outline-offset: 0.125rem;
+}
+
+.error-action-primary,
+.error-action-primary:hover {
+    background-color: var(--design-primary);
+    color: var(--design-on-primary);
+}
+
+.error-action-primary:hover {
+    background-color: var(--design-primary-hover);
+}
+
+.error-action-primary:active {
+    background-color: var(--design-primary-active);
+}
+
+.error-action-neutral,
+.error-action-neutral:hover {
+    border-color: var(--design-border-strong);
+    background-color: var(--design-surface-3);
+    color: var(--design-text);
+}
+
+.error-action-neutral:hover {
+    background-color: var(--design-surface-hover);
+}
+
+.error-action-neutral:active {
+    background-color: var(--design-surface-active);
+}
